@@ -32,7 +32,7 @@ export default function SearchScreen() {
         value={query}
         onChangeText={setQuery}
         placeholder="Titles, notes, tags, topics…"
-        placeholderTextColor="#99958C"
+        placeholderTextColor="#98948A"
         autoFocus
         accessibilityLabel="Search your library"
         style={{ backgroundColor: colors.paper, borderWidth: 1, borderColor: colors.line, borderRadius: 15, padding: 15, fontSize: 15 }}
@@ -59,3 +59,4 @@ export default function SearchScreen() {
     </ScrollView>
   );
 }
+

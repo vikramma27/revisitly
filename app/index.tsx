@@ -8,3 +8,4 @@ export default function Index() {
   if (!onboardingDone) return <Redirect href="/onboarding" />;
   return <Redirect href="/(tabs)" />;
 }
+
