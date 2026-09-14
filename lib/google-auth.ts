@@ -17,7 +17,7 @@ export function useGoogleAuth() {
   const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? '';
   const androidClientId = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID ?? '';
   const clientId = isExpoGo ? webClientId : androidClientId || webClientId;
-  const redirectUri = makeRedirectUri({ scheme: 'revisitly', useProxy: isExpoGo });
+  const redirectUri = makeRedirectUri({ scheme: 'revisitly' });
   const [request, response, promptAsync] = useAuthRequest({
     clientId,
     redirectUri,
