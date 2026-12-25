@@ -1,7 +1,7 @@
 // What the films are drawn with: paper, letters cut out of it, words that are spoken, the land and its birds. All of it is code.
-import { Film } from '../web/film.js'; import { loadWorld, RIDGES, crestAt } from '../web/world/world.js'; import { HELD, FLY } from '../web/world/flock.js';
+import { Film } from '../web/film.js'; import { loadWorld, RIDGES, crestAt, ridgeMesh } from '../web/world/world.js'; import { HELD, FLY } from '../web/world/flock.js';
 import { clamp, mix, smooth, easeIn, easeOut, easeInOut, seeded, TAU, qMix, qMul, qAxis, qBasis, qFly } from '../web/world/math.js'; import { paint, voices, SHEET, INK, PAPER, CUT, OWN, PLAIN, tint, wrap, fit } from '../web/app/cover.js'; import { makeItem } from '../web/core/library.js';
-export { clamp, mix, smooth, easeIn, easeOut, easeInOut, seeded, TAU, qMix, qMul, qAxis, qBasis, qFly, SHEET, INK, PAPER, CUT, OWN, PLAIN, tint, wrap, fit, RIDGES, crestAt, HELD, FLY };
+export { clamp, mix, smooth, easeIn, easeOut, easeInOut, seeded, TAU, qMix, qMul, qAxis, qBasis, qFly, SHEET, INK, PAPER, CUT, OWN, PLAIN, tint, wrap, fit, RIDGES, crestAt, ridgeMesh, HELD, FLY };
 export const W = 540, H = 960, HOT = '#E8452A', NIGHT = '#0F252A';
 export const back = (t, k = 1.7) => { t = clamp(t) - 1; return 1 + t * t * ((k + 1) * t + k); }, lin = (a, b, t) => clamp((t - a) / (b - a)), inOut = (a, b, t) => easeInOut(lin(a, b, t)), out = (a, b, t) => easeOut(lin(a, b, t)), pop = (at, long, t) => t < at ? 0 : back((t - at) / long);
 /** Up, stay, down. */
