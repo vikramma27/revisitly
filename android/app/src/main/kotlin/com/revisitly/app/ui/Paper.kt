@@ -101,6 +101,8 @@ internal val BIRD_FLY get() = poses.getValue(Pose.FLY)
 @Composable fun BirdSign(paper: Int, pose: Pose = Pose.SIT, size: Dp = 28.dp, modifier: Modifier = Modifier) { val c = SHEETS[paper and 7]; val tones = remember(paper) { listOf(lerp(c, Color(0xFF10211F), .34f), c, lerp(c, Color.White, .42f)) }; Canvas(modifier.size(size)) { scale(this.size.width / 24f, Offset.Zero) { for ((t, p) in poses.getValue(pose)) { drawPath(p, tones[t]); drawPath(p, tones[t], style = Stroke(.25f, join = StrokeJoin.Round)) } } } }
 
 enum class Kind { MAIN, PLAIN, TEXT, SOFT }
+/** How far away the eye is from a sheet that turns, the same on every screen: without this a tall page comes so near on a sharp screen that it is torn apart. */
+fun GraphicsLayerScope.far(d: Dp = 1300.dp) { cameraDistance = d.toPx() / 72 }
 /** One fold down the middle: one half in the light, the other in the shade. */
 fun DrawScope.pleat(night: Float, strong: Float = 1f) { val w = size.width; val h = size.height; val a = Path().apply { moveTo(0f, 0f); lineTo(w * .53f, 0f); lineTo(w * .47f, h); lineTo(0f, h); close() }; val b = Path().apply { moveTo(w * .53f, 0f); lineTo(w, 0f); lineTo(w, h); lineTo(w * .47f, h); close() }
     val dark = if (night > .5f) Color.White else Color(0xFF143438); drawPath(a, Brush.horizontalGradient(listOf(dark.copy(alpha = .10f * strong), dark.copy(alpha = .035f * strong)), 0f, w / 2)); drawPath(b, Brush.horizontalGradient(listOf(dark.copy(alpha = .12f * strong), dark.copy(alpha = .06f * strong)), w / 2, w)) }
