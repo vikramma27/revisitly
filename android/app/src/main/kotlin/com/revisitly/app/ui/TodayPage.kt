@@ -45,7 +45,8 @@ private val FLAG = GenericShape { s, _ -> val c = s.width * .06f; moveTo(0f, 0f)
 @Composable fun TodayPage(nav: Nav) {
     var more by remember(LocalDate.now()) { mutableIntStateOf(0) }; var time by remember(LocalDate.now()) { mutableIntStateOf(0) }; val lib = nav.store.lib; val limit = nav.store.prefs.limit
     val due = remember(lib, limit, more, nav.app.minute) { lib.today(System.currentTimeMillis(), Store.zone, if (limit > 0) limit + more else 0) }; val items = due.items; val all = lib.shown; val next = remember(lib, nav.app.minute) { lib.coming(System.currentTimeMillis(), Store.zone, 400) }; val first = next.indexOfFirst { it.isNotEmpty() }
-    val list = if (time > 0) fitting(items, time) else items; fun mins(l: List<Item>) = l.sumOf { if (it.mins > 0) it.mins else 3 }; val now = System.currentTimeMillis(); val n = items.size
+    val list = if (time > 0) fitting(items, time) else items; fun mins(l: List<Item>) = l.sumOf { if (it.mins > 0) it.mins else 3 }
+    val now = System.currentTimeMillis(); val n = items.size
     val says = if (all.isEmpty()) "Save something. It will come back." else if (n > 0) (if (n == 1) "thing came back." else "things came back.") else if (due.done > 0) "All seen for today." else if (first < 0) "Nobody is due." else "All quiet today."
     val below = if (all.isEmpty()) "A video, a PDF, a photo, a thought: it folds into a bird, flies off, and returns just before you would forget it." else if (n > 0) "" else if (first < 0) "Everything here is kept, nothing is set to return." else "The next ${if (next[first].size == 1) "one returns" else "${next[first].size} return"} ${inDays(first + 1, now + (first + 1) * Schedule.DAY)}."
     val times = listOf(5, 15).filter { it < mins(items) && fitting(items, it).size < n }; val u = LocalDensity.current

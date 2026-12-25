@@ -28,7 +28,7 @@ class Revisitly : Application() {
     val mind by lazy { Mind(this, store) }
     val reader by lazy { Reader() }
     val looks by lazy { Looks(this, store, reader) }
-    val sync by lazy { Sync(this, store) }
+    val sync: Sync by lazy { Sync(this, store) }
     val files by lazy { loadWorld(this) }
 
     override fun onCreate() { super.onCreate(); Cover.ready(this) }
@@ -51,7 +51,8 @@ class Revisitly : Application() {
     val night by derivedStateOf { isNight(hour) }
     /** The colours of words that stand in the sky: ink or white, whichever reads better at this hour. */
     fun above(l: Look): Look { val ink = if (onDark) Color(0xFFF7FBF9) else Color(0xFF10211F); return l.copy(ink = ink, ink2 = ink.copy(alpha = .92f)) }
-    val onDark by derivedStateOf { val s = files.sky.at(hour); val a = s["mid"]; val b = s["zenith"]; fun lin(v: Double) = if (v <= .04) v / 12.92 else ((v + .055) / 1.055).pow(2.4); val g = (0..2).sumOf { k -> lin(a[k] + (b[k] - a[k]) * .35) * doubleArrayOf(.2126, .7152, .0722)[k] }; 1.05 / (g + .05) * .8 >= max(0.0, (g + .05) / .0635) }
+    val onDark by derivedStateOf { val s = files.sky.at(hour); val a = s["mid"]; val b = s["zenith"]; fun lin(v: Double) = if (v <= .04) v / 12.92 else ((v + .055) / 1.055).pow(2.4)
+    val g = (0..2).sumOf { k -> lin(a[k] + (b[k] - a[k]) * .35) * doubleArrayOf(.2126, .7152, .0722)[k] }; 1.05 / (g + .05) * .8 >= max(0.0, (g + .05) / .0635) }
 
     /** Once after the start, when the first picture stands: what can wait. */
     fun settle() { scope.launch { store.awaitReady(); launch(Dispatchers.IO) { sound.load() }; store.sweep(); sync.look(); if (sync.on) sync.soon(); Reminder.set(this@Revisitly, store.prefs.call); store.lib.shown.filter { it.kind == "link" }.take(60).forEach { looks.ask(it.id) } } }

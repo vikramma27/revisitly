@@ -31,7 +31,8 @@ class Rim(val w: Double, val tall: Double, seed: Int, number: String, back: Int,
     companion object {
         const val ABOVE = 24.0
         fun crest(w: Double, seed: Int, high: Double): List<DoubleArray> { val rnd = Seeded(seed * 977 + 13); val n = max(2, (w / 190).roundToInt()); class Top(val c: Double, val a: Double, val r: Double); val tops = List(n) { k -> Top((k + .25 + rnd.next() * .5) / n * w, .55 + rnd.next() * .45, w / n * (.62 + rnd.next() * .3)) }
-            fun h(x: Double) = tops.maxOf { it.a * max(0.0, 1 - abs(x - it.c) / it.r).pow(1.25) }; val xs = arrayListOf(0.0, w); for (t in tops) for (q in -4..4) xs += t.c + t.r * q / 4.6 + if (q != 0) (rnd.next() - .5) * t.r * .06 else 0.0
+            fun h(x: Double) = tops.maxOf { it.a * max(0.0, 1 - abs(x - it.c) / it.r).pow(1.25) }
+            val xs = arrayListOf(0.0, w); for (t in tops) for (q in -4..4) xs += t.c + t.r * q / 4.6 + if (q != 0) (rnd.next() - .5) * t.r * .06 else 0.0
             val s = xs.filter { it in 0.0..w }.sorted(); return s.filterIndexed { k, x -> k == 0 || x - s[k - 1] > 7 || x == w }.map { doubleArrayOf(it, 4 + high * (1 - h(it))) } }
         /** The same crest as a cut for something else, a picture that reaches to the edge. */
         fun cut(size: androidx.compose.ui.geometry.Size, unit: Float, seed: Int, high: Double = 34.0) = androidx.compose.ui.graphics.Path().apply { crest((size.width / unit).toDouble(), seed, high).forEachIndexed { k, (x, y) -> val px = (x * unit).toFloat(); val py = ((y - 4) * unit).toFloat(); if (k == 0) moveTo(px, py) else lineTo(px, py) }; lineTo(size.width, size.height); lineTo(0f, size.height); close() }
