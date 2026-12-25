@@ -119,16 +119,16 @@ def above():
     """Today's sky leads up to the page above the ridges. A bird under the finger says its name; a swipe from the edge leads back."""
     go('today', pause=5)
     if not find('Climb up'): return note('NOT LOOKED AT: Today has no "Climb up" yet')
-    p = film('above', 12); time.sleep(1.2); tap('Climb up'); cut('above', p); shot('above'); find('On their way') or wrong.append('"Climb up" does not lead above the ridges.'); hit = None
+    p = film('above', 12); time.sleep(1.2); tap('Climb up'); cut('above', p); shot('above'); find('Touch a bird') or wrong.append('"Climb up" does not lead above the ridges.'); hit = None
     for y in (980, 860, 760, 680, 620):
         for x in (260, 380, 500, 620):
             sh(f'input tap {x} {y}'); hit = hit or next((e.get('text') or e.get('content-desc') for e in tree() if re.search('returns |back today', (e.get('text', '') + e.get('content-desc', '')))), None)
             if hit: break
         if hit: break
     note(f'above: a bird under the finger says: {hit}'); shot('above-bird'); hit or wrong.append('Above the ridges no bird says its name.')
-    sh('input swipe 3 800 460 800 260'); time.sleep(2.5); back = find('On their way') is None; note(f'above: a swipe from the edge leads back: {back}'); shot('above-back')
+    sh('input swipe 3 800 460 800 260'); time.sleep(2.5); back = find('Touch a bird') is None; note(f'above: a swipe from the edge leads back: {back}'); shot('above-back')
     if not back: sh('input keyevent BACK'); time.sleep(2)
-    p = film('sky-pulled', 8); time.sleep(1.2); sh('input swipe 360 180 360 900 1500'); cut('sky-pulled', p); shot('sky-pulled'); find('On their way') or wrong.append('The sky of Today cannot be pulled down.'); sh('input keyevent BACK'); time.sleep(2)
+    p = film('sky-pulled', 8); time.sleep(1.2); sh('input swipe 360 180 360 900 1500'); cut('sky-pulled', p); shot('sky-pulled'); find('Touch a bird') or wrong.append('The sky of Today cannot be pulled down.'); sh('input keyevent BACK'); time.sleep(2)
 def flick(name, path, words):
     """Folds the turned page with the finger. False: the page stayed where it was."""
     p = film(name, 9); time.sleep(1.2); sh(f'input swipe {path}'); cut(name, p); gone = find('How well d') is None or find('Forgotten') is None; note(f'folded with the finger, {words}: {gone}'); return gone
@@ -197,7 +197,7 @@ def hands():
         time.sleep(1.5); n += 1
     note(f'looked at {n} things')
     for k in range(7): shot(f'end-{k}')
-    time.sleep(5); shot('end'); memory('after revisiting'); tap('Back to today'); time.sleep(4); shot('today-after'); memory('today, after revisiting'); tidy('today, after revisiting'); time.sleep(14); memory('today, a little later')
+    time.sleep(5); shot('end'); memory('after revisiting'); tap('Back to today'); time.sleep(4); shot('today-after'); note(f'a guest on the quiet day: {find("Look who dropped by") is not None}'); memory('today, after revisiting'); tidy('today, after revisiting'); time.sleep(14); memory('today, a little later')
     sh('settings put global animator_duration_scale 0'); sh('am force-stop ' + APP); start(5); shot('calm-today'); go('item', 'i4'); shot('calm-item'); sh('settings put global animator_duration_scale 1')
     sh('input keyevent HOME'); time.sleep(3); sh('am kill ' + APP); note(f'start again: {start(5)} ms'); shot('again')
 
