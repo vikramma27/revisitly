@@ -3,6 +3,7 @@
     <!-- Behind everything until the world is drawn: the haze of an early morning. -->
     <color name="dawn">#54807F</color>
     <color name="paper">#FCFCFA</color>
+    <color name="vermilion">#EE5434</color>
     <color name="ink">#10211F</color>
     <color name="ink2">#475855</color>
     <style name="Revisitly" parent="android:Theme.Material.Light.NoActionBar">

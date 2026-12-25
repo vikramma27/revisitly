@@ -127,7 +127,7 @@ class Painter(private val world: World, private val files: WorldFiles, private v
     private fun frontLost() { world.frontUp = false; frontOn = false; frontFull = false; front = null }
     private fun drawFront() {
         val f = front ?: return; val s = shot; if (s.frontCount == 0 && (!frontFull || s.linger)) return
-        val c = EGL14.eglGetCurrentContext(); val draw = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW); val read = EGL14.eglGetCurrentSurface(EGL14.EGL_READ); if (!EGL14.eglMakeCurrent(display, f, f, c)) { frontLost(); return }
+        val c = EGL14.eglGetCurrentContext(); val draw = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW); val read = EGL14.eglGetCurrentSurface(EGL14.EGL_READ); if (!EGL14.eglMakeCurrent(display, f, f, c)) { shutFront(); return }
         EGL14.eglSwapInterval(display, 0); glViewport(0, 0, frontW, frontH); glClearColor(0f, 0f, 0f, 0f); glDepthMask(true); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT); frontFull = s.frontCount > 0
         if (frontFull) { val on = world.under
             useBird(); val t = sheets; if (t != null) glBindTexture(GL_TEXTURE_2D_ARRAY, t.tex)
@@ -137,7 +137,7 @@ class Painter(private val world: World, private val files: WorldFiles, private v
             for (i in 0 until s.pageCount) { val x = s.pages[i]; if (!x.front || !x.begun || x.shade <= .01f) continue; for (k in 0..6) { glUniform4f(bird["uPlane"], 9f * 1.012f, .05f + k * .03f + (k % 2) * .02f, -.24f - k * .035f + (k % 3) * .02f, .028f); page(x, s.count + i * 2 + 1) } }
             glDisable(GL_SCISSOR_TEST) }; glDisable(GL_BLEND); glEnable(GL_DEPTH_TEST); glUniform4f(bird["uPlane"], 0f, 0f, 0f, 0f); for (i in 0 until s.pageCount) { val x = s.pages[i]; if (x.front && x.begun) page(x, s.count + i * 2) }
         }
-        glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, depth, 0); if (EGL14.eglSwapBuffers(display, f)) world.shown() else frontLost(); EGL14.eglMakeCurrent(display, draw, read, c)
+        glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, depth, 0); val seen = EGL14.eglSwapBuffers(display, f); EGL14.eglMakeCurrent(display, draw, read, c); if (seen) world.shown() else shutFront() // what cannot be shown any more is given back, not only forgotten
     }
     private companion object { val COLOURS = SKY_NAMES.map { "u" + it.replaceFirstChar(Char::uppercaseChar) }.toTypedArray() }
 }

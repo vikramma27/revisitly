@@ -4,8 +4,8 @@ import android.graphics.*
 import com.revisitly.app.world.Seeded
 import kotlin.math.*
 
-/** The upper edge of a page is the nearest ridge: the same folded paper as the mountains behind it. [tone]: the back of a sheet, tinted by the paper of its topic. Painted once into a picture, so that it costs nothing while it is shown. The same as web/app/rim.js. */
-class Rim(val w: Double, val tall: Double, seed: Int, number: String, back: Int, night: Boolean, unit: Double, tone: Int = -1) {
+/** The upper edge of a page is the nearest ridge: the same folded paper as the mountains behind it. [tone]: the back of a sheet, tinted by the paper of its topic. [foot]: so much room stays free for words below the number, which then stands wholly under the crest. Painted once into a picture, so that it costs nothing while it is shown. The same as web/app/rim.js. */
+class Rim(val w: Double, val tall: Double, seed: Int, number: String, back: Int, night: Boolean, unit: Double, tone: Int = -1, private val foot: Double = 0.0) {
     /** The points of the crest, x and y in dp; y 0 lies at [ABOVE] of the picture. */
     val line: List<DoubleArray> = crest(w, seed, 40.0); var wide = 0.0; private set; val picture: Bitmap
     fun at(x: Double): Double { var k = 1; while (k < line.size - 1 && line[k][0] < x) k++; val a = line[k - 1]; val b = line[k]; return a[1] + (b[1] - a[1]) * ((x - a[0]) / (b[0] - a[0]).let { if (it == 0.0) 1.0 else it }).coerceIn(0.0, 1.0) }
@@ -23,7 +23,8 @@ class Rim(val w: Double, val tall: Double, seed: Int, number: String, back: Int,
     /** A number cut out with a knife: the world behind it shows through; at night a lamp stands there. */
     private fun cut(p: Cover.Pen, number: String, night: Boolean, k: Double) {
         val c = p.c; var z = tall * 1.02; p.font(900, z, Color.BLACK, -.045, Cover.CUT); val most = w * if (number.length > 1) .62 else .5; if (p.wide(number) > most) { z *= most / p.wide(number); p.font(900, z, Color.BLACK, -.045, Cover.CUT) }
-        val x = 20.0; val y = tall - 14; wide = x + p.wide(number); val shape = Path(); p.word.getTextPath(number, 0, number.length, x.toFloat(), y.toFloat(), shape); val one = Path().also { it.op(shape, shape, Path.Op.UNION) }
+        val x = if (foot > 0) 16.0 else 20.0; val y = tall - if (foot > 0) foot else 14.0; if (foot > 0) { val big = z; repeat(2) { val q = Path(); p.word.getTextPath(number, 0, number.length, 0f, 0f, q); val b = RectF(); q.computeBounds(b, true); var top = 0.0; var d = 0.0; while (d <= b.right) { top = max(top, at(x + d)); d += 4 }; if (b.top < 0) z = min(big, z * max(14.0, y - top - 5) / -b.top); p.font(900, z, Color.BLACK, -.045, Cover.CUT) } }
+        wide = x + p.wide(number); val shape = Path(); p.word.getTextPath(number, 0, number.length, x.toFloat(), y.toFloat(), shape); val one = Path().also { it.op(shape, shape, Path.Op.UNION) }
         val a = p.area; a.style = Paint.Style.STROKE; a.strokeWidth = 2.6f; a.color = if (night) 0x8CFFDCAA.toInt() else Color.WHITE; c.save(); c.translate(0f, .8f); c.drawPath(one, a); c.restore(); a.style = Paint.Style.FILL; a.color = Color.BLACK; a.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR); c.drawPath(one, a); a.xfermode = null
         c.save(); c.clipPath(one); if (night) { a.shader = LinearGradient(0f, (y - z * .75).toFloat(), 0f, y.toFloat(), 0xFFFFE3AE.toInt(), 0xFFF39A56.toInt(), Shader.TileMode.CLAMP); c.drawPath(one, a); a.shader = null }
         val around = Path(one).apply { fillType = Path.FillType.INVERSE_WINDING }; a.color = if (night) 0x8C5A1E00.toInt() else 0x9E021014.toInt(); a.maskFilter = BlurMaskFilter((8 * k).toFloat(), BlurMaskFilter.Blur.NORMAL); c.translate(2f, 9f); c.drawPath(around, a); a.maskFilter = null; c.restore()

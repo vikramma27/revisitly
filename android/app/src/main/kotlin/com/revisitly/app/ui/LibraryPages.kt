@@ -34,6 +34,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.*
 import com.revisitly.app.core.*
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -109,16 +111,23 @@ private suspend fun dropTopic(nav: Desk, t: Topic) {
     // Held sideways there is room for the field above the keyboard, but not for a heading as well.
     val low = ROOM.current.low; val wide = ROOM.current.wide; val state = rememberLazyListState(); val keys = WindowInsets.ime; val bar = WindowInsets.statusBars; val u = LocalDensity.current; var rolled by remember { mutableStateOf(false) }
     // The keyboard takes half of the screen. So the heading goes as soon as something is written, and what was found has room. The ridge stays: the birds that match sit on it.
-    LaunchedEffect(q.isBlank(), low, wide) { if (low || wide) return@LaunchedEffect; if (q.isBlank()) { if (rolled) { rolled = false; if (nav.still) state.scrollToItem(0) else state.animateScrollToItem(0) }; return@LaunchedEffect }
-        snapshotFlow { keys.getBottom(u) > 0 }.first { it }; val sky = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "sky" } ?: return@LaunchedEffect; val by = sky.offset + sky.size - bar.getTop(u) - with(u) { 58.dp.toPx() }
-        if (by > 0) { rolled = true; if (nav.still) state.scrollBy(by) else state.animateScrollBy(by, tween(520, easing = OUT)) } }
+    val high = screenHeight(); val tight = low || !wide && high < 620.dp
+    LaunchedEffect(q.isBlank(), low, wide, tight) { if (wide && !low) return@LaunchedEffect; if (q.isBlank()) { if (rolled) { rolled = false; if (nav.still) state.scrollToItem(0) else state.animateScrollToItem(0) }; return@LaunchedEffect }
+        val seen = { key: String -> state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } }; val usual = { seen("sky")?.let { it.offset + it.size - bar.getTop(u) - with(u) { 58.dp.toPx() } } ?: 0f }
+        suspend fun roll(by: Float, ms: Int): Float = if (nav.still) state.scrollBy(by) else state.animateScrollBy(by, tween(ms, easing = OUT))
+        if (!tight) { snapshotFlow { keys.getBottom(u) > 0 }.first { it }; val by = usual(); if (by > 0) { rolled = true; roll(by, 520) }; return@LaunchedEffect }
+        // On the smallest phones, and held sideways, the ridge goes too: the field stands right below the clock, and a result fits above the keyboard. With the keyboard gone the ridge is back, unless somebody has moved the page meanwhile.
+        val spot = { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }; var back = 0f; var left = spot()
+        snapshotFlow { keys.getBottom(u) > 0 }.distinctUntilChanged().collectLatest { up ->
+            if (up) { val keep = if (low) 0f else maxOf(0f, usual()); var gone = 0f; repeat(2) { val by = (seen("ask")?.offset ?: 0) - bar.getTop(u).toFloat(); if (by > 1) { rolled = true; gone += roll(by, 240) } }; back = keep - gone; left = spot() }
+            else if (back < 0 && spot() == left) { val by = back; back = 0f; roll(by, 240) } } }
     PaperPage(nav, if (low) 62.dp else 176.dp, Edge(if (low) 40.dp else 100.dp, 23), { if (!low) H("Search", size = 48f) }, state, words = !low, perch = if (q.isBlank() && only.isEmpty()) emptyList() else hits.take(5).map { it.id }, places = 5, seat = 54.dp) { // what matches comes and sits down on the paper
-        piece("ask") { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Sign("search"); Field(q, { q = it }, "Search", "Try “PDF from May”", Modifier.weight(1f), show = false, single = true, style = type(21f), keys = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search)); if (q.isNotEmpty()) Round("close", "Clear") { q = "" } }
+        piece("ask", bottom = 2.dp) { Column { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Sign("search"); Field(q, { q = it }, "Search", "Try “PDF from May”", Modifier.weight(1f), show = false, single = true, style = type(21f), keys = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search)); if (q.isNotEmpty()) Round("close", "Clear") { q = "" } }
             // While somebody writes, the kinds step aside for what was found, unless one of them is chosen. They come back with the keyboard gone.
-            val writing by remember { derivedStateOf { keys.getBottom(u) > 0 } }
-            Column { AnimatedVisibility(kinds.size > 1 && (!writing || q.isBlank() || only.isNotEmpty() || wide), Modifier.wide(), enter = expandVertically(tween(if (nav.still) 0 else 240)) + fadeIn(tween(240)), exit = shrinkVertically(tween(if (nav.still) 0 else 240)) + fadeOut(tween(160))) { Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 16.dp), Arrangement.spacedBy(8.dp)) { kinds.forEach { k -> Chip(Kinds.NAMES[k]!!.second.replaceFirstChar { it.uppercase() }, only == k) { only = if (only == k) "" else k } } } }
+            val writing by remember { derivedStateOf { keys.getBottom(u) > 0 } }; val air by animateFloatAsState(if (tight && writing && q.isNotBlank()) 0f else 1f, tween(if (nav.still) 0 else 240), label = "air"); Spacer(Modifier.height((4 + 12 * air).dp))
+            AnimatedVisibility(kinds.size > 1 && (!writing || q.isBlank() || only.isNotEmpty() || wide && !low), Modifier.wide(), enter = expandVertically(tween(if (nav.still) 0 else 240)) + fadeIn(tween(240)), exit = shrinkVertically(tween(if (nav.still) 0 else 240)) + fadeOut(tween(160))) { Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 16.dp), Arrangement.spacedBy(8.dp)) { kinds.forEach { k -> Chip(Kinds.NAMES[k]!!.second.replaceFirstChar { it.uppercase() }, only == k) { only = if (only == k) "" else k } } } }
             val odd = wish != null && (wish.kind.isNotEmpty() || wish.to > 0); val told = if (q.isBlank() && only.isEmpty()) "Everything is searched: titles, your notes, and what is written inside PDFs, documents, tables, pictures and kept pages." else (if (hits.isNotEmpty()) count(hits.size, "match", "matches") + "." else if (done != "$only $q") "Looking …" else if (odd) "Nothing found:" else "No match. Try fewer or other words.") + if (odd && wish != null) " " + listOfNotNull(Kinds.NAMES[wish.kind]?.second, if (wish.to > 0) "saved ${dateOf(wish.from)} to ${dateOf(wish.to - 1)}" else null).joinToString(", ").replaceFirstChar { it.uppercase() } + (if (wish.q.isNotEmpty()) ", about “${wish.q}”" else "") + "." else ""
-            Quiet(told, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) } }
+            Quiet(told, Modifier.semantics { liveRegion = LiveRegionMode.Polite }); Spacer(Modifier.height((18 * air).dp)) } }
         if (q.isBlank() && only.isEmpty() && lib.shown.isNotEmpty()) { piece("when", 6.dp, 26.dp) { Months(lib) { q = it } }; piece("last", 0.dp, 10.dp) { Section("Saved last"); Strip(nav, lib.shown, 7) } }
         items(minOf(hits.size, 80), { hits[it].id }) { k -> val i = hits[k]; val place by produceState<String?>(null, i.id, text, inside != null) { value = if (inside?.containsKey(i.id) != true) null else { delay(150); withContext(Dispatchers.IO) { val w = text.lowercase().split(Regex("\\s+")).firstOrNull().orEmpty(); if (w.isEmpty() || w in (i.title + i.note).lowercase()) null else nav.looks.around(i.id, w)?.let { "… " + it.replace(Regex("\\s+"), " ").trim() + " …" } } } }; ThingRow(nav, i, k, place ?: nav.state(i)) { nav.go("item", i.id) } }
         if (q.isNotBlank() && !low && !wide && hits.size < 9) item("room") { Spacer(Modifier.height(88.dp * (9 - hits.size))) } // also a short list can be pushed up, and does not jump when a letter more leaves fewer

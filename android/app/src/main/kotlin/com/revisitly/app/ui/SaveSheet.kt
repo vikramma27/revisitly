@@ -65,7 +65,9 @@ import kotlin.math.roundToInt
 /** A file on its way into the library: a copy of its own, so that it cannot vanish while somebody writes. */
 class Draft(val file: File, val name: String) { val bare = name.replace(Regex("\\.\\w{1,5}$"), "") }
 /** Copies what somebody has chosen. null: it cannot be read, or there is no room for it, which is told to [full]. */
-suspend fun Desk.draft(u: Uri, full: () -> Unit = {}): Draft? = withContext(Dispatchers.IO) { val f = File(store.coming, newId()); try { activity.contentResolver.openInputStream(u)!!.use { i -> f.outputStream().use { i.copyTo(it) } }; var n = store.nameOf(u); if (Kinds.endOf(n).isEmpty()) android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(activity.contentResolver.getType(u))?.let { n = "$n.$it" }; Draft(f, n) } catch (e: Exception) { f.delete(); if (e is CancellationException) throw e; if (noRoom(e)) full(); null } }
+suspend fun Desk.draft(u: Uri, full: () -> Unit = {}): Draft? = withContext(Dispatchers.IO) { val f = File(store.coming, newId()); try { activity.contentResolver.openInputStream(u)!!.use { i -> f.outputStream().use { i.copyTo(it) } }; var n = store.nameOf(u); if (Kinds.endOf(n).isEmpty()) android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(activity.contentResolver.getType(u))?.let { n = "$n.$it" }; if (n.substringBeforeLast('.').all { it.isDigit() }) dated(u, n)?.let { n = it }; Draft(f, n) } catch (e: Exception) { f.delete(); if (e is CancellationException) throw e; if (noRoom(e)) full(); null } }
+/** The phone's own photo chooser hands over nothing but a number for a name. The day the picture was taken says more. */
+private fun Desk.dated(u: Uri, name: String): String? { val what = when (Kinds.kindOfFile(name)) { "picture" -> "Photo"; "video" -> "Video"; else -> return null }; val at = runCatching { activity.contentResolver.query(u, arrayOf(android.provider.MediaStore.MediaColumns.DATE_TAKEN), null, null, null)?.use { if (it.moveToFirst()) it.getLong(0) else 0L } }.getOrNull() ?: 0L; return "$what ${stamp(at)}.${Kinds.endOf(name)}" }
 private val NAMELESS = Regex("^(image|img|dsc|pxl|screenshot|vid|recording)?[-_ \\d]*$", RegexOption.IGNORE_CASE); private val NUMBERED = Regex("^[a-z]{0,8}[-_ ]?\\d[-_.\\d ()a-f]{4,}$", RegexOption.IGNORE_CASE)
 
 /** Makes the thing and keeps its file. [l]: what was already found out about it. */
@@ -218,7 +220,7 @@ private val DAYS = listOf(Day(1, "Tomorrow", "Tomorrow", 66f), Day(3, "In 3 days
 }
 /** One panel of a strip that lies across. */
 fun Modifier.side(k: Int, night: Float) = drawBehind { val even = k % 2 == 1; val dark = Color(0xFF143438); val pale = Color(0xFF96CDCD); drawRect(Brush.horizontalGradient(if (night > .5f) (if (even) listOf(Color.Black.copy(alpha = .2f), pale.copy(alpha = .06f)) else listOf(pale.copy(alpha = .07f), Color.Black.copy(alpha = .2f))) else if (even) listOf(dark.copy(alpha = .07f), dark.copy(alpha = .01f)) else listOf(dark.copy(alpha = .015f), dark.copy(alpha = .085f)))) }
-private fun stamp() = LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM h.mm a", Locale.ENGLISH)).replace("AM", "am").replace("PM", "pm")
+private fun stamp(ms: Long = 0): String { val now = LocalDateTime.now(); val at = if (ms > 0) LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(ms), java.time.ZoneId.systemDefault()) else now; return at.format(DateTimeFormatter.ofPattern(if (at.year == now.year) "d MMM h.mm a" else "d MMM yyyy h.mm a", Locale.ENGLISH)).replace("AM", "am").replace("PM", "pm") }
 
 /** Records a voice note, an hour at most: then it tells [full], and what was said until then is kept. */
 private class Mic(private val desk: Desk, private val full: () -> Unit) { private var r: MediaRecorder? = null; private var f: File? = null; private var over = false
