@@ -36,7 +36,7 @@ export function item(id, nav) { // one thing is a sheet: in front what it is, on
   };
   const area = (i, f, label, hint, more) => { const a = el('textarea', { rows: 1, value: i[f], placeholder: hint, 'aria-label': label, oninput: e => { grow(e.target); edit({ [f]: e.target.value }); } }); return el('label.field', null, el('span', null, label), a, more); };
   function front(i, t, inner) {
-    const m = stateOf(i, untilOf(store.lib, i)), title = el('textarea.title.cut', { rows: 1, value: i.title, 'aria-label': 'Title', placeholder: 'Title', oninput: e => { grow(e.target); edit({ title: e.target.value.replace(/\n/g, ' ') }); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } } });
+    const m = stateOf(i, untilOf(store.lib, i)), title = el('textarea.title.own', { rows: 1, value: i.title, 'aria-label': 'Title', placeholder: 'Title', oninput: e => { grow(e.target); edit({ title: e.target.value.replace(/\n/g, ' ') }); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } } });
     const kind = sort(i), L = look(id), plays = kind === 'video' || kind === 'audio'; if (!play && plays) play = player(i); if (!plays) play = null;
     const thought = i.kind === 'note', stage = inner ? null : el('div.stage-of', { class: 'k-' + kind }, thought ? el('div.thought', null, title) : play ? play.node : el('button.face-of', { type: 'button', 'aria-label': openLabel(i), onclick: () => open(store.item(id)) }, cover(i, Math.min(innerWidth, 560), { bare: true }))); if (stage) stage.style.clipPath = cutPath(Math.min(innerWidth, 560), 31);
     facts = el('p.quiet.facts'); tellFacts(i, L);

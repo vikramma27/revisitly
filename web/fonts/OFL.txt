@@ -1,4 +1,7 @@
-Copyright 2019 The Commissioner Project Authors (https://github.com/kosbarts/Commissioner)
+Cut (cut, cut-black) is Avara. Copyright Raphaël Bastide, Wei Huang, Lucas Le Bihan, Jérémy Landes, Walid Bouchouchi (https://gitlab.com/velvetyne/Avara)
+Own (own) is Piazzolla. Copyright 2018 The Piazzolla Project Authors (https://github.com/huertatipografica/piazzolla)
+Plain (plain, plain-medium, plain-bold) is Alegreya Sans. Copyright 2013 The Alegreya Sans Project Authors (https://github.com/huertatipografica/Alegreya-Sans)
+Changed for Revisitly by tools/fonts.py: fewer signs, matched sizes and word gaps.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
