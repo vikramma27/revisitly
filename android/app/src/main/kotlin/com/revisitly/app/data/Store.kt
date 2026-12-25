@@ -61,11 +61,11 @@ class Store(private val c: Context, val scope: CoroutineScope) {
     suspend fun awaitReady() { while (!ready) delay(15) }
 
     fun set(l: Library, quietly: Boolean = false) { if (l == lib) return; lib = l; dirty = true; later?.cancel(); later = scope.launch { delay(250); flush() }; if (!quietly) onChange() }
-    suspend fun flush() = one.withLock {
+    suspend fun flush() { one.withLock {
         if (!dirty || !ready) return@withLock; val l = lib; dirty = false
         val kept = withContext(Dispatchers.IO + NonCancellable) { val f = AtomicFile(main); var o: FileOutputStream? = null; try { val b = l.write().toString().encodeToByteArray(); o = f.startWrite(); o.write(b); f.finishWrite(o); main.length() == b.size.toLong() } catch (e: Exception) { o?.let { f.failWrite(it) }; false } }
         if (kept) { broken = false; return@withLock }; dirty = true; broken = true; if (again?.isActive != true) again = scope.launch { while (dirty) { delay(20_000); flush() } }
-    }
+    } }
     fun pref(f: Prefs.() -> Prefs) { val p = prefs.f(); prefs = p; sp.edit { putBoolean("started", p.started); putString("sky", p.sky); putInt("limit", p.limit); putBoolean("sound", p.sound); putBoolean("still", p.still); putInt("call", p.call); putString("name", p.name); putString("email", p.email); putLong("synced", p.synced); putString("lastTopic", p.lastTopic); putBoolean("copies", p.copies); putBoolean("helper", p.helper); putBoolean("flicked", p.flicked) } }
 
     // ---------- what a person does
