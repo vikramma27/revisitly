@@ -4,7 +4,14 @@ SDK = (os.environ.get('ANDROID_HOME') or os.environ['ANDROID_SDK_ROOT']).rstrip(
 APK, OUT = sys.argv[1], sys.argv[2].rstrip('/') + '/'; os.makedirs(OUT, exist_ok=True); wrong = []
 
 def adb(*a, raw=False, ok=True, t=90):
-    r = subprocess.run([SDK + 'platform-tools/adb', '-s', SERIAL, *a], capture_output=True, timeout=t)
+    for turn in range(3):
+        r = subprocess.run([SDK + 'platform-tools/adb', '-s', SERIAL, *a], capture_output=True, timeout=t); said = r.stderr[:400].decode('utf-8', 'replace')
+        gone = r.returncode and ('offline' in said or 'not found' in said and SERIAL in said or 'error: closed' in said and a[0] in ('exec-out', 'pull', 'push'))
+        if not gone or turn == 2: break
+        print(f'   the line to the phone broke off ({said.strip()}), once more', flush=True) # GitHub's machine stalls now and then; nothing was done on the phone
+        try: subprocess.run([SDK + 'platform-tools/adb', '-s', SERIAL, 'wait-for-device'], capture_output=True, timeout=90)
+        except subprocess.TimeoutExpired: pass
+        time.sleep(3)
     if ok and r.returncode: raise RuntimeError(f'adb {a}: {(r.stderr or r.stdout)[:400]}')
     return r.stdout if raw else r.stdout.decode('utf-8', 'replace').strip()
 def sh(c, **k): return adb('shell', c, **k)
