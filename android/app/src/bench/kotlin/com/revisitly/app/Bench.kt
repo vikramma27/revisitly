@@ -45,6 +45,7 @@ class Bench : ComponentActivity() {
                 "unfold" -> { world.unfold("b1", card) { k -> if (k == -1) moment(at) }; page.visibility = View.VISIBLE }
                 "roost", "stir" -> { world.patience = 0.0; world.frozen = false; while (!world.asleep) { delay(200); world.run(1.0, .05) }; if (what == "stir") { world.frozen = true; world.patience = 14.0; world.stir(); moment(at) } else moment(-1.0) }
                 "check" -> check()
+                "mind" -> { app.mind.pretend(); moment(-1.0) }
                 else -> moment(-1.0)
             }
         }

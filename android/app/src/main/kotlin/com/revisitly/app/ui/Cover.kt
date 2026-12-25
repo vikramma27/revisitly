@@ -42,12 +42,12 @@ object Cover {
         inline fun within(f: () -> Unit) { val n = c.save(); try { f() } finally { c.restoreToCount(n) } }
         fun shadow(x: Double, y: Double, w: Double, h: Double, blur: Double, dx: Double, dy: Double, ink: Int, under: Int) { area.color = ink; area.setShadowLayer(blur.toFloat() / 2, dx.toFloat(), dy.toFloat(), under); c.drawRect(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat(), area); area.clearShadowLayer() }
 
-        /** Breaks words into lines of at most w. Very long words are cut. */
+        /** Breaks a text between its words into lines of at most w. Only a word that is wider than that by itself is cut. */
         fun wrap(text: String, w: Double, most: Int = 99): List<String> {
             val out = ArrayList<String>()
             for (para in text.split('\n')) { var line = ""
                 for (one in para.split(SPACE)) { if (one.isEmpty()) continue; var word = one; if (line.isNotEmpty() && wide("$line $word") > w) { out += line; line = "" }
-                    while (word.length > 1 && wide(word) > w) { val n = max(1, word.word(w)); out += word.take(n); word = word.drop(n); if (out.size > most) return out }
+                    while (word.length > 1 && wide(word) > w && Words.HIDE !in word) { val n = max(1, word.word(w)); out += word.take(n); word = word.drop(n); if (out.size > most) return out }
                     line = if (line.isEmpty()) word else "$line $word"; if (out.size > most) return out }
                 if (line.isNotEmpty()) out += line }
             return out
@@ -55,8 +55,10 @@ object Cover {
         private fun String.word(w: Double) = word.breakText(this, true, w.toFloat(), null)
         /** The largest letters with which the text fits its place. Gives where it ends. */
         fun fit(text: String, left: Double, top: Double, w: Double, h: Double, big: Double, small: Double, weight: Int = 640, lead: Double = 1.04, ink: Int = INK): Double {
-            var z = big; var lines: List<String>
-            while (true) { font(weight, z, ink, if (weight > 560) -.022 else -.004); lines = wrap(text, w); if (z <= small || lines.size * z * lead <= h && !(z > small * 1.2 && lines.withIndex().any { (k, l) -> k > 0 && l.length < 4 && " $l" !in text && "\n$l" !in text })) break; z = max(small, z * .93) }
+            var z = big; var lines: List<String>; val words = text.split(SPACE)
+            while (true) { font(weight, z, ink, if (weight > 560) -.022 else -.004); lines = wrap(text, w); if (z <= small || lines.size * z * lead <= h && !(z > small * 1.2 && lines.withIndex().any { (k, l) -> k > 0 && l.length < 4 && " $l" !in text && "\n$l" !in text }) && words.all { wide(it) <= w }) break; z = max(small, z * .93) }
+            // Rather smaller letters than a word in two pieces.
+            if (words.any { wide(it) > w }) { z = max(small * .62, z * w / words.maxOf { wide(it) } * .99); font(weight, z, ink, if (weight > 560) -.022 else -.004); lines = wrap(text, w) }
             val room = max(1, floor(h / (z * lead)).toInt()); if (lines.size > room) lines = lines.take(room).mapIndexed { k, l -> if (k == room - 1) l.trimEnd(' ', ',', '.', ';', ':') + " …" else l }
             lines.forEachIndexed { k, l -> part(l, left, top + z * (.8 + k * lead), z, ink) }; return top + lines.size * z * lead
         }
@@ -100,6 +102,11 @@ object Cover {
             val light = if (on) tint(dye, WHITE, .22) else if (night) 0xFF35565E.toInt() else 0xFFD9E1DC.toInt(); val dark = if (on) tint(dye, INK, .26) else if (night) 0xFF27454C.toInt() else 0xFFC3CFC9.toInt()
             p.poly(light, x, mid - a * .62, x + s / 2, mid - a, x + s / 2, mid + a, x, mid + a * .62); p.poly(dark, x + s / 2, mid - a, x + s, mid - a * .62, x + s, mid + a * .62, x + s / 2, mid + a) }
     }
+    /** How the bare paper was folded once: pleats, slanted pleats, a fan, or nested roofs. So the things of one place are siblings, not copies. */
+    private fun Pen.pleated(s: Double, n: Int, dye: Int) { val lit = tint(dye, WHITE, .13); val dark = tint(dye, INK, .07); fun ink(k: Int) = if (k and 1 == 1) lit else dark; within { c.clipRect(0f, 0f, s.toFloat(), s.toFloat())
+        if (n < 2) { c.translate((s / 2).toFloat(), (s / 2).toFloat()); c.rotate(n * 20f); for (k in -6 until 6) box(k * s / 7, -s, s / 7 + .5, 2 * s, ink(k)) }
+        else if (n == 2) for (k in 0 until 10) { val a = -k * PI / 20; val b = -(k + 1) * PI / 20; poly(ink(k), 0.0, s, cos(a) * 2 * s, s + sin(a) * 2 * s, cos(b) * 2 * s, s + sin(b) * 2 * s) }
+        else for (k in 9 downTo 0) { val y = (k - 2) * s / 6; for (q in 0..1) poly(ink(k + q), s / 2, y, q * s, y + s * .3, q * s, y + s * .3 + s / 6, s / 2, y + s / 6) } } }
     private val HOLE = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
     /** Holes along both edges, as in a film. through: the light of the sky falls in. */
     private fun Pen.holes(s: Double, through: Boolean, ink: Int) { if (through) area.xfermode = HOLE; for (k in 0 until 8) for (x in doubleArrayOf(s * .022, s * .918)) box(x, s * (.034 + k * .125), s * .06, s * .058, ink); area.xfermode = null }
@@ -110,7 +117,7 @@ object Cover {
     /** Paints the cover of thing [i] into a square of [s]. [known]: what is known about it, [img]: its picture, [paper]: 0 to 7, [through]: real holes. [bare]: its title stands beside it, so the cover does not say it again. [least]: how small letters may get (part of the size). */
     fun paint(c: Canvas, s: Double, i: Item, known: Known?, img: Bitmap?, paper: Int, through: Boolean = false, bare: Boolean = false, least: Double = 0.0, open: Boolean = false): DoubleArray? = with(Pen(c)) { within { this.open = open; this.dye = SHEET[paper and 7]
         val L = known ?: Known.NONE; val kind = Kinds.sort(i).let { if (L.pages > 0 && it == "page") "pdf" else it }; val dye = SHEET[paper and 7]; val deep = tint(dye, INK, .16); val pale = tint(dye, WHITE, .24); val title = i.title.ifBlank { i.note.ifBlank { L.title.ifBlank { Words.site(i.url).ifBlank { i.file } } } }.trim(); val m = s * .085
-        c.clipRect(0f, 0f, s.toFloat(), s.toFloat()); box(0.0, 0.0, s, s, dye); fun low(z: Double): Double { return max(z, least) * s }; if (img == null && kind != "thought") creases(s, i)
+        c.clipRect(0f, 0f, s.toFloat(), s.toFloat()); box(0.0, 0.0, s, s, dye); fun low(z: Double): Double { return max(z, least) * s }; val plain = img == null && kind !in SHOWN; if (plain) pleated(s, (Schedule.hash(i.id) % 4).toInt(), dye); if (img == null && kind != "thought") creases(s, i)
         fun giant(t: String, z: Double) { if (bare) { font(760, s * (if (t == "“") 1.5 else .86), deep); say(t, (s - wide(t)) / 2, s * (if (t == "“") 1.24 else .8)) } else { font(760, s * z, deep); say(t, s * 1.04 - wide(t), s * 1.03) } }
         fun foot(t: String) { if (bare && s < 300) return; font(600, s * .052, INK); say(t, m, s - m, s - 2 * m) }
         when {
@@ -126,9 +133,11 @@ object Cover {
             img != null -> fill(img, 0.0, 0.0, s, s, if (kind == "picture") .5 else .3)
             kind == "picture" -> { poly(deep, 0.0, s * .82, s * .3, s * .5, s * .52, s * .74, s * .7, s * .58, s, s * .84, s, s, 0.0, s); area.color = pale; c.drawCircle((s * .72).toFloat(), (s * .3).toFloat(), (s * .1).toFloat(), area); foot(title) }
             kind == "file" -> { fit("." + Kinds.endOf(i.file).ifEmpty { "file" }, m, s * .3, s - 2 * m, s * .4, s * .36, s * .1); if (!bare) foot(title) }
-            else -> { val who = Kinds.placeOf(i.url).ifEmpty { Words.site(i.url) }; if (kind == "post") giant("“", 1.9) else giant((who.firstOrNull { it.isLetterOrDigit() } ?: 'R').uppercase(), 1.14); if (!bare) fit(title, m, m, s - 2 * m, s * .62, s * .135, low(.055)); foot(who) }
+            else -> { val who = Kinds.placeOf(i.url).ifEmpty { Words.site(i.url) }; if (kind == "post") giant("“", 1.9) else giant(Words.initial(title).ifEmpty { Words.initial(who).ifEmpty { "R" } }, 1.14); if (!bare) fit(title, m, m, s - 2 * m, s * .62, s * .135, low(.055)); foot(who) }
         }
     }; flap }
+    /** Kinds that show something of their own even without a picture. */
+    private val SHOWN = setOf("thought", "video", "audio", "table", "pdf", "words", "text", "slides", "book", "picture", "file")
     /** Every visit leaves a crease that stays: paper remembers. It lies in the bare paper, under the words, never across a picture. */
     private fun Pen.creases(s: Double, i: Item) { i.log.filter { it.answer > 0 }.takeLast(14).forEachIndexed { k, _ -> val h = Schedule.hash(i.id + k); val a = (h % 628) / 100.0; val d = ((h ushr 10) % 100 / 100.0 - .5) * s * .7; val co = cos(a); val si = sin(a); val x = s / 2 + co * d; val y = s / 2 + si * d
         for ((o, ink) in listOf(0.0 to 0x1A081818, s * .006 to 0x33FFFFFF)) { area.color = ink; area.strokeWidth = max(1.0, s * .006).toFloat(); c.drawLine((x + co * o - si * s * 2).toFloat(), (y + si * o + co * s * 2).toFloat(), (x + co * o + si * s * 2).toFloat(), (y + si * o - co * s * 2).toFloat(), area) } } }

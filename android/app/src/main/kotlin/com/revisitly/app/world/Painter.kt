@@ -99,7 +99,7 @@ class Painter(private val world: World, private val files: WorldFiles, private v
         // Which print belongs to which bird; then all birds are written down once, for both layers.
         for (i in 0 until s.count) if (s.wants[i]) { val b = s.birds[i]!!; s.data[i * Shot.STRIDE + 16] = p.layer(b, b.print, b.long, true).toFloat() }
         if (s.pageCount > 0) for (i in 0 until s.pageCount) { val x = s.pages[i]; val b = x.bird!!
-            if (!x.front) { x.data[16] = p.layer(b, b.print, x.long, true).toFloat(); continue }; val f = sheets ?: Prints(1024, 3).also { sheets = it }; val k = f.layer(b, b.sheet, x.long, false); x.data[16] = k.toFloat(); if (!x.begun && frontOn && (k >= 0 || f.none(b))) { world.ready(b); world.touch() } }
+            if (!x.front) { x.data[16] = p.layer(b, b.print, x.long, true).toFloat(); continue }; val f = sheets ?: Prints(1024, 2).also { sheets = it }; val k = f.layer(b, b.sheet, x.long, false); x.data[16] = k.toFloat(); if (!x.begun && frontOn && (k >= 0 || f.none(b))) { world.ready(b); world.touch() } }
         numbers.clear(); numbers.put(s.data, 0, s.count * Shot.STRIDE); for (i in 0 until s.pageCount) { val d = s.pages[i].data; numbers.put(d); val k = d[16]; val a = d[15]; d[16] = -1f; d[15] = s.pages[i].shade; numbers.put(d); d[16] = k; d[15] = a }
         val n = numbers.position(); numbers.flip(); glBindVertexArray(birds); glBindBuffer(GL_ARRAY_BUFFER, buffer); if (n > 0) glBufferSubData(GL_ARRAY_BUFFER, 0, n * 4, numbers)
         glActiveTexture(GL_TEXTURE0); drawFront()
@@ -118,11 +118,12 @@ class Painter(private val world: World, private val files: WorldFiles, private v
     private var display: EGLDisplay? = null; private var front: EGLSurface? = null; private var frontW = 0; private var frontH = 0; private var frontOn = false; private var frontFull = false
     /** The clear layer has a surface now. Only on the painter's thread. */
     fun openFront(to: SurfaceTexture, w: Int, h: Int) {
-        closeFront(); if (lost) return; val d = EGL14.eglGetCurrentDisplay(); val c = EGL14.eglGetCurrentContext(); if (c == EGL14.EGL_NO_CONTEXT) return; display = d
+        shutFront(); if (lost) return; val d = EGL14.eglGetCurrentDisplay(); val c = EGL14.eglGetCurrentContext(); if (c == EGL14.EGL_NO_CONTEXT) return; display = d
         val id = IntArray(1); EGL14.eglQueryContext(d, c, EGL14.EGL_CONFIG_ID, id, 0); val got = arrayOfNulls<EGLConfig>(1); val n = IntArray(1); EGL14.eglChooseConfig(d, intArrayOf(EGL14.EGL_CONFIG_ID, id[0], EGL14.EGL_NONE), 0, got, 0, 1, n, 0); val config = got[0] ?: return
         val s = runCatching { EGL14.eglCreateWindowSurface(d, config, to, intArrayOf(EGL14.EGL_NONE), 0) }.getOrNull(); if (s == null || s == EGL14.EGL_NO_SURFACE) return; front = s; frontW = w; frontH = h; frontOn = true; frontFull = false; world.frontUp = true; world.touch()
     }
-    fun closeFront() { val s = front; frontLost(); if (s != null) EGL14.eglDestroySurface(display, s); sheets?.let { if (EGL14.eglGetCurrentContext() == EGL14.EGL_NO_CONTEXT) old += it else it.free() }; sheets = null }
+    private fun shutFront() { val s = front; frontLost(); if (s != null) EGL14.eglDestroySurface(display, s) }
+    fun closeFront() { shutFront(); sheets?.let { if (EGL14.eglGetCurrentContext() == EGL14.EGL_NO_CONTEXT) old += it else it.free() }; sheets = null }
     private fun frontLost() { world.frontUp = false; frontOn = false; frontFull = false; front = null }
     private fun drawFront() {
         val f = front ?: return; val s = shot; if (s.frontCount == 0 && (!frontFull || s.linger)) return

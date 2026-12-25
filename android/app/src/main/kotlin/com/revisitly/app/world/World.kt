@@ -194,28 +194,28 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     /** Which bird is under the finger. */
     @Synchronized fun pick(x: Double, y: Double, reach: Double = 34 * unit): String? { var best: String? = null; var d = reach; for (b in flock.birds) { if (b.hidden || !project(b.p[0], b.p[1], b.p[2], scratch)) continue; val r = hypot(scratch[0] - x, scratch[1] - y) - (if (b.spot != null) 14 * unit else 0.0); if (r < d) { d = r; best = b.id } }; return best }
     /** A thing looks different now: its print is made anew. */
-    @Synchronized fun forget(id: String) { find(id)?.let { it.print++; it.sheet++ }; changed() }
+    @Synchronized fun forget(id: String) { find(id)?.let { b -> b.print++; if (heroes.none { it.bird === b }) b.sheet++ }; changed() } // what is being folded keeps its face
     /** Something of the painter has come: one more picture. */
     @Synchronized internal fun touch() = changed()
     private fun find(id: String): Bird? { val b = flock.birds; for (i in b.indices) if (b[i].id == id) return b[i]; return null }
 
     // ---- the page that becomes a bird, and the bird that becomes a page
-    private class Hero(var fold: Boolean, val card: Card, val bird: Bird, var how: How, val presence: Double?, val long: Double, val onStep: (Int) -> Unit, val onDone: () -> Unit) { var t = 0.0; var rate = 1.0; var crease = -1; var waited = 0.0; var ready = false; var begun = false; var told = false; var front = false; var shown = false; val p = DoubleArray(3); val q = DoubleArray(4); var s = 0.0; var rest = 0.0; /* in somebody's hand: how far it is folded and where it is pulled */ var hand = false; var held = 0.0; var home = false; var x = 0.0; var y = 0.0; var toX = 0.0; var toY = 0.0 }
+    private class Hero(var fold: Boolean, val card: Card, val bird: Bird, var how: How, val presence: Double?, val long: Double, val onStep: (Int) -> Unit, var rate: Double, val onDone: () -> Unit) { var t = 0.0; var crease = -1; var waited = 0.0; var ready = false; var begun = false; var told = false; var front = false; var shown = false; val p = DoubleArray(3); val q = DoubleArray(4); var s = 0.0; var rest = 0.0; /* in somebody's hand: how far it is folded and where it is pulled */ var hand = false; var held = 0.0; var home = false; var x = 0.0; var y = 0.0; var toX = 0.0; var toY = 0.0 }
     /**
      * Folds the page that lies at [card] into the bird [id] and lets it go. Returns when the bird is free.
-     * [onStep] -1: the sheet lies exactly over the page and is seen, so the page itself can be hidden now; 0 to 5: a crease is being made; 6: the first beat of the wings.
+     * [onStep] -1: the sheet lies exactly over the page and is seen, so the page itself can be hidden now; 0 to 5: a crease is being made; 6: the first beat of the wings. [rate]: how much faster than usual.
      */
-    suspend fun fold(card: Card, id: String, how: How = How.OFF, presence: Double? = null, onStep: (Int) -> Unit = {}): Unit = suspendCancellableCoroutine { go -> act(true, card, id, how, presence, onStep) { if (go.isActive) go.resume(Unit) } }
+    suspend fun fold(card: Card, id: String, how: How = How.OFF, presence: Double? = null, rate: Double = 1.0, onStep: (Int) -> Unit = {}): Unit = suspendCancellableCoroutine { go -> act(true, card, id, how, presence, onStep, rate) { if (go.isActive) go.resume(Unit) } }
     /** The bird [id] comes and unfolds into a page exactly at [card]. Returns when the page lies flat: show the real one now, the sheet lies over it for one more moment. [onStep] 0 to 4: a crease opens. */
-    suspend fun unfold(id: String, card: Card, onStep: (Int) -> Unit = {}): Unit = suspendCancellableCoroutine { go -> act(false, card, id, How.OFF, null, onStep) { if (go.isActive) go.resume(Unit) } }
-    @Synchronized internal fun act(fold: Boolean, card: Card, id: String, how: How, presence: Double?, onStep: (Int) -> Unit, onDone: () -> Unit) {
+    suspend fun unfold(id: String, card: Card, rate: Double = 1.0, onStep: (Int) -> Unit = {}): Unit = suspendCancellableCoroutine { go -> act(false, card, id, How.OFF, null, onStep, rate) { if (go.isActive) go.resume(Unit) } }
+    @Synchronized internal fun act(fold: Boolean, card: Card, id: String, how: How, presence: Double?, onStep: (Int) -> Unit, rate: Double = 1.0, onDone: () -> Unit) {
         val b = find(id); heroes.firstOrNull { it.bird === b }?.let { finish(it) }
         if (b == null || still) { if (b != null && fold) { b.mode = Mode.FLY; b.spot = null; b.hidden = false; b.fold = 1.0 }; post { onStep(-1); onDone() }; changed(); return }
-        b.sheet++; val a = min(card.w, card.h); val x = (card.w - a) / a * 2; val y = (card.h - a) / a * 2; heroes += Hero(fold, card, b, how, presence, if (y != 0.0) y else -x, onStep, onDone); if (!hasFront) begin(heroes.last()); stir(); wake(); changed()
+        b.sheet++; val a = min(card.w, card.h); val x = (card.w - a) / a * 2; val y = (card.h - a) / a * 2; heroes += Hero(fold, card, b, how, presence, if (y != 0.0) y else -x, onStep, rate, onDone); if (!hasFront) begin(heroes.last()); stir(); wake(); changed()
     }
     /** A finger folds the page at [card]. [onDone]: it has flown away, or it lies flat again. null: there is no movement now. */
     @Synchronized fun grab(card: Card, id: String, onStep: (Int) -> Unit = {}, onDone: () -> Unit = {}): Grip? {
-        if (still || find(id) == null) return null; act(true, card, id, How.OFF, null, onStep, onDone); val h = heroes.last(); h.hand = true
+        if (still || find(id) == null) return null; act(true, card, id, How.OFF, null, onStep, onDone = onDone); val h = heroes.last(); h.hand = true
         return Grip({ k, x, y -> synchronized(this) { h.held = clamp(k); h.toX = x; h.toY = y; wake() } }, { how -> synchronized(this) { h.how = how; h.hand = false; h.rate = 1.3; wake() } }, { synchronized(this) { h.held = 0.0; h.toX = 0.0; h.toY = 0.0; h.home = true; wake() } })
     }
     /** The front layer holds the print of this bird, or knows that there is none. */
@@ -249,7 +249,7 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     /** Ridge [k] lights up and slowly goes out again. */
     @Synchronized fun flash(k: Int) { lit[k] = 1.0; wake(1.6) }
     /** Somebody touched the screen: what is under way ends quickly. */
-    @Synchronized fun hurry() { stir(); for (h in heroes) if (h.fold || h.t > .25) h.rate = 3.4 }
+    @Synchronized fun hurry() { stir(); for (h in heroes) if (h.fold || h.t > .25) h.rate = max(h.rate, 3.4) }
     /** The bird of a page that is not shown any more goes back to its flock. */
     @Synchronized fun release(id: String) {
         val b = find(id) ?: return; heroes.firstOrNull { it.bird === b }?.let { if (it.fold) return; finish(it) }
