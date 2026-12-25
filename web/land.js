@@ -3,7 +3,7 @@ import { World, loadWorld, crestAt } from './world/world.js';
 import { mix, clamp, smooth, easeInOut, skyAt, mixRgb, hex, qMul, qAxis, qFly, qMix, Follow } from './world/math.js';
 import { HELD, FLY } from './world/flock.js';
 import { rim } from './app/rim.js';
-import { paint } from './app/cover.js';
+import { paint, voices } from './app/cover.js';
 import { makeItem } from './core/library.js';
 import { memory, DAY } from './core/schedule.js';
 
@@ -30,10 +30,10 @@ let world, files, S = new Follow(0, 7), hero = null, T = 0, phase = '', asked = 
 const now = () => { const r = box(film), v = innerHeight; return line(WARP, clamp(-r.top / (r.height - v)) * 7.4); };
 
 function ink(hour) {
-  const h = ((hour % 24) + 24) % 24, s = skyAt(files.sky, h), up = mixRgb(s.mid, s.zenith, smooth(.12, .78, .33)), L = up.map(v => v <= .04 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((a, v, k) => a + v * [.2126, .7152, .0722][k], 0), dark = (L + .05) / .0635 > 1.05 / (L + .05) * .8;
+  const h = ((hour % 24) + 24) % 24, s = skyAt(files.sky, h), up = mixRgb(s.mid, s.zenith, smooth(.12, .78, .33)), L = up.map(v => v <= .04 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((a, v, k) => a + v * [.2126, .7152, .0722][k], 0), dark = (L + .05) / .0635 > 1.05 / (L + .05);
   root.style.setProperty('--on-sky', dark ? '#10211F' : '#F7FBF9'); root.style.setProperty('--sky-glow', dark ? 'rgb(255 255 255 / .4)' : 'rgb(4 20 24 / .5)'); $('meta[name=theme-color]').content = hex(up);
 }
-let inkAt = 99; function sky(hour, jump) { world.setHour(((hour % 24) + 24) % 24, jump); if (jump) ink(inkAt = hour); }
+let inkAt = 99; function sky(hour, jump) { world.setHour(((hour % 24) + 24) % 24, jump, true); if (jump) ink(inkAt = hour); }
 /** What time it is at this point of the page. Every window onto the world has its own hours; between them lies paper. */
 function hour() { const v = innerHeight; if (phase === 'film') return along(HOURS, S.x)[0]; if (phase === 'noon') return 9.4; if (phase === 'evening') { const r = box('#leave'); return 15.4 + 1.1 * clamp(-r.top / (r.height - v)) + 2.4 * climb() + 2.6 * clamp(1 - box(rims.zero).top / v); } return 27.4 + 3.9 * dawn(); }
 const dawn = () => smooth(0, 1, (innerHeight * 1.02 - box('#zero').bottom) / innerHeight);
@@ -57,7 +57,7 @@ function scene(dt) {
   // In the night saved things fall and are lost. In the morning the same ones fold and rise.
   for (const d of KINDS) { const b = flock.find(b => b.id === d.id); if (!b) continue; const k = +d.id.slice(1), D = 15.5 + (k * 37 % 50) / 11, r = clamp((s - 3.3 - k * .045) / .95), seen = s > 1.25 && s < 4.75; if (!seen || r >= 1) { if (b.mode === HELD) { b.mode = FLY; b.fold = 1; b.hidden = !seen && s < 2; b.v = [0, 1, -2]; } if (s > 4) b.hidden = false; continue; }
     const from = b.mode !== HELD; b.mode = HELD; b.spot = b.roost = null; b.hidden = false; const long = 6.4, t = T * .9 + k * 2.17, fall = (t % long) / (long * .86), x0 = ((k * 5 % 9) / 8 - .5) * 1.7, u = (k * 53 % 100) / 100, sway = Math.sin(t * 1.7 + u * 9), y = mix(1.3, -.62, Math.min(fall, 1.1)) * half * D, back = r > 0 ? r : 0;
-    const rise = easeInOut(clamp(back * 1.5)), up = mix(y, (.30 + (u - .5) * .7) * half * D, rise), side = (wide ? x0 * .62 + .52 : x0) * breadth * D * .9 + sway * 1.2 * (1 - rise), go = clamp((back - .62) / .38), to = world.flock.centres[b.group % 5], base = world.at(world.w / 2, tall / 2, D);
+    const rise = easeInOut(clamp(back * 1.5)), up = mix(y, (.30 + (u - .5) * .7) * half * D, rise), side = (wide ? x0 * .42 + .66 : x0) * breadth * D * .9 + sway * 1.2 * (1 - rise), go = clamp((back - .62) / .38), to = world.flock.centres[b.group % 5], base = world.at(world.w / 2, tall / 2, D);
     const p = base.map((v, n) => mix(v + world.up[n] * up + world.right[n] * side, to[n], go * go * (3 - 2 * go))); if (from || !back && Math.abs(b.p[1] - p[1]) > 5) b.p = p; else b.p = b.p.map((v, n) => mix(v, p[n], back ? ease : 1));
     b.fold = smooth(.08, .6, back); const loose = qMul(qAxis(...world.back, sway * .34 + (u - .5) * .5), qMul(qAxis(...world.right, -.35 + Math.cos(t * 1.7 + u * 9) * .42), face)), dir = go > 0 ? to.map((v, n) => v - b.p[n]) : [world.right[0] * (x0 > 0 ? -1 : 1), .5, -.7]; b.q = qMix(b.q, qMix(loose, qFly(...dir, Math.sin(T + k) * .3), smooth(.2, .6, back)), from ? 1 : back ? ease : 1); b.scale = mix(.62 * D / 8, b.size, smooth(.3, 1, back)); b.shade = 0; if (b.fold > .9) { b.fold = 1; world.flock.wings(b, dt, .8); } else { b.flap = .16; b.tip = 0; }
   }
@@ -83,7 +83,7 @@ let landed = null; const comeRound = () => new Promise(ok => { landed = ok; sun 
 /** The words that belong to the moment. */
 function words() {
   const s = S.x; for (const b of beats) { const [a, z] = b.at, first = a === 0, v = (first ? 1 : smooth(a, a + .22, s)) * (1 - smooth(z - (first ? .3 : .22), z, s)); b.classList.toggle('on', v > .01); b.style.opacity = v.toFixed(3); b.style.translate = `0 ${((first ? 0 : 1 - smooth(a, a + .3, s)) * 40 - smooth(z - .3, z, s) * 60).toFixed(1)}px`; }
-  signs.forEach((b, k) => { const left = Z[k] + world.eye[2], [x, y] = face(k), p = s > 4.5 && left > 2 ? world.project([x, y, -Z[k]]) : null, v = p ? smooth(4.5, 4.9, s) * smooth(3, 7, left) * (1 - smooth(k ? (Z[k] - Z[k - 1]) * 1.25 : 40, (k ? Z[k] - Z[k - 1] : 40) * 1.7, left)) : 0; b.style.opacity = v.toFixed(3); if (v > .005) { const size = most() / (b.offsetWidth || 1) * 10 / left; b.style.transform = `translate(${(p[0] - b.offsetWidth / 2).toFixed(1)}px, ${p[1].toFixed(1)}px) scale(${size.toFixed(4)})`; } if (left > 0 && left < 9 && s > 4.8 && !b.lit) { b.lit = true; world.flash(k); } else if (left > 14) b.lit = false; });
+  signs.forEach((b, k) => { const left = Z[k] + world.eye[2], [x, y] = face(k), p = s > 4.5 && left > 2 ? world.project([x, y, -Z[k]]) : null, v = p ? smooth(4.5, 4.9, s) * smooth(3, 7, left) * (1 - smooth(k ? (Z[k] - Z[k - 1]) * 1.25 : 40, (k ? Z[k] - Z[k - 1] : 40) * 1.7, left)) : 0; b.style.opacity = v.toFixed(3); if (v > .005) { const size = Math.max(most() / (b.offsetWidth || 1) * 10 / left, innerWidth < 900 ? .2 : .26); /* never too small to read */ b.style.transform = `translate(${(p[0] - b.offsetWidth / 2).toFixed(1)}px, ${p[1].toFixed(1)}px) scale(${size.toFixed(4)})`; } if (left > 0 && left < 9 && s > 4.8 && !b.lit) { b.lit = true; world.flash(k); } else if (left > 14) b.lit = false; });
 }
 /** How wide a name is at ten steps. It is cut into the face of its ridge: so high that no letter reaches over the crest. */
 const most = () => world.w * (world.aspect < 1 ? .56 : .34), faces = new Map(); let facesFor = '';
@@ -150,7 +150,7 @@ function build() {
 }
 const one = {}, ahead = new Map();
 async function main() {
-  for (const b of beats) b.at = b.dataset.at.split(' ').map(Number); if (!still) root.classList.add('moving'); build(); fetch('config.json').then(r => r.json()).then(c => { if (c.googleOrigins?.includes(location.origin)) all('[data-google]').forEach(n => n.hidden = false); }).catch(() => {});
+  for (const b of beats) b.at = b.dataset.at.split(' ').map(Number); if (!still) root.classList.add('moving'); await voices(); build(); fetch('config.json').then(r => r.json()).then(c => { if (c.googleOrigins?.includes(location.origin)) all('[data-google]').forEach(n => n.hidden = false); }).catch(() => {});
   if (/Android/.test(navigator.userAgent)) { const a = $('.hero [data-apk]'); a.href = $('.get [data-apk]').href; }
   try {
     files = await loadWorld('world/'); const PLACE = { today: { eye: [0, 3.8, 2], yaw: 0, horizon: innerWidth >= 900 ? .8 : .74 }, above: { eye: innerWidth >= 900 || innerHeight < 760 ? [0, 8.8, 6] : [0, 9.8, 2], yaw: 0, horizon: .34 } }; world = new World($('#world'), files, { still, places: PLACE, front: $('#front'), density: 2 }); world.printer = (id, size, long) => { const d = byId.get(id), key = id + size + !long, had = ahead.get(key); if (had) { ahead.delete(key); return had; } return d ? drawn(d, size, !long) : null; }; world.size(); world.hourNow.speed = 5; sky(18.15, true);

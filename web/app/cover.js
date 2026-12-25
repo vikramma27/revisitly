@@ -11,6 +11,8 @@ export const INK = '#10211F', PAPER = '#FCFCFA';
 export const ON = [INK, INK, INK, INK, PAPER, PAPER, INK, INK];
 /** The three voices, as in base.css. */
 export const CUT = 'Cut, Own, serif', OWN = 'Own, serif', PLAIN = 'Plain, system-ui, sans-serif';
+/** What is painted stays as it was painted. So the letters must be here first; nobody waits longer than four seconds for them. */
+export const voices = () => Promise.race([Promise.all(['640 20px Own', '900 20px Cut', '440 20px Plain', '520 20px Plain', '640 20px Plain'].map(f => document.fonts.load(f))), new Promise(ok => setTimeout(ok, 4000))]).catch(() => {});
 const FONT = OWN, num = h => h[0] === '#' ? [1, 3, 5].map(k => parseInt(h.slice(k, k + 2), 16)) : h.match(/\d+/g).map(Number);
 export const tint = (a, b, t) => { const [x, y] = [num(a), num(b)]; return `rgb(${x.map((c, k) => Math.round(c + (y[k] - c) * t)).join()})`; };
 

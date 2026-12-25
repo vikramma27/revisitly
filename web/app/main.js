@@ -1,4 +1,5 @@
 import { store } from './store.js';
+import { voices } from './cover.js';
 import { startScene, world, sitOn, clearOf, sameBirds, light, setStill, wide } from './scene.js';
 import { el, icon, button, sheet, closeSheets, topSheet, say, quiet, hush, marked } from './ui.js';
 import { dayOf } from '../core/schedule.js';
@@ -60,7 +61,7 @@ function standing() { const old = document.getElementById('large'), it = wide() 
 let broad = null, room = 0; addEventListener('resize', () => { clearTimeout(room); room = setTimeout(() => { const now = wide() ? innerWidth + 'x' + innerHeight : ''; if (now !== broad && page && !visiting() && (now || broad)) { if (!page.node.contains(document.activeElement) || !document.activeElement.matches('input,textarea')) draw('size'); } broad = now; }, 220); });
 
 async function begin() {
-  await store.start(); if (await renewed()) return; setStill(); await startScene(document.getElementById('world'), document.getElementById('front')); document.documentElement.classList.toggle('still', store.prefs.still);
+  await Promise.all([store.start(), voices()]); if (await renewed()) return; setStill(); await startScene(document.getElementById('world'), document.getElementById('front')); document.documentElement.classList.toggle('still', store.prefs.still);
   sameBirds(); drawBar(); let given = catchFromAddress(); history.replaceState({ depth: 0 }, '', location.hash || '#/today'); route();
   store.on(why => { if (why === 'prefs') { light(); if (given && store.prefs.started) { const g = given; given = null; setTimeout(() => catchIt(g), 700); } } if (why === 'broken') noRoom(true); if (why === 'mended') { noRoom(false); say('There is room again. Everything is kept.'); } again(why); });
   addEventListener('popstate', e => { if (layers.popped()) return; if (topSheet()) closeSheets(); reading()?.close(); depth = e.state?.depth ?? 0; route(); }); addEventListener('page-again', route);
