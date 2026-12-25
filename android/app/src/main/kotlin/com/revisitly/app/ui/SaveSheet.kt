@@ -36,7 +36,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
@@ -133,8 +132,8 @@ fun Desk.save(text: String = "", title: String = "", note: String = "", topic: S
     val store = desk.store; val scope = rememberCoroutineScope(); val ctx = desk.activity; var naming by remember { mutableStateOf<String?>(null) }; var each by remember { mutableStateOf(false) }; val focus = remember { FocusRequester() }
     val s = remember(h.text) { Words.shared(h.text) }; val files = h.files; val one = files.firstOrNull(); val lib = store.lib; val found = h.found; val doubled = h.doubled; val topic = h.topic
     val given = remember { uris.isNotEmpty() || h.text.isNotEmpty() && h.afresh } // shared from another app: what it is, is settled
-    val hands = LocalFocusManager.current // a field behind the sheet, the search for example, must not go on taking the letters
-    LaunchedEffect(Unit) { if (uris.isEmpty() && h.text.isEmpty() && files.isEmpty()) { delay(if (desk.still) 50 else 420); runCatching { focus.requestFocus() } } else { hands.clearFocus(); if (uris.isNotEmpty()) h.uris(uris, true) } }
+    // A field behind the sheet, the search for example, must not go on taking the letters.
+    LaunchedEffect(Unit) { if (uris.isEmpty() && h.text.isEmpty() && files.isEmpty()) { delay(if (desk.still) 50 else 420); runCatching { focus.requestFocus() } } else { runCatching { sheet.rest.requestFocus() }; if (uris.isNotEmpty()) h.uris(uris, true) } }
     val view = LocalView.current; DisposableEffect(h.secs >= 0) { view.keepScreenOn = h.secs >= 0; onDispose { view.keepScreenOn = false } }
     DisposableEffect(h) { val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) h.stop() }; ctx.lifecycle.addObserver(o); onDispose { ctx.lifecycle.removeObserver(o); h.leave() } }
 
@@ -152,7 +151,7 @@ fun Desk.save(text: String = "", title: String = "", note: String = "", topic: S
     val paper = store.topic(topic)?.paper ?: 0; val thing = one != null || s.url.isNotEmpty(); val shade = look.paper
     // Where the choice of topic and day begins, and the way there: only a tap leads to it.
     val low = ROOM.current.low; val typing = tight(); val little = low || LocalConfiguration.current.screenHeightDp < 600; val scroll = rememberScrollState(); var choice by remember { mutableIntStateOf(0) }; val density = LocalDensity.current; val keyboard = WindowInsets.ime
-    fun show() { desk.play("tap"); desk.feel(); hands.clearFocus(); scope.launch { withTimeoutOrNull(700) { snapshotFlow { keyboard.getBottom(density) }.first { it == 0 } }; withFrameNanos { }; if (desk.still) scroll.scrollTo(choice) else scroll.animateScrollTo(choice, tween(380, easing = OUT)) } }
+    fun show() { desk.play("tap"); desk.feel(); runCatching { sheet.rest.requestFocus() }; scope.launch { withTimeoutOrNull(700) { snapshotFlow { keyboard.getBottom(density) }.first { it == 0 } }; withFrameNanos { }; if (desk.still) scroll.scrollTo(choice) else scroll.animateScrollTo(choice, tween(380, easing = OUT)) } }
     val what: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { // a thought is written on a white card; a link or a file shows its face
             val face by produceState<ImageBitmap?>(null, draft.title, draft.kind, draft.url, draft.file, paper, found) { value = withContext(Dispatchers.Default) { Bitmap.createBitmap(280, 280, Bitmap.Config.ARGB_8888).also { Cover.paint(Drawing(it), 280.0, draft, found?.known, found?.picture, paper) }.asImageBitmap() } }; val turn = remember { Animatable(1f) }; LaunchedEffect(found) { if (found != null && !desk.still) { turn.snapTo(0f); turn.animateTo(1f, tween(480, easing = OUT)) } }
@@ -166,15 +165,17 @@ fun Desk.save(text: String = "", title: String = "", note: String = "", topic: S
     }
     // Several files: each can be taken out again.
     val list: @Composable () -> Unit = { if (files.size > 1) Column(Modifier.wide()) { (if (each) files else files.take(5)).forEachIndexed { k, d -> key(d.file) { Row(Modifier.fillMaxWidth().fold(k, look.night).padding(start = 24.dp, end = 24.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { T(d.name, Modifier.weight(1f), 16f, 560, lines = 1, own = true); Act("Take it out") { h.out(d) } } } }; if (files.size > 5 && !each) Row(Modifier.fillMaxWidth().fold(5, look.night).padding(horizontal = 24.dp)) { Act("and ${files.size - 5} more") { each = true } } } }
+    val ruler = rememberTextMeasurer(); val names = type(14f, 580, height = 1.2f)
     val sources: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth().wide()) { val live = h.secs >= 0
-            @Composable fun Source(k: Int, sign: String, label: String, live: Boolean = false, act: () -> Unit) = Column(Modifier.weight(1f).height(if (low) 56.dp else 66.dp).side(k, look.night).tap(sink = 1.dp, onClick = act), Arrangement.spacedBy(5.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Sign(sign, color = if (live) look.bad else look.ink); T(label, size = 14f, weight = 580, color = if (live) look.bad else look.ink, lines = 1, height = 1.2f) }
+        BoxWithConstraints(Modifier.fillMaxWidth().wide()) { val room = maxWidth; val letters = remember(room, density) { with(density) { 14f * minOf(1f, (room / 5 - 10.dp).toPx() / ruler.measure("Camera", names).size.width) } } // also large letters leave some air between two names
+        Row(Modifier.fillMaxWidth()) { val live = h.secs >= 0
+            @Composable fun Source(k: Int, sign: String, label: String, live: Boolean = false, act: () -> Unit) = Column(Modifier.weight(1f).height(if (low) 56.dp else 66.dp).side(k, look.night).tap(sink = 1.dp, onClick = act), Arrangement.spacedBy(5.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) { Sign(sign, color = if (live) look.bad else look.ink); T(label, size = letters, weight = 580, color = if (live) look.bad else look.ink, lines = 1, height = 1.2f) }
             Source(0, "photo", "Camera") { val f = File(store.coming, newId() + ".jpg"); h.shot = f; runCatching { camera.launch(FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)) }.onFailure { h.shot = null; desk.say("There is no camera app.") } }
             Source(1, "eye", "Photos") { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
             Source(2, "file", "File") { runCatching { pick.launch(arrayOf("*/*")) }.onFailure { desk.say("There is no app to choose files with.") } }
             Source(3, if (live) "stop" else "mic", if (live) Kinds.clockOf(h.secs.toDouble()) else "Voice", live) { if (live) h.record() else if (ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) h.listen() else allow.launch(Manifest.permission.RECORD_AUDIO) }
             Source(4, "paste", "Paste") { val c = ctx.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0); val u = c?.uri; if (u != null && c.text == null) h.uris(listOf(u)) else { val t = c?.coerceToText(ctx)?.toString()?.trim().orEmpty(); if (t.isEmpty()) desk.say("There is no text to paste.") else h.paste(t) } }
-        }
+        } }
     }
     val topics: @Composable () -> Unit = {
         Column(Modifier.onGloballyPositioned { choice = it.positionInParent().y.roundToInt() }, Arrangement.spacedBy(9.dp)) { if (!low) Section("Topic"); val n = naming

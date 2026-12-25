@@ -433,12 +433,17 @@ def daily():
     # The phone's own backup: what a new phone gets.
     time.sleep(3); sh('input keyevent HOME'); time.sleep(3); sh('bmgr enable true', ok=False); sh('bmgr transport com.android.localtransport/.LocalTransport', ok=False); told = sh('bmgr backupnow ' + APP, ok=False, t=180); n = len(lib_now()['items']); sh('pm clear ' + APP); time.sleep(2); again = sh('bmgr restore 1 ' + APP, ok=False, t=180); time.sleep(3); got = sh(f'cat {HOME}files/library.json', ok=False); m = len(json.loads(got)['items']) if got.startswith('{') else 0; note('backup: ' + told.replace('\n', ' ')[-160:] + ' | ' + again.replace('\n', ' ')[-160:]); check(f'after a restore {m} of {n} things are here', m == n); start(7); shot('restored')
 
+def stays(p):
+    """The sheet opened over the search and holds something begun earlier, so no field has the focus. Letters and a space from a real keyboard must neither close it nor reach the search behind it."""
+    if not find('Start afresh'): return
+    write('a b c'); time.sleep(1.5); nodes = tree(); check(f'{p}search, then Save: the sheet stays open while somebody types', find('Start afresh', nodes) is not None and find('Not saved', nodes) is None); check(f'{p}search, then Save: no letter reaches the search', not any('pipe' in x.get('text', '') and x['text'] != 'pipe' for x in nodes if 'EditText' in x.get('class', '')))
+    tap('Start afresh', 3, need=False); time.sleep(1.5)
 def look_around(p, files=True):
     """The pages that matter, on whatever window there is now. [p]: how the pictures are called."""
     go('today', pause=5); shot(p + 'today'); whole('Unfold', p + 'today'); climb_here(p); go('library'); shot(p + 'library'); go('topic', 't0'); shot(p + 'topic'); scroll(); shot(p + 'topic-down'); go('item', 'i0'); shot(p + 'item'); whole('Read it', p + 'item'); go('item', 'i4'); shot(p + 'thought'); go('you'); shot(p + 'you')
     go('search'); shot(p + 'search'); up = field('The search'); write('pipe'); time.sleep(2.5); shot(p + 'search-pipe')
     if up: sh('input keyevent BACK'); time.sleep(1); shot(p + 'search-found')
-    go('save', pause=4); shot(p + 'save'); write('Salt slows the yeast'); time.sleep(1.5); shot(p + 'save-thought'); whole('Fold it and let it fly', p + 'save'); tap('back tomorrow'); time.sleep(2.5); shot(p + 'save-line-tapped'); five(p); whole('Fold it and let it fly', p + 'save, without the keyboard'); sh('input keyevent BACK'); time.sleep(1.5)
+    go('save', pause=4); shot(p + 'save'); stays(p); write('Salt slows the yeast'); time.sleep(1.5); shot(p + 'save-thought'); whole('Fold it and let it fly', p + 'save'); tap('back tomorrow'); time.sleep(2.5); shot(p + 'save-line-tapped'); five(p); whole('Fold it and let it fly', p + 'save, without the keyboard'); sh('input keyevent BACK'); time.sleep(1.5)
     if files:
         for f, n in (('f2', 'pdf'), ('f5', 'table'), ('f7', 'words')): go('read', f, 5); shot(p + 'read-' + n); sh('input keyevent BACK'); time.sleep(1)
     go('visit', pause=5); shot(p + 'visit-front')
