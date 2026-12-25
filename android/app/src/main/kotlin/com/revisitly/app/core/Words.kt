@@ -107,6 +107,13 @@ object Words {
     class Veil(val title: String, val cue: String)
     fun veil(i: Item): Veil? { if (i.kind != "note") return null; if (i.ask.isNotEmpty()) return Veil(i.ask, "Say it to yourself first."); val (a, b) = gap(i.title, i.log.size) ?: return null; return Veil(i.title.substring(0, a) + HIDE + i.title.substring(a, b) + SHOW + i.title.substring(b), "One word is folded away.") }
     const val HIDE = '\u0001'; const val SHOW = '\u0002'
+    /** What may be said of a thing before it has been looked at: its question, else its title with the folded word between the two signs, else its title. */
+    fun fore(i: Item): String = i.ask.ifBlank { veil(i)?.title ?: i.title }
+    /** The same for places where no flap can be drawn, such as a message: a gap instead of the word. */
+    fun gapped(s: String): String { val a = s.indexOf(HIDE); val b = s.indexOf(SHOW); return if (a < 0 || b < a) s else s.substring(0, a) + "_____" + s.substring(b + 1) }
+    private val ARTICLE = Regex("^(a|an|the|der|die|das|el|la|los|las|le|les|un|una)[$WS]+(?=[^$WS])", RegexOption.IGNORE_CASE); private val SIGN = Regex("[\\p{L}\\p{N}]")
+    /** The first letter of a title that says something: "The Mill" is an M. "" when it has none. */
+    fun initial(title: String): String = SIGN.find(title.trim().replace(ARTICLE, ""))?.value.orEmpty().uppercase(Locale.ROOT)
 
     private fun near(a: String, b: String, max: Int): Boolean { // letters wrong, missing, too many or swapped
         if (kotlin.math.abs(a.length - b.length) > max) return false; var p2 = IntArray(0); var p = IntArray(b.length + 1) { it }

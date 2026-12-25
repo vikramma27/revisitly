@@ -63,6 +63,20 @@ class CoreTest {
         assertEquals(1, Words.bag(long).split("\n").count { it == "bellows" })
         assertEquals(listOf("m"), Words.search("bellows", listOf(Item("m", 1, title = "x", marks = listOf(Mark(1, "p1", "the bellows"), Mark(2, "p2", "", true)))), { "" }).map { it.id })
     }
+    /** What stands inside a table is found under every way of writing it: the same steps as when a thing is saved and looked for. */
+    @Test fun insideTables() {
+        val d = Unpack.open(File(REPO, "tests/things/loads.xlsx").readBytes(), "loads.xlsx") as Opened.Sheets; val bag = Words.bag(Unpack.wordsIn(List(d.names.size) { d.sheet(it) })); assertTrue("ps" in bag.lines() && "007" in bag.lines())
+        val items = listOf(Item("f5", 1, kind = "file", file = "loads.xlsx", title = "Loads on the supports"), Item("f14", 2, kind = "file", file = "stream.xlsx", title = "Many rows"), Item("n", 3, kind = "note", title = "Ser is what something is")); val inside = mapOf("f5" to bag, "f14" to Words.bag("row 1007 2007 lamps")); fun hits(q: String, b: Map<String, String> = inside) = Words.search(q, items, { "" }, bag = { b[it] }).map { it.id }
+        for (q in listOf("PS-007", "ps-007", "ps 007")) { assertEquals(q, "f5", hits(q).firstOrNull()); assertNull(q, Words.wish(q)); assertEquals("a page with $q", listOf("n"), hits(q, mapOf("n" to Words.bag("The support PS-007 carries\nthe hot leg.")))) }
+        assertEquals(emptyList<String>(), hits("PS-999"))
+    }
+    /** Nothing in a list, a message or on the home screen tells the word before the page is open. */
+    @Test fun nothingIsGivenAway() {
+        for (t in listOf("Por or para: para looks ahead, por looks back", "Quisiera is a polite quiero", "A swift sleeps in the air", "Ser is what something is, estar is how it is right now")) for (n in 0..4) { val i = Item("a", 1, kind = "note", title = t, log = List(n) { Visit(it + 1L, 3) }); val (a, b) = Words.gap(t, n)!!; val f = Words.fore(i)
+            assertEquals(t, f.filter { it != Words.HIDE && it != Words.SHOW }); assertEquals(t.substring(0, a) + "_____" + t.substring(b), Words.gapped(f)); assertEquals(t.substring(a, b), f.substringAfter(Words.HIDE).substringBefore(Words.SHOW)) }
+        val q = Item("b", 1, kind = "note", title = "Call it a loop only when it can move", ask = "When is a detour not a loop?", answer = "When it cannot move."); assertEquals(q.ask, Words.gapped(Words.fore(q))); val l = Item("c", 1, kind = "link", url = "https://example.com", title = "How pipe supports work"); assertEquals(l.title, Words.fore(l)); assertEquals("Too short", Words.gapped(Words.fore(Item("d", 1, kind = "note", title = "Too short"))))
+    }
+    @Test fun lettersOfCovers() { for ((t, w) in listOf("The Mill on the Floss" to "M", "Über den Wolken" to "Ü", "Die Verwandlung" to "V", "  la casa" to "C", "“An apple a day”" to "A", "The" to "T", "A 3-day bread" to "3", "Anna" to "A", "unter uns" to "U", "¿…?" to "", "los   años" to "A")) assertEquals(t, w, Words.initial(t)) }
     @Test fun wishes() { val zone = ZoneId.of("Asia/Kolkata"); fun day(e: JsonElement): Long = if (e is JsonArray) LocalDate.of(e[0].i, e[1].i, e[2].i).atStartOfDay(zone).toInstant().toEpochMilli() else 0
         for (x in vector("wish").jsonArray) { val w = Words.wish(x["q"].s, day(x["now"]) + 9 * 3_600_000, zone); val e = x["is"]; assertEquals("${x["q"]} ${x["now"]}", if (e is JsonNull) null else Words.Wish(e["q"].s, e["kind"].s, day(e["from"]), day(e["to"])), w) } }
     @Test fun kinds() { val v = vector("kinds")

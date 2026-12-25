@@ -7,10 +7,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import com.revisitly.app.core.Words
 import com.revisitly.app.core.shown
 import com.revisitly.app.core.today
 import com.revisitly.app.data.Store
-import com.revisitly.app.ui.nameOf
+import com.revisitly.app.ui.foreOf
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -30,7 +31,7 @@ class Reminder : BroadcastReceiver() {
         private fun tell(app: Revisitly) { if (!allowed(app)) return; val l = app.store.lib.today(System.currentTimeMillis(), Store.zone, app.store.prefs.limit).items; if (l.isEmpty()) return; val m = app.getSystemService(NotificationManager::class.java)
             m.createNotificationChannel(NotificationChannel(ROOM, "What came back", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "Once a day, at the hour you chose"; setShowBadge(false) })
             fun open(go: String, n: Int) = PendingIntent.getActivity(app, n, Intent(app, MainActivity::class.java).putExtra("go", go).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val names = l.take(3).joinToString("\n") { nameOf(it) } + if (l.size > 3) "\nand ${l.size - 3} more" else ""
-            m.notify(1, Notification.Builder(app, ROOM).setSmallIcon(R.drawable.ic_bird).setColor(0xFFC5341A.toInt()).setContentTitle(if (l.size == 1) "One thing came back" else "${l.size} things came back").setContentText(nameOf(l[0])).setStyle(Notification.BigTextStyle().bigText(names)).setContentIntent(open("today", 2)).addAction(Notification.Action.Builder(null, "Unfold them", open("visit", 3)).build()).setAutoCancel(true).setCategory(Notification.CATEGORY_REMINDER).build()) }
+            val asks = l.take(3).map { Words.gapped(foreOf(it)) }; val names = asks.joinToString("\n") + if (l.size > 3) "\nand ${l.size - 3} more" else ""
+            m.notify(1, Notification.Builder(app, ROOM).setSmallIcon(R.drawable.ic_bird).setColor(0xFFC5341A.toInt()).setContentTitle(if (l.size == 1) "One thing came back" else "${l.size} things came back").setContentText(asks[0]).setStyle(Notification.BigTextStyle().bigText(names)).setContentIntent(open("today", 2)).addAction(Notification.Action.Builder(null, "Unfold them", open("visit", 3)).build()).setAutoCancel(true).setCategory(Notification.CATEGORY_REMINDER).build()) }
     }
 }

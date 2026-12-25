@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -24,6 +26,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
@@ -64,6 +67,16 @@ private val Flared = FontFamily(listOf(300, 560, 620).map { face(it, 100f) })
 @Composable fun Lead(text: String, modifier: Modifier = Modifier, align: TextAlign = TextAlign.Unspecified) = T(text, modifier.widthIn(max = 330.dp), 18f, 460, align = align, height = 1.4f)
 @Composable fun Section(text: String, modifier: Modifier = Modifier) = T(text, modifier.semantics { heading() }, 16f, 620, look.ink2)
 
+/** Words of which one may be folded away (between [com.revisitly.app.core.Words.HIDE] and SHOW): a small flap of the topic's paper lies on it, as high as the word. */
+@Composable fun Covered(text: String, flap: Color, modifier: Modifier = Modifier, size: Float = 17f, weight: Int = 440, color: Color = look.ink, lines: Int = Int.MAX_VALUE, height: Float = 1.42f) {
+    val a = text.indexOf(com.revisitly.app.core.Words.HIDE); val b = text.indexOf(com.revisitly.app.core.Words.SHOW) - 1; if (a < 0 || b <= a) return T(text, modifier, size, weight, color, lines = lines, height = height)
+    val whole = remember(text) { buildAnnotatedString { append(text, 0, a); withStyle(SpanStyle(Color.Transparent)) { append(text, a + 1, b + 1) }; append(text, b + 2, text.length) } }; var laid by remember { mutableStateOf<TextLayoutResult?>(null) }; val z = with(androidx.compose.ui.platform.LocalDensity.current) { size.sp.toPx() }
+    BasicText(whole, modifier.clearAndSetSemantics { contentDescription = text.take(a) + "(one word is covered)" + text.drop(b + 2) }.drawWithContent { drawContent(); laid?.let { l -> val end = minOf(b, l.getLineEnd(l.lineCount - 1, true)); if (a < end) for (n in l.getLineForOffset(a)..l.getLineForOffset(end - 1)) { val from = maxOf(a, l.getLineStart(n)); val to = minOf(end, l.getLineEnd(n, true)); if (from >= to) continue; val p = l.getBoundingBox(from); val q = l.getBoundingBox(to - 1); lid(minOf(p.left, q.left) - z * .06f, l.getLineBaseline(n) - z * .84f, maxOf(p.right, q.right) - minOf(p.left, q.left) + z * .12f, z * 1.12f, flap) } } }, type(size, weight, color, height = height), onTextLayout = { laid = it }, overflow = TextOverflow.Ellipsis, maxLines = lines)
+}
+/** A small piece of paper folded down over a word, its corner cut. The same as Cover.Pen.lid. */
+fun DrawScope.lid(x: Float, y: Float, w: Float, h: Float, dye: Color) { val k = h * .28f; val r = x + w; val b = y + h; fun shape(vararg p: Float) = Path().apply { moveTo(p[0], p[1]); for (i in 2 until p.size step 2) lineTo(p[i], p[i + 1]); close() }
+    translate(0f, h * .07f) { drawPath(shape(x, y, r, y, r, b - k, r - k, b, x, b), Color(0x33081818)) }; drawPath(shape(x, y, r, y, r, b - k, r - k, b, x, b), dye); drawPath(shape(x, y, x + w * .56f, y, x + w * .4f, b, x, b), Color(0x21FFFFFF)); drawPath(shape(r, b - k, r - k, b, r - k, b - k), lerp(dye, Color.White, .45f)) }
+
 /** A sheet with its top right corner cut. */
 class CutShape(private val corner: Dp) : Shape { override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = Outline.Generic(cutPath(size, with(density) { corner.toPx() })) }
 fun cutPath(size: Size, c: Float, top: Float = 0f) = Path().apply { moveTo(0f, top); lineTo(size.width - c, top); lineTo(size.width, top + c); lineTo(size.width, size.height); lineTo(0f, size.height); close() }
@@ -99,7 +112,7 @@ fun DrawScope.pleat(night: Float, strong: Float = 1f) { val w = size.width; val 
 val DYE = compositionLocalOf { Color(0xFFC5341A) }
 @Composable fun Dyed(paper: Int, body: @Composable () -> Unit) = CompositionLocalProvider(DYE provides look.dye(paper), content = body)
 @Composable fun Link(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) = Box(modifier.tap(enabled = enabled, onClick = onClick).heightIn(min = 44.dp), Alignment.CenterStart) { T(text, weight = 600, under = true) }
-@Composable fun Round(sign: String, label: String, modifier: Modifier = Modifier, color: Color = look.ink, paper: Boolean = false, onClick: () -> Unit) { val l = look; Box(modifier.size(48.dp).tap(label, onClick = onClick).semantics { contentDescription = label }.then(if (paper) Modifier.background(l.paper, CutShape(11.dp)) else Modifier), Alignment.Center) { Sign(sign, color = color) } }
+@Composable fun Round(sign: String, label: String, modifier: Modifier = Modifier, color: Color = look.ink, paper: Boolean = false, onClick: () -> Unit) { val l = look; Box(modifier.size(48.dp).tap(label, onClick = onClick).semantics { contentDescription = label }.then(if (paper) Modifier.shadow(4.dp, CutShape(11.dp)).background(l.paper, CutShape(11.dp)) else Modifier), Alignment.Center) { Sign(sign, color = color) } }
 @Composable fun Chip(text: String, on: Boolean = false, choice: Boolean = true, lead: (@Composable (Color) -> Unit)? = null, onClick: () -> Unit) {
     val l = look; val back by animateColorAsState(if (on) l.ink else lerp(Color(0xFFEDEFEC), Color(0xFF1D3A40), l.night), tween(180), label = "chip"); val ink = if (on) l.onInk else l.ink
     Row(Modifier.tap(role = if (choice) Role.RadioButton else Role.Button, onClick = onClick).then(if (choice) Modifier.semantics { selected = on } else Modifier).background(back, CutShape(9.dp)).heightIn(min = 44.dp).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { lead?.invoke(ink); T(text, size = 16f, weight = 540, color = ink, lines = 1) }
@@ -118,10 +131,10 @@ val DYE = compositionLocalOf { Color(0xFFC5341A) }
 }
 /** One line of a list is one side of an accordion fold: every other one lies in the light. */
 fun Modifier.fold(k: Int, night: Float) = drawBehind { val even = k % 2 == 1; val top: Color; val low: Color; if (night > .5f) { top = if (even) Color.Black.copy(alpha = .16f) else Color(0xFF96CDCD).copy(alpha = .07f); low = if (even) Color(0xFF96CDCD).copy(alpha = .06f) else Color.Black.copy(alpha = .22f) } else { top = Color(0xFF143438).copy(alpha = .015f); low = Color(0xFF143438).copy(alpha = if (even) .025f else .085f) }; drawRect(Brush.verticalGradient(listOf(top, low))) }
-@Composable fun Line(title: String, small: String?, k: Int = 0, modifier: Modifier = Modifier, lead: @Composable () -> Unit, tail: (@Composable () -> Unit)? = null, weight: Int = 620, ink: Color = look.ink, onClick: () -> Unit) {
+@Composable fun Line(title: String, small: String?, k: Int = 0, modifier: Modifier = Modifier, lead: @Composable () -> Unit, tail: (@Composable () -> Unit)? = null, weight: Int = 620, ink: Color = look.ink, flap: Color = VERMILION, onClick: () -> Unit) {
     val n = look.night
     Row(modifier.fillMaxWidth().fold(k, n).tap(sink = 1.dp, onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 24.dp, vertical = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-        lead(); Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) { T(title, weight = weight, color = ink, lines = 2, height = 1.28f); if (!small.isNullOrEmpty()) Small(small, color = if (ink == look.ink) look.ink2 else ink, lines = 3) }; tail?.invoke()
+        lead(); Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) { Covered(title, flap, weight = weight, color = ink, lines = 2, height = 1.28f); if (!small.isNullOrEmpty()) Small(small, color = if (ink == look.ink) look.ink2 else ink, lines = 3) }; tail?.invoke()
     }
 }
 @Composable fun Flip(on: Boolean) { val x by animateFloatAsState(if (on) 1f else 0f, tween(220), label = "flip"); val l = look; Canvas(Modifier.size(46.dp, 26.dp)) { drawPath(cutPath(size, 7.dp.toPx()), lerp(l.ink3, l.good, x)); val s = 18.dp.toPx(); drawRect(l.paper, Offset(4.dp.toPx() + x * 20.dp.toPx(), 4.dp.toPx()), Size(s, s)) } }

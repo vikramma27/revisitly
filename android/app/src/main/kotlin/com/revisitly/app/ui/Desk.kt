@@ -69,33 +69,36 @@ open class Desk(val app: Revisitly, val activity: ComponentActivity) {
 /** Reaches out to both edges of the paper, over the margin of 24 dp. */
 fun Modifier.wide(side: Dp = 24.dp) = layout { m, c -> val s = side.roundToPx(); val p = m.measure(c.copy(minWidth = if (c.hasFixedWidth) c.maxWidth + 2 * s else 0, maxWidth = if (c.hasBoundedWidth) c.maxWidth + 2 * s else c.maxWidth)); layout(p.width - 2 * s, p.height) { p.place(-s, 0) } }
 
+/** How many pixels a cover of this size is drawn with. */
+@Composable fun coverSize(size: Dp) = with(LocalDensity.current) { min(size.toPx(), size.value * 2.2f).roundToInt() }
 /** The cover of a thing. It is drawn beside the screen and again when more is known. [bare]: its title stands beside it. */
 @Composable fun Cover(desk: Desk, i: Item, size: Dp, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop, align: Alignment = Alignment.TopCenter, bare: Boolean = false, least: Double = 0.0) {
-    val px = with(LocalDensity.current) { min(size.toPx(), size.value * 2.2f).roundToInt() }; val known = desk.looks.known[i.id]; val paper = desk.store.lib.topics[i.topic]?.paper ?: 7
-    val b by produceState(desk.looks.ready(i, px, bare, least)?.asImageBitmap(), i.id, i.title, i.log.size, known, paper, px) { value = desk.looks.cover(i, px, bare, least).asImageBitmap() }
+    val px = coverSize(size); val known = desk.looks.known[i.id]; val paper = desk.store.lib.topics[i.topic]?.paper ?: 7
+    val b by produceState(desk.looks.ready(i, px, bare, least)?.asImageBitmap(), i.id, i.title, i.log.size, known, paper, px, bare, least) { value = desk.looks.cover(i, px, bare, least).asImageBitmap() }
     val sheet = SHEETS[paper and 7]; val got = b; if (got != null) Image(got, null, modifier.clearAndSetSemantics { }, align, scale) else Box(modifier.background(sheet))
 }
 
 /** The folded upper edge of a sheet that comes up. */
-val PEAK = GenericShape { s, _ -> val h = s.width / 412f; moveTo(0f, 18 * h); for ((x, y) in listOf(.16f to 6f, .27f to 15f, .44f to 9f, .66f to 0f, .81f to 12f, 1f to 5f)) lineTo(s.width * x, y * h); lineTo(s.width, s.height); lineTo(0f, s.height); close() }
+val PEAK = GenericShape { s, _ -> val h = minOf(s.width / 412f, s.height / 340f); moveTo(0f, 18 * h); for ((x, y) in listOf(.16f to 6f, .27f to 15f, .44f to 9f, .66f to 0f, .81f to 12f, 1f to 5f)) lineTo(s.width * x, y * h); lineTo(s.width, s.height); lineTo(0f, s.height); close() }
 /** The sheets that come up over the page. */
 @Composable fun Sheets(desk: Desk) { desk.sheets.forEach { s -> key(s) { OneSheet(desk, s) } } }
-@Composable private fun OneSheet(desk: Desk, s: Sheet) {
+@OptIn(ExperimentalLayoutApi::class) @Composable private fun OneSheet(desk: Desk, s: Sheet) {
     val up = remember { Animatable(if (desk.still) 1f else 0f) }; var drag by remember { mutableFloatStateOf(0f) }; val l = look; val scope = rememberCoroutineScope()
     val close = { if (!s.going) s.going = true }
     LaunchedEffect(s.going) { if (!s.going) up.animateTo(1f, tween(if (desk.still) 1 else 400, easing = OUT)) else { if (!s.folding) up.animateTo(0f, tween(if (desk.still) 1 else 220, easing = FastOutLinearInEasing)); desk.sheets -= s; s.onClose() } }
     BackHandler(enabled = desk.sheets.lastOrNull() === s) { close() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 840.dp
+        val low = maxWidth > maxHeight && maxHeight < 480.dp; val wide = maxWidth >= 840.dp && !low; val typing = low && WindowInsets.isImeVisible
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (s.folding) 0f else up.value }.background(Color(0xFF10211F).copy(alpha = .46f)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close", onClick = close).clearAndSetSemantics { })
         if (s.folding) return@BoxWithConstraints
-        Column(Modifier.align(if (wide) Alignment.Center else Alignment.BottomCenter).statusBarsPadding().padding(top = 20.dp).imePadding().widthIn(max = 620.dp).fillMaxWidth()
+        Column(Modifier.align(if (wide) Alignment.Center else Alignment.BottomCenter).statusBarsPadding().sides().padding(top = if (low) 6.dp else 20.dp).imePadding().widthIn(max = if (low && s.whole) 780.dp else 620.dp).fillMaxWidth()
             .onGloballyPositioned { val b = it.boundsInRoot(); s.card = Card(b.left.toDouble(), b.top.toDouble(), b.width.toDouble(), b.height.toDouble()) }
             .graphicsLayer { translationY = (1 - up.value) * size.height * .7f + drag; rotationX = (1 - up.value) * -24f; cameraDistance = 14f; transformOrigin = TransformOrigin(.5f, 1f) }
             .clip(PEAK).background(l.paper).drawBehind { drawRect(Brush.verticalGradient(listOf((if (l.lamp) Color(0xFF96CDCD) else Color(0xFF143438)).copy(alpha = .08f), Color.Transparent), 0f, 90.dp.toPx())) }.clickable(remember { MutableInteractionSource() }, null, enabled = false) { }
             .pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { if (drag > 90.dp.toPx()) close() else scope.launch { animate(drag, 0f) { v, _ -> drag = v } } }, onDragCancel = { drag = 0f }) { _, d -> drag = maxOf(0f, drag + d) } }.semantics { paneTitle = s.title }) {
-            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 14.dp, top = 22.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { H(s.title, Modifier.weight(1f), 31f); Round("close", "Close", onClick = close) }
-            if (s.whole) s.body(this, close) else Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 22.dp).navigationBarsPadding(), Arrangement.spacedBy(20.dp)) { s.body(this, close) }
+            // With the keyboard up a phone held sideways has room for nothing but what is written.
+            if (!typing || !s.whole) Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 14.dp, top = if (low) 12.dp else 22.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { H(s.title, Modifier.weight(1f), if (low) 24f else 31f); Round("close", "Close", onClick = close) } else Spacer(Modifier.height(16.dp))
+            if (s.whole) CompositionLocalProvider(ROOM provides ROOM.current.copy(low = low)) { s.body(this, close) } else Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 22.dp).navigationBarsPadding(), Arrangement.spacedBy(20.dp)) { s.body(this, close) }
         }
     }
 }

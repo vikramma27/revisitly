@@ -10,10 +10,11 @@ import android.content.Intent
 import android.graphics.*
 import android.os.Bundle
 import android.widget.RemoteViews
+import com.revisitly.app.core.Words
 import com.revisitly.app.core.today
 import com.revisitly.app.data.Store
 import com.revisitly.app.ui.Rim
-import com.revisitly.app.ui.nameOf
+import com.revisitly.app.ui.foreOf
 import com.revisitly.app.world.hex
 import kotlinx.coroutines.*
 import java.time.LocalDate
@@ -31,7 +32,7 @@ class Widget : AppWidgetProvider() {
         private const val MORNING = "com.revisitly.app.MORNING"; private var later: Job? = null
         fun soon(app: Revisitly) { later?.cancel(); later = app.scope.launch { delay(1500); draw(app) } }
         suspend fun draw(app: Revisitly) { val m = AppWidgetManager.getInstance(app) ?: return; val ids = m.getAppWidgetIds(ComponentName(app, Widget::class.java)); if (ids.isEmpty()) return; app.store.awaitReady()
-            val l = app.store.lib.today(System.currentTimeMillis(), Store.zone, app.store.prefs.limit).items; for (id in ids) m.updateAppWidget(id, withContext(Dispatchers.Default) { one(app, m.getAppWidgetOptions(id), l.size, l.firstOrNull()?.let { nameOf(it) }) })
+            val l = app.store.lib.today(System.currentTimeMillis(), Store.zone, app.store.prefs.limit).items; for (id in ids) m.updateAppWidget(id, withContext(Dispatchers.Default) { one(app, m.getAppWidgetOptions(id), l.size, l.firstOrNull()?.let { Words.gapped(foreOf(it)) }) })
             // The next morning it is painted again, whenever the phone wakes up by itself.
             val at = LocalDate.now().plusDays(1).atTime(4, 5).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(); app.getSystemService(AlarmManager::class.java).setWindow(AlarmManager.RTC, at, 3_600_000, PendingIntent.getBroadcast(app, 7, Intent(app, Widget::class.java).setAction(MORNING), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)) }
         private fun one(app: Revisitly, o: Bundle, n: Int, first: String?): RemoteViews {

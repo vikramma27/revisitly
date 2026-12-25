@@ -70,18 +70,26 @@ class Nav(app: Revisitly, activity: ComponentActivity, val world: World) : Desk(
     fun visit(ids: List<String>, extra: Boolean = false) { if (visiting == null && ids.isNotEmpty()) { hush(); hide(false); visiting = Visiting(ids, extra) } }
     companion object { val TABS = listOf("today" to "Today", "library" to "Library", "" to "Save", "search" to "Search", "you" to "You") }
 }
-val WIDE = compositionLocalOf { false }
+/** How the window is divided. [wide]: the menu stands at its left side and takes [left]. [low]: a phone held sideways, which has little height. [column]: how wide a page is. [free]: beside the page the world is seen. */
+@Immutable data class Room(val wide: Boolean = false, val low: Boolean = false, val left: Dp = 0.dp, val column: Dp = 0.dp, val free: Boolean = false)
+val ROOM = compositionLocalOf { Room() }
+/** Large words are smaller where there is little height. */
+@Composable fun big(size: Float) = if (ROOM.current.low) size * .7f else size
+/** Nothing at the sides lies under a camera or the buttons of the system. */
+@Composable fun Modifier.sides() = windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal))
 
 @Composable fun Shell(nav: Nav) {
     val p = nav.store.prefs; val night by animateFloatAsState(if (nav.app.night) 1f else 0f, tween(if (nav.still) 1 else 700), label = "night")
     CompositionLocalProvider(LocalLook provides lookAt(night)) { BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); nav.world.hurry() } }) {
-        val wide = maxWidth >= 840.dp || maxWidth > maxHeight && maxHeight < 480.dp; val step = min(94.dp, (maxHeight - 20.dp) / 5); SideEffect { nav.world.offset = if (wide) .2 else 0.0; nav.world.places = if (wide) LOW else PLACES; nav.world.still = nav.still }
+        val density = LocalDensity.current; val safe = WindowInsets.displayCutout.union(WindowInsets.navigationBars); val away = with(density) { safe.getLeft(density, LayoutDirection.Ltr).toDp() to safe.getRight(density, LayoutDirection.Ltr).toDp() }; val across = maxWidth; val along = maxHeight
+        val room = remember(across, along, away) { val low = across > along && along < 480.dp; val wide = low || across >= 600.dp; val left = if (wide) 96.dp + away.first else 0.dp; val rest = across - left - away.second; val column = if (!wide) across else if (low) min(rest, (rest * .74f).coerceIn(340.dp, 560.dp)) else min(rest, 560.dp); Room(wide, low, left, column, wide && across > along && rest - column >= 130.dp) }; val wide = room.wide
+        SideEffect { nav.world.offset = if (room.free) .2 else 0.0; nav.world.places = if (room.free) LOW else PLACES; nav.world.still = nav.still }
         LaunchedEffect(nav.app.hour) { nav.world.setHour(nav.app.hour) }; LaunchedEffect(nav.store.lib, nav.app.minute, p.started) { if (nav.store.ready && p.started) nav.birds() }; LaunchedEffect(nav.store.trouble) { nav.store.trouble?.let { nav.say(it); nav.store.trouble = null } }
-        CompositionLocalProvider(WIDE provides wide) {
+        CompositionLocalProvider(ROOM provides room) {
             if (!nav.store.ready) return@CompositionLocalProvider
             if (!p.started) Start(nav) else {
                 val aside by animateFloatAsState(if (nav.visiting != null) 1f else 0f, tween(if (nav.still) 1 else 300), label = "aside")
-                if (aside < 1f) { Pages(nav, { aside }, wide); Bar(nav, { aside }, wide, step) }; nav.visiting?.let { v -> key(v) { Visit(nav, v) } }
+                if (aside < 1f) { Pages(nav, { aside }, room); Bar(nav, { aside }, room, along) }; nav.visiting?.let { v -> key(v) { Visit(nav, v) } }
             }
             nav.reading?.let { r -> key(r) { Reader(nav, r) } }; Sheets(nav); Saying(nav, p.started && nav.visiting == null && nav.reading == null && !wide)
         }
@@ -92,13 +100,13 @@ val WIDE = compositionLocalOf { false }
 class Coming(val at: State<Float>, val turn: Turn, val here: Boolean)
 val COMING = compositionLocalOf { Coming(mutableFloatStateOf(1f), Turn.UP, true) }
 
-@Composable private fun Pages(nav: Nav, aside: () -> Float, wide: Boolean) {
+@Composable private fun Pages(nav: Nav, aside: () -> Float, room: Room) {
     val holder = rememberSaveableStateHolder(); var away by remember { mutableFloatStateOf(0f) }
     PredictiveBackHandler(nav.stack.size > 1 && nav.sheets.isEmpty() && nav.visiting == null && nav.reading == null) { flow -> try { flow.collect { away = it.progress }; nav.back(); away = 0f } catch (e: CancellationException) { animate(away, 0f) { v, _ -> away = v } } }
     LaunchedEffect(nav.route, nav.visiting) { if (nav.visiting == null && nav.route.name !in setOf("topic", "item", "search")) nav.world.focus(null) }
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1 - aside(); translationY = aside() * 40.dp.toPx() }) {
-        if (wide && nav.route.name == "today") Ridges(nav, Float.MAX_VALUE)
-        AnimatedContent(nav.route, Modifier.padding(start = if (wide) 96.dp else 0.dp).then(if (wide) Modifier.width(560.dp) else Modifier.fillMaxWidth()).fillMaxHeight(), { (EnterTransition.None togetherWith ExitTransition.None).using(SizeTransform(false)) }, label = "page", contentKey = { it }) { r ->
+        if (room.free && nav.route.name == "today") Ridges(nav, Float.MAX_VALUE)
+        AnimatedContent(nav.route, Modifier.padding(start = room.left).then(if (room.wide) Modifier.width(room.column) else Modifier.fillMaxWidth()).fillMaxHeight(), { (EnterTransition.None togetherWith ExitTransition.None).using(SizeTransform(false)) }, label = "page", contentKey = { it }) { r ->
             val turn = remember { nav.turn }; val out = if (r == nav.route) turn else nav.turn
             val at = transition.animateFloat({ tween(if (nav.still) 1 else 430, easing = if (out == Turn.ON || out == Turn.OFF) FastOutSlowInEasing else OUT) }, "come") { when (it) { EnterExitState.PreEnter -> 0f; EnterExitState.Visible -> 1f; EnterExitState.PostExit -> 2f } }
             holder.SaveableStateProvider(r.toString()) { Box(Modifier.graphicsLayer { translationY = away * 90.dp.toPx(); alpha = 1 - away * .35f }) { CompositionLocalProvider(COMING provides Coming(at, out, r == nav.route)) { when (r.name) { "today" -> TodayPage(nav); "library" -> LibraryPage(nav); "topic" -> TopicPage(nav, r.arg); "item" -> ItemPage(nav, r.arg); "search" -> SearchPage(nav); "you" -> YouPage(nav) } } } }
@@ -116,33 +124,37 @@ class Edge(val tall: Dp = 118.dp, val seed: Int = 5, val number: String = "", va
 /**
  * A page: some sky with words in it, then the nearest ridge, which is the page itself.
  * [words]: something is written in the sky, so the mountains begin below it. [perch]: birds that sit on that ridge, each [seat] large; [places]: how many there is room for (0: as many as sit there). [flip]: how far the sheet is turned over, in degrees.
- * [beside]: words beside the number that is cut through the paper; they are told where it ends.
+ * [beside]: words beside the number that is cut through the paper; they are told where it ends. [tools]: the round buttons above the words; they stop below the clock when everything else is scrolled away.
  */
-@Composable fun PaperPage(nav: Nav, skyMin: Dp, edge: Edge, sky: @Composable ColumnScope.() -> Unit, state: LazyListState = rememberLazyListState(), perch: List<String> = emptyList(), places: Int = 0, seat: Dp = 62.dp, words: Boolean = true, flip: (() -> Float)? = null, beside: (@Composable BoxScope.(Dp) -> Unit)? = null, over: (@Composable BoxScope.(skyHeight: Dp) -> Unit)? = null, content: LazyListScope.() -> Unit) {
-    val l = look; val leaf = if (edge.tone < 0) l.paper else Color(Rim.leaf(l.lamp, edge.tone)); val density = LocalDensity.current; val c = COMING.current; val wide = WIDE.current; var skyH by remember { mutableIntStateOf(with(density) { skyMin.roundToPx() }) }; val left = with(density) { if (wide) 96.dp.toPx() else 0f }
+@Composable fun PaperPage(nav: Nav, skyMin: Dp, edge: Edge, sky: @Composable ColumnScope.() -> Unit, state: LazyListState = rememberLazyListState(), perch: List<String> = emptyList(), places: Int = 0, seat: Dp = 62.dp, words: Boolean = true, flip: (() -> Float)? = null, beside: (@Composable BoxScope.(Dp) -> Unit)? = null, over: (@Composable BoxScope.(skyHeight: Dp) -> Unit)? = null, tools: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit) {
+    val room = ROOM.current; val low = room.low; val edge = if (low && edge.number.isEmpty() && edge.tall > 56.dp) Edge(56.dp, edge.seed, "", edge.back, edge.tone) else edge; val seat = if (low) min(seat, 44.dp) else seat
+    val l = look; val leaf = if (edge.tone < 0) l.paper else Color(Rim.leaf(l.lamp, edge.tone)); val density = LocalDensity.current; val c = COMING.current; val wide = room.wide; var skyH by remember { mutableIntStateOf(with(density) { skyMin.roundToPx() }) }; val left = with(density) { room.left.toPx() }
     val crest = { if (state.firstVisibleItemIndex == 0) (skyH - state.firstVisibleItemScrollOffset).toFloat() else -1e5f }
-    var told by remember { mutableIntStateOf(-1) }; val head = WindowInsets.statusBars.getTop(density) + with(density) { (if (wide) 34.dp else 14.dp).roundToPx() }
+    // Held sideways the words stand between the round buttons, else below them.
+    val pad = if (low) 8.dp else if (wide) 34.dp else 14.dp; val under = if (tools == null || low) 0.dp else if (words) 56.dp else 48.dp; val between = if (tools != null && low) 58.dp else 0.dp
+    var told by remember { mutableIntStateOf(-1) }; val head = WindowInsets.statusBars.getTop(density) + with(density) { (pad + under).roundToPx() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val low = maxHeight < 480.dp; val skyMin = if (low) min(skyMin, maxHeight * .46f) else skyMin; val w = maxWidth; val tall = constraints.maxHeight; val rim = remember(w, edge.tall, edge.seed, edge.number, edge.back, edge.tone, l.lamp) { Rim(w.value.toDouble(), edge.tall.value.toDouble(), edge.seed, edge.number, edge.back, l.lamp, density.density.toDouble(), edge.tone) }; val picture = remember(rim) { rim.picture.asImageBitmap() }
+        val skyMin = if (low) min(skyMin, maxHeight * .32f) else skyMin; val w = maxWidth; val tall = constraints.maxHeight; val rim = remember(w, edge.tall, edge.seed, edge.number, edge.back, edge.tone, l.lamp) { Rim(w.value.toDouble(), edge.tall.value.toDouble(), edge.seed, edge.number, edge.back, l.lamp, density.density.toDouble(), edge.tone) }; val picture = remember(rim) { rim.picture.asImageBitmap() }
         if (c.here) {
             LaunchedEffect(nav.visiting == null, told, words, head) { if (nav.visiting != null || told < 0) return@LaunchedEffect; nav.clear = if (words) head + told + with(density) { 22.dp.roundToPx() } else 0; nav.world.go(nav.route.name, clear = nav.clear.toDouble()) }
             // Only on this paper does a sheet that folds throw a shadow.
             LaunchedEffect(nav.visiting == null, w, tall) { if (nav.visiting != null) nav.world.under = null else snapshotFlow { crest() }.distinctUntilChanged().collect { y -> val top = maxOf(0f, y + 34 * density.density); nav.world.under = Card(left.toDouble(), top.toDouble(), (w.value * density.density).toDouble(), (tall - top).toDouble()) } }
             LaunchedEffect(Unit) { snapshotFlow { if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset.toFloat() else skyH.toFloat() }.distinctUntilChanged().collect { nav.world.scroll(it.toDouble()); nav.hide(it >= skyH) } }
             LaunchedEffect(perch, rim, wide, skyH, places, seat) { if (perch.isEmpty()) { nav.world.perch(emptyList()); return@LaunchedEffect }
-                snapshotFlow { crest() }.distinctUntilChanged().collect { y -> val n = minOf(perch.size, 5); val s = seat.value + if (wide) 12.0 else 0.0; val room = w.value - 56.0; val u = density.density; nav.world.perch(perch.take(n).mapIndexed { k, id -> val x = 28 + s * .4 + if (places > 1) k * (room - s * .8) / (places - 1) else if (n > 1) k * (room - s * .8) / (n - 1) else room * .3; Seat(id, left + x * u, y + (rim.at(x) + 2) * u, s * u) }) } }
+                snapshotFlow { crest() }.distinctUntilChanged().collect { y -> val n = minOf(perch.size, 5); val s = seat.value + if (wide && !low) 12.0 else 0.0; val room = w.value - 56.0; val u = density.density; nav.world.perch(perch.take(n).mapIndexed { k, id -> val x = 28 + s * .4 + if (places > 1) k * (room - s * .8) / (places - 1) else if (n > 1) k * (room - s * .8) / (n - 1) else room * .3; Seat(id, left + x * u, y + (rim.at(x) + 2) * u, s * u) }) } }
             LaunchedEffect(nav.top) { if (nav.top > 0) state.animateScrollToItem(0) }
         }
         LazyColumn(Modifier.fillMaxSize().pointerInput(Unit) { awaitEachGesture { val d = awaitFirstDown(); if (d.position.y > crest()) return@awaitEachGesture; val u = waitForUpOrCancellation() ?: return@awaitEachGesture; val x = (u.position.x + left).toDouble(); val y = u.position.y.toDouble(); val id = nav.world.pick(x, y); if (id != null && nav.store.item(id) != null) nav.go("item", id) else { nav.world.startle(x, y); nav.play("wings") } } }
-            .turning(c, crest).then(if (flip == null) Modifier else Modifier.graphicsLayer { rotationY = flip(); cameraDistance = 14f }.drawWithContent { drawContent(); val k = abs(flip()) / 90; if (k > 0) drawRect(Color(0xFF04181C).copy(alpha = k * .26f), Offset(0f, crest().coerceAtLeast(0f) + edge.tall.toPx())) }).drawBehind { val y = if (state.firstVisibleItemIndex == 0) crest() + edge.tall.toPx() - 1 else if (state.firstVisibleItemIndex == 1) edge.tall.toPx() - state.firstVisibleItemScrollOffset - 1 else 0f; drawRect(leaf, Offset(0f, y.coerceAtLeast(0f))) },
-            state, PaddingValues(bottom = if (wide) 40.dp else 110.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
+            .turning(c, crest).then(if (flip == null) Modifier else Modifier.graphicsLayer { rotationY = flip(); cameraDistance = 14f }.drawWithContent { drawContent(); val k = abs(flip()) / 90; if (k > 0) drawRect(Color(0xFF04181C).copy(alpha = k * .26f), Offset(0f, crest().coerceAtLeast(0f) + edge.tall.toPx())) }).drawBehind { val y = if (state.firstVisibleItemIndex == 0) crest() + edge.tall.toPx() - 1 else if (state.firstVisibleItemIndex == 1) edge.tall.toPx() - state.firstVisibleItemScrollOffset - 1 else 0f; drawRect(leaf, Offset(0f, y.coerceAtLeast(0f))) }.imePadding(),
+            state, PaddingValues(bottom = if (wide) 40.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 110.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())) {
             item("sky") { Spacer(Modifier.height(with(density) { skyH.toDp() })) }
             item("rim") { Box(Modifier.fillMaxWidth().height(edge.tall)) { Image(picture, null, Modifier.fillMaxWidth().requiredHeight(edge.tall + Rim.ABOVE.dp).offset(y = (-Rim.ABOVE / 2).dp), contentScale = ContentScale.FillBounds); beside?.invoke(this, rim.wide.dp) } }
             content()
         }
-        Column(Modifier.fillMaxWidth().onSizeChanged { skyH = it.height }.graphicsLayer { val v = c.at.value; val k = abs(1 - v); translationY = -(skyH - crest()).coerceAtMost(skyH * 1.5f) + (if (v < 1) k * 14.dp.toPx() else 0f); alpha = (1 - k * (if (v > 1) 2.4f else 1f)).coerceIn(0f, 1f) }.heightIn(min = skyMin).statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = if (wide) 34.dp else 14.dp, bottom = 22.dp)) { CompositionLocalProvider(LocalLook provides nav.app.above(l)) { Column(Modifier.fillMaxWidth().onSizeChanged { told = it.height }) { sky() } } }
+        Column(Modifier.fillMaxWidth().onSizeChanged { skyH = it.height }.graphicsLayer { val v = c.at.value; val k = abs(1 - v); val gone = skyH - crest(); translationY = -gone.coerceAtMost(skyH * 1.5f) + (if (v < 1) k * 14.dp.toPx() else 0f); alpha = ((1 - k * (if (v > 1) 2.4f else 1f)) * (1 - (gone - (pad + under).toPx()) / 54.dp.toPx()).coerceAtMost(1f)).coerceIn(0f, 1f) }.heightIn(min = skyMin).statusBarsPadding().heightIn(min = if (between > 0.dp) 70.dp else 0.dp).padding(start = 24.dp + between, end = 24.dp + between, top = pad + under, bottom = if (low) 14.dp else 22.dp)) { CompositionLocalProvider(LocalLook provides nav.app.above(l)) { Column(Modifier.fillMaxWidth().onSizeChanged { told = it.height }) { sky() } } }
         // What has been scrolled away does not run through the clock.
         Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).drawBehind { val k = ((-crest() - 40.dp.toPx()) / 30.dp.toPx()).coerceIn(0f, 1f); if (k > 0) drawRect(leaf.copy(alpha = .95f * k)) })
+        tools?.let { bar -> Box(Modifier.fillMaxWidth().statusBarsPadding().graphicsLayer { val v = c.at.value; val k = abs(1 - v); translationY = maxOf(6.dp.toPx(), pad.toPx() - (skyH - crest())) + (if (v < 1) k * 14.dp.toPx() else 0f); alpha = (1 - k * (if (v > 1) 2.4f else 1f)).coerceIn(0f, 1f) }.padding(horizontal = 14.dp)) { bar() } }
         over?.let { Box(Modifier.fillMaxWidth().height(with(density) { skyH.toDp() }).graphicsLayer { val v = c.at.value; translationY = -(skyH - crest()).coerceAtMost(skyH * 1.5f); alpha = (1 - abs(1 - v) * 2).coerceIn(0f, 1f) }) { it(with(density) { skyH.toDp() }) } }
     }
 }
@@ -151,15 +163,15 @@ fun LazyListScope.piece(key: String, top: Dp = 0.dp, bottom: Dp = 20.dp, body: @
 /** Pleats open one after the other when a list comes. */
 @Composable fun Modifier.opening(nav: Desk, k: Int): Modifier { if (k > 7 || nav.still) return this; val a = remember { Animatable(0f) }; LaunchedEffect(Unit) { a.animateTo(1f, tween(460, 90 + 38 * k, OUT)) }; return graphicsLayer { if (a.value < 1) { rotationX = -78 * (1 - a.value); alpha = minOf(1f, a.value * 2); cameraDistance = 9f; transformOrigin = TransformOrigin(.5f, 0f) } } }
 @Composable fun screenHeight() = LocalConfiguration.current.screenHeightDp.dp
-@Composable fun Tools(nav: Nav, to: String, label: String? = null, sign: String = "more", leave: (() -> Unit)? = null, act: () -> Unit = {}) { val paper = lookAt(if (nav.app.night) 1f else 0f); CompositionLocalProvider(LocalLook provides paper) { Row(Modifier.fillMaxWidth().wide(10.dp), Arrangement.SpaceBetween) { Round("back", "Back", paper = true) { if (leave != null) leave() else nav.back(to) }; if (label != null) Round(sign, label, paper = true, onClick = act) } } }
+@Composable fun Tools(nav: Nav, to: String, label: String? = null, sign: String = "more", leave: (() -> Unit)? = null, act: () -> Unit = {}) { val paper = lookAt(if (nav.app.night) 1f else 0f); CompositionLocalProvider(LocalLook provides paper) { Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Round("back", "Back", paper = true) { if (leave != null) leave() else nav.back(to) }; if (label != null) Round(sign, label, paper = true, onClick = act) } } }
 
-@Composable private fun BoxScope.Bar(nav: Nav, aside: () -> Float, wide: Boolean, step: Dp) {
-    val l = look; fun DrawScope.panel(k: Int) { val even = k % 2 == 1; val a: Color; val b: Color; if (l.lamp) { a = if (even) Color.Black.copy(alpha = .16f) else Color(0xFF96CDCD).copy(alpha = .05f); b = if (even) Color(0xFF96CDCD).copy(alpha = .05f) else Color.Black.copy(alpha = .20f) } else { a = Color(0xFF143438).copy(alpha = if (even) .055f else .01f); b = Color(0xFF143438).copy(alpha = if (even) 0f else .075f) }; drawRect(if (wide) Brush.verticalGradient(listOf(a, b)) else Brush.horizontalGradient(listOf(a, b))) }
+@Composable private fun BoxScope.Bar(nav: Nav, aside: () -> Float, room: Room, high: Dp) {
+    val l = look; val wide = room.wide; val inset = WindowInsets.systemBars.asPaddingValues(); val step = min(94.dp, (high - inset.calculateTopPadding() - inset.calculateBottomPadding() - 6.dp) / 5); fun DrawScope.panel(k: Int) { val even = k % 2 == 1; val a: Color; val b: Color; if (l.lamp) { a = if (even) Color.Black.copy(alpha = .16f) else Color(0xFF96CDCD).copy(alpha = .05f); b = if (even) Color(0xFF96CDCD).copy(alpha = .05f) else Color.Black.copy(alpha = .20f) } else { a = Color(0xFF143438).copy(alpha = if (even) .055f else .01f); b = Color(0xFF143438).copy(alpha = if (even) 0f else .075f) }; drawRect(if (wide) Brush.verticalGradient(listOf(a, b)) else Brush.horizontalGradient(listOf(a, b))) }
     val tabs: @Composable (Modifier) -> Unit = { m -> Nav.TABS.forEachIndexed { k, (id, name) -> val on = id.isNotEmpty() && nav.route.tab == id
         Column(m.drawBehind { panel(k) }.tap(role = if (id.isEmpty()) Role.Button else Role.Tab, sink = 1.dp) { if (id.isEmpty()) nav.save() else { nav.play("tap"); nav.feel(); nav.go(id) } }.semantics(mergeDescendants = true) { if (id.isNotEmpty()) selected = on }, Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-            if (id.isEmpty()) Box(Modifier.size(54.dp, 38.dp).background(VERMILION, CutShape(12.dp)), Alignment.Center) { Sign("plus", 26.dp, Color(0xFF10211F), 2.4f) } else Sign(id, color = if (on) l.ink else l.ink2, thick = if (on) 2.3f else 1.75f)
+            if (id.isEmpty()) Box(Modifier.size(54.dp, if (room.low) 32.dp else 38.dp).background(VERMILION, CutShape(12.dp)), Alignment.Center) { Sign("plus", 26.dp, Color(0xFF10211F), 2.4f) } else Sign(id, color = if (on) l.ink else l.ink2, thick = if (on) 2.3f else 1.75f)
             T(name, size = 14f, weight = if (on || id.isEmpty()) 680 else 540, color = if (on || id.isEmpty()) l.ink else l.ink2, lines = 1, height = 1.2f) } } }
-    if (wide) Box(Modifier.align(Alignment.CenterStart).graphicsLayer { translationX = -aside() * size.width }.width(96.dp).fillMaxHeight().background(l.paper)) { Column(Modifier.align(Alignment.Center)) { tabs(Modifier.size(96.dp, step)) } }
+    if (wide) Box(Modifier.align(Alignment.CenterStart).graphicsLayer { translationX = -aside() * size.width }.width(room.left).fillMaxHeight().background(l.paper).padding(start = room.left - 96.dp).windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical))) { Column(Modifier.align(Alignment.Center)) { tabs(Modifier.size(96.dp, step)) } }
     else Row(Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = aside() * size.height * 1.1f; shadowElevation = 10.dp.toPx() }.fillMaxWidth().background(l.paper).navigationBarsPadding().height(70.dp)) { tabs(Modifier.weight(1f).fillMaxHeight()) }
 }
 private typealias DrawScope = androidx.compose.ui.graphics.drawscope.DrawScope
