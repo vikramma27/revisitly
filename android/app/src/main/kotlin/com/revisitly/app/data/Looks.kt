@@ -60,7 +60,7 @@ class Looks(private val c: Context, private val store: Store, private val reader
     fun bag(id: String): String? = runCatching { val from = text(id) ?: return null; val f = File(dir, safe(id) + ".bag"); if (f.exists() && f.lastModified() >= from.lastModified()) f.readText() else from.bufferedReader().use { Words.bag(it) }.also { b -> runCatching { writeWhole(f) { it.write(b.encodeToByteArray()) } } } }.getOrNull()
     /** Where in that text a word stands, with what is written around it. Looked for piece by piece. */
     fun around(id: String, w: String): String? = runCatching { text(id)?.bufferedReader()?.use { seek(it, w) } }.getOrNull()
-    private fun seek(r: Lines, w: String): String? { val b = CharArray(1 shl 15); var had = ""; while (true) { val n = r.read(b); val t = if (n > 0) had + String(b, 0, n) else had; val k = t.indexOf(w, ignoreCase = true); if (k >= 0 && (n < 0 || k + 74 <= t.length)) return t.substring(max(0, k - 34), min(t.length, k + 74)); if (n < 0) return null; had = t.takeLast(160) } }
+    private fun seek(r: Lines, w: String): String? { val b = CharArray(1 shl 15); var had = ""; while (true) { val n = r.read(b); val t = if (n > 0) had + String(b, 0, n) else had; val k = t.indexOf(w, ignoreCase = true); if (k >= 0 && (n < 0 || k + 74 <= t.length)) { var a = max(0, k - 34); while (a in 1 until k && !t[a - 1].isWhitespace()) a++; var z = min(t.length, k + 74); while (z < t.length && z > k + w.length && !t[z].isWhitespace()) z--; return t.substring(a, z) }; if (n < 0) return null; had = t.takeLast(160) } }
     /** Memory is needed elsewhere: the small pictures go, they are drawn again when somebody looks. */
     fun trim() = small.evictAll()
 
