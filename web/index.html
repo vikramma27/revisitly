@@ -7,7 +7,7 @@
 <meta name="description" content="Links, videos, files and thoughts become paper birds. They fly off, and return just before you would forget them. Free, for Android and in the browser.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#14333A">
+<meta name="theme-color" content="#0B1D21">
 <meta property="og:title" content="What you save comes back."><meta property="og:type" content="website"><meta property="og:url" content="https://vikramma27.github.io/revisitly/">
 <meta property="og:description" content="Links, videos, files and thoughts become paper birds. They return just before you would forget them. Free."><meta property="og:image" content="https://vikramma27.github.io/revisitly/shots/card.jpg"><meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://vikramma27.github.io/revisitly/">
@@ -15,23 +15,24 @@
 <link rel="preload" href="fonts/cut-black.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/own.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="base.css"><link rel="stylesheet" href="land.css">
-<script type="module" src="land.js"></script>
+<link rel="modulepreload" href="film.js"><link rel="modulepreload" href="world/world.js"><script type="module" src="land.js"></script>
 </head>
 <body>
 <canvas id="world" aria-hidden="true"></canvas>
-<header class="top"><a class="name" href="#start"><img src="icons/bird.svg" alt="" width="30" height="30">Revisitly</a><a class="go" href="app/">Open the app</a></header>
+<header class="top"><a class="name" href="#start"><img src="icons/bird.svg" alt="" width="30" height="30">Revisitly</a><button class="hear" id="hear" type="button" aria-pressed="false" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="bevel" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="waves" d="M15.5 9l1.8 3-1.8 3M18.6 6.6 21.6 12l-3 5.4"/><path class="mute" d="M16 9.5l5 5m0-5-5 5"/></svg><span>Sound</span></button><a class="go" href="app/">Open the app</a></header>
 <main>
   <section id="film" aria-label="What Revisitly does"><div class="frame">
-    <div class="beat hero" id="start" data-at="0 .6">
-      <div class="says"><h1 class="cut">What you save comes back.</h1><p>Links, videos, files and thoughts become paper birds. They fly off, and return just before you would forget them. Free, without an account.</p>
+    <div class="beat hero" id="start" data-at="0 .62">
+      <h1 class="cut" data-world>What you save comes back.</h1>
+      <div class="says"><p>Links, videos, files and thoughts become paper birds. They fly off, and return just before you would forget them. Free, without an account.</p>
         <div class="ways"><a class="btn main" href="app/"><span>Open it in the browser</span></a><a class="btn" data-apk href="#get"><span>Get the Android app</span></a></div></div>
-      <figure class="keep"><div class="thought" id="thought"><p class="own">A swift sleeps in the air.</p></div><figcaption>Keep this in mind. It will ask you.</figcaption></figure>
     </div>
-    <p class="beat cut line" data-at="1.16 2.14">Somewhere you keep a list of things to come back to.</p>
-    <p class="beat cut line" data-at="2.1 3.06">When did you last look at it?</p>
-    <div class="beat line" data-at="3.02 4.42"><h2 class="cut">Here, they come to you.</h2><p>Everything you save folds into a bird and waits behind the mountains until its day.</p></div>
-    <div class="ridges" aria-hidden="true"><b class="cut">Tomorrow</b><b class="cut">This week</b><b class="cut">This month</b><b class="cut">This season</b><b class="cut">Later</b></div>
-    <div class="beat foot" data-at="4.4 7.75"><h2 class="cut">Far away means later.</h2><p>Each time you still know it, it may fly farther. <span id="days">First 1 day, then 3, 11, 35 and 97 days.</span></p></div>
+    <p class="beat cut line" data-at="1.2 2.12">You save things to keep them.</p>
+    <p class="beat cut line" data-at="2.16 3.06">And never see them again.</p>
+    <figure class="beat keep" data-at="3 4.1"><div class="thought" id="thought"><p class="own">A swift sleeps in the air.</p></div><figcaption>Keep this one in mind. It will ask you.</figcaption></figure>
+    <div class="beat until" data-at="4.56 5.4"><h2 class="cut" data-world>Until now.</h2><p>Here, everything you save folds into a bird, and waits behind the mountains until its day.</p></div>
+    <div class="beat far" data-at="5.36 8.12"><div class="tag"><b class="cut" id="next" aria-hidden="true">1 day</b><div><h2 class="cut">Far away means later.</h2><p>Each time you still know it, it may fly farther. <span id="days">First 1 day, then 3, 11, 35 and 97 days.</span></p></div></div></div>
+    <div class="beat line last" data-at="8.7 9.55"><h2 class="cut">Everything you saved, on its way back to you.</h2></div>
   </div></section>
 
   <div class="paper" id="things">

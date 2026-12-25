@@ -23,7 +23,7 @@ export async function loadWorld(base) {
   const [bird, sky, glsl] = await Promise.all([fetch(base + 'bird.json').then(r => r.json()), fetch(base + 'sky.json').then(r => r.json()), fetch(base + 'world.glsl').then(r => r.text())]);
   return { bird, sky, glsl };
 }
-function programs(gl, glsl) {
+export function programs(gl, glsl) {
   const parts = Object.fromEntries(glsl.split(/^\/\/@ /m).slice(1).map(s => { const n = s.indexOf('\n'); return [s.slice(0, n).trim(), s.slice(n + 1)]; }));
   return name => {
     const p = gl.createProgram();
@@ -33,7 +33,7 @@ function programs(gl, glsl) {
   };
 }
 const STRIDE = 18, MAX = 900;
-/** Draws paper birds and the pages they are made of. The world has one, the layer in front of the pages another. */
+/** Draws paper birds and the pages they are made of. The world has one, the layer in front of the pages another. A bird that is one of `many` shares its `print` with others and is drawn together with them, also while it is an open sheet. */
 class Birds {
   constructor(gl, make, files, layers, size) {
     this.gl = gl; this.files = files; this.bird = make('bird'); const mesh = birdMesh(files.bird); this.count = mesh.length / 9;
@@ -57,7 +57,7 @@ class Birds {
   draw(list, set, w, printer) {
     const gl = this.gl, { u, p } = this.bird, D = this.data, pages = []; let n = 0; if (!list.length) return; this.round = (this.round ?? 0) + 1; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); set(this.bird); gl.useProgram(p);
     gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.uPrints, 0); gl.uniform1f(u.uFace, 1); gl.uniform2fv(u.uHinge, this.files.bird.hinge); gl.uniform2fv(u.uTip, this.files.bird.tip); gl.uniform3fv(u.uSheetInk, w.sheetInk); gl.uniform4f(u.uFlap, 0, 0, 0, 0); gl.uniform4f(u.uPlane, 0, 0, 0, 0); gl.uniform3fv(u.uBack, w.back);
-    for (const b of list) { if (b.hidden) continue; if (b.fold < 1) { pages.push(b); continue; } w.put(D, n++, b, this.wants(b, w) ? this.layer(b.id, printer, b.long) : -1); if (n >= MAX) break; }
+    for (const b of list) { if (b.hidden) continue; if (b.fold < 1 && !b.many) { pages.push(b); continue; } w.put(D, n++, b, b.many ? b.print ? this.layer(b.print, printer) : -1 : this.wants(b, w) ? this.layer(b.id, printer, b.long) : -1); if (n >= MAX) break; }
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); if (n) { gl.bufferSubData(gl.ARRAY_BUFFER, 0, D, 0, n * STRIDE); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.count, n); }
     for (const b of pages) { const k = this.layer(b.id, printer, b.long, true); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); w.put(D, 0, b, k); gl.uniform4f(u.uFlap, ...(b.flap4 ?? [0, 0, 0, 0])); gl.bufferSubData(gl.ARRAY_BUFFER, 0, D, 0, STRIDE); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.count, 1); }
     return pages;
@@ -78,7 +78,7 @@ export class World {
     if (!gl) throw new Error('no webgl2');
     this.rnd = seeded(seed); this.flock = new Flock(seeded(seed + 1)); this.time = 0;
     const p = places.today ?? Object.values(places)[0];
-    this.cam = { x: new Follow(p.eye[0], 2.3), y: new Follow(p.eye[1], 2.3), z: new Follow(p.eye[2], 2.3), yaw: new Follow(p.yaw, 2.3), horizon: new Follow(p.horizon, 2.6), zoom: new Follow(1, 2.3) };
+    this.cam = { x: new Follow(p.eye[0], 2.3), y: new Follow(p.eye[1], 2.3), z: new Follow(p.eye[2], 2.3), yaw: new Follow(p.yaw, 2.3), horizon: new Follow(p.horizon, 2.6), zoom: new Follow(1, 2.3), roll: new Follow(0, 4) }; /* what else stands in the land: drawn after the mountains, before the birds */ this.scenery = null;
     this.tiltX = new Follow(0, 4); this.tiltY = new Follow(0, 4); this.slide = new Follow(0, 9); this.sunk = new Follow(0, 5);
     this.place = p; this.hour = 12; this.hourNow = new Follow(12, 1.6); this.light = skyAt(files.sky, 12);
     this.heroes = []; this.offset = 0; this.onframe = null; this.running = false; this.dirty = true; this.slow = 0; this.sharp = 1;
@@ -222,6 +222,7 @@ export class World {
   /** How large a bird may be that is folded before the eyes: it never outgrows the window. */
   inHand() { return .35 * Math.min(this.w, this.h * .62) / this.h * 2 * Math.tan(this.fov / 2) * (REACH - 1.6); }
   heroStep(h, dt) {
+    if (h.move) return h.move(dt);
     const b = h.bird, c = this.cardPose(h.rect), long = c.flap[0] + c.flap[1] > .02; b.hidden = false;
     if (h.held == null) h.t += dt * h.rate; else { const k = 1 - Math.exp(-dt * (h.home ? 13 : 24)); h.t += (h.held * ((long ? .24 : .06) + .66) - h.t) * k; h.off = h.off.map((v, q) => v + (h.pull[q] - v) * k); if (h.home && h.t < .012) { h.kind = 'unfold'; return h.done(); } }
     if (h.kind === 'fold') { // seconds: 0 the page lifts, .13 its lower part turns behind, .18-.72 six creases, stillness, .84 one deep wing beat, then away
@@ -253,6 +254,7 @@ export class World {
     const eye = this.eye = [c.x.x + drift + this.tiltX.x * .55, c.y.x + sl * 5 + (this.still ? 0 : Math.sin(this.time * .17) * .06) - this.tiltY.x * .25, c.z.x];
     const hor = c.horizon.x - sl * .55, yaw = c.yaw.x + this.tiltX.x * .025, pitch = -Math.atan((1 - 2 * hor) * tan), cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     const f = [-sy * cp, sp, -cy * cp], r = this.right = [cy, 0, -sy], u = this.up = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]], b = this.back = [-f[0], -f[1], -f[2]];
+    if (c.roll.x) { const o = Math.cos(c.roll.x), n = Math.sin(c.roll.x); for (let i = 0; i < 3; i++) { const x = r[i], y = u[i]; r[i] = x * o + y * n; u[i] = y * o - x * n; } } // it leans into a curve
     const A = 1 / (tan * this.aspect), Y = 1 / tan, n = .5, C = -(FAR + n) / (FAR - n), D = -2 * FAR * n / (FAR - n), t = [-(r[0] * eye[0] + r[1] * eye[1] + r[2] * eye[2]), -(u[0] * eye[0] + u[1] * eye[1] + u[2] * eye[2]), -(b[0] * eye[0] + b[1] * eye[1] + b[2] * eye[2])];
     const m = this.m = new Float32Array(16);
     for (let i = 0; i < 3; i++) { m[i * 4] = A * r[i]; m[i * 4 + 1] = Y * u[i]; m[i * 4 + 2] = C * b[i]; m[i * 4 + 3] = -b[i]; }
@@ -320,7 +322,7 @@ this.roosting = true; const tan = Math.tan(this.fov / 2) * this.aspect, sit = th
   draw() {
     const gl = this.gl, c = this.canvas; gl.viewport(0, 0, c.width, c.height); gl.clear(gl.DEPTH_BUFFER_BIT); const held = this.front && !this.frontLost ? this.heroes.map(h => h.bird) : [];
     gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(this.empty); gl.uniformMatrix4fv(this.use(this.sky).uUnview, false, this.un); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.enable(gl.DEPTH_TEST); gl.bindVertexArray(this.landVao); gl.uniform1fv(this.use(this.ridge)['uLit[0]'], this.lit); gl.drawArrays(gl.TRIANGLES, 0, this.landCount);
+    gl.enable(gl.DEPTH_TEST); gl.bindVertexArray(this.landVao); gl.uniform1fv(this.use(this.ridge)['uLit[0]'], this.lit); gl.drawArrays(gl.TRIANGLES, 0, this.landCount); this.scenery?.(gl);
     this.birds.draw(held.length ? this.flock.birds.filter(b => !held.includes(b)) : this.flock.birds, p => this.use(p), this, this.printer); if (this.front && !this.frontLost) this.drawFront(held);
   }
   /** What is being folded is drawn over everything: over the page, the title, the bar. The rest of the time this layer is empty. */

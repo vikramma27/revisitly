@@ -1,7 +1,9 @@
-// The front page is one night and one day. Scrolling is the clock: evening, night, dawn, a flight over the ridges, the paper, the next morning.
-import { World, loadWorld, crestAt } from './world/world.js';
+// The front page: first the film (film.js), then the paper, the land from above, and the next morning. Scrolling is the clock.
+import { loadWorld } from './world/world.js';
+import { Film, along, HOURS, END } from './film.js';
 import { mix, clamp, smooth, easeInOut, skyAt, mixRgb, hex, qMul, qAxis, qFly, qMix, Follow } from './world/math.js';
 import { HELD, FLY } from './world/flock.js';
+import { Noise } from './noise.js';
 import { rim } from './app/rim.js';
 import { paint, voices } from './app/cover.js';
 import { makeItem } from './core/library.js';
@@ -17,17 +19,8 @@ const KINDS = [['A video', 'It opens at the second you marked.', { kind: 'link',
 const SWIFT = { id: 'swift', paper: 3, L: {}, i: makeItem({ id: 'swift', kind: 'note', title: 'A swift sleeps in the air.' }) }, byId = new Map([...KINDS, SWIFT].map(d => [d.id, d]));
 const drawn = (d, size, through) => { const c = document.createElement('canvas'); c.width = c.height = size; paint(c.getContext('2d'), size, d.i, d.L, { paper: d.paper, through }); return c; };
 
-/** Between the lines of a table: [[s, a, b, …], …] at s. */
-const along = (T, s) => { let k = 0; while (k < T.length - 2 && T[k + 1][0] < s) k++; const a = T[k], b = T[k + 1], t = easeInOut(clamp((s - a[0]) / (b[0] - a[0]))); return a.slice(1).map((v, i) => mix(v, b[i + 1], t)); };
-const line = (T, x) => { let k = 0; while (k < T.length - 2 && T[k + 1][0] < x) k++; const [a, b] = [T[k], T[k + 1]]; return mix(a[1], b[1], clamp((x - a[0]) / (b[0] - a[0]))); };
-/** Scrolled screens and moments of the film: where little happens it runs faster. */
-const WARP = [[0, 0], [.6, .6], [.85, 1.3], [6.6, 7.35], [7, 8.3]];
-const HOURS = [[0, 18.15], [.9, 19.3], [1.5, 21.6], [2.1, 27], [3.2, 27.6], [4.1, 30.7], [4.9, 32.4], [6.6, 37.2], [8.2, 40.6]], Z = [15, 25, 41, 66, 104];
-// s, z, height, horizon (tall, wide)
-const CAMERA = [[0, 2, 3.8, .74, .80], [1.2, 0, 3.6, .56, .62], [3.4, 0, 3.5, .52, .58], [4.4, 1, 4.2, .58, .62], [4.9, 0, 5, .54, .56], [5.5, -9, 6.6, .50, .5], [6.05, -19, 8.4, .5, .5], [6.6, -34, 12, .5, .5], [7.15, -57, 19, .5, .5], [7.75, -92, 30, .56, .56], [8.2, -108, 36, .7, .7]];
-
-let world, files, S = new Follow(0, 7), hero = null, T = 0, phase = '', asked = 0, circle = 0; const film = $('#film'), beats = all('.beat'), signs = all('.ridges b'), thought = $('#thought'), rims = {}, box = n => (typeof n === 'string' ? $(n) : n).getBoundingClientRect();
-const now = () => { const r = box(film), v = innerHeight; return line(WARP, clamp(-r.top / (r.height - v)) * 7); };
+let world, files, S = new Follow(0, 7), hero = null, T = 0, phase = '', asked = 0, circle = 0; const film = $('#film'), beats = all('.beat'), thought = $('#thought'), rims = {}, box = n => (typeof n === 'string' ? $(n) : n).getBoundingClientRect();
+const now = () => { const r = box(film), v = innerHeight; return clamp(-r.top / (r.height - v)) * END; };
 
 function ink(hour) {
   const h = ((hour % 24) + 24) % 24, s = skyAt(files.sky, h), up = mixRgb(s.mid, s.zenith, smooth(.12, .78, .33)), L = up.map(v => v <= .04 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((a, v, k) => a + v * [.2126, .7152, .0722][k], 0), dark = (L + .05) / .0635 > 1.05 / (L + .05);
@@ -49,27 +42,18 @@ function ascend(jump) {
   const up = e > .3; if (up !== !!world.sitting) { const b = world.flock.birds.find(b => b.id === 'swift'); if (b && up) { b.hidden = false; b.fold = 1; if (b.mode === HELD) b.mode = FLY; if (b.p[2] > -8) b.p = [...world.flock.centres[0]]; } world.place = world.places[up ? 'above' : 'today']; world.sitDown(up ? rows() : null); } const shown = up && t > .84 && box(rims.zero).top > innerHeight * .9; if (shown === tag.hidden) { tag.hidden = !shown; world.point(shown ? 'swift' : null); }
   if (shown) { const p = world.where('swift'); if (p) { const x = clamp(p.x - tag.offsetWidth * .3, 10, innerWidth - tag.offsetWidth - 10); tag.style.transform = `translate(${x.toFixed(1)}px,${(p.y - p.r - tag.offsetHeight - 14).toFixed(1)}px)`; tag.style.setProperty('--foot-x', clamp(p.x - x, 10, tag.offsetWidth - 12).toFixed(1) + 'px'); } }
 }
-/** One moment of the film. */
+/** One moment of the film. The visitor's own page comes out of the storm, lies still to be read, and is folded by scrolling, crease by crease, and back again. */
 function scene(dt) {
-  T += dt; const wide = innerWidth >= 900, s = S.x, tall = world.h, c = world.cam;
-  if (phase === 'wake') return around(dt); if (phase === 'evening') return ascend(); if (phase !== 'film') return; { const [z, y, a, b] = along(CAMERA, s); c.z.to = z; c.y.to = y; c.horizon.to = wide ? b : a; c.x.to = 0; c.yaw.to = Math.sin(s * 1.1) * .03 * smooth(4.6, 5.4, s); for (const f of [c.x, c.y, c.z, c.yaw, c.horizon]) f.speed = 9; }
-  const flock = world.flock.birds, half = Math.tan(world.fov / 2), breadth = half * Math.min(world.aspect, 1.25), face = world.cardPose({ x: 0, y: 0, w: 100, h: 100 }).q, ease = 1 - Math.exp(-dt * 7);
-  // In the night saved things fall and are lost. In the morning the same ones fold and rise.
-  for (const d of KINDS) { const b = flock.find(b => b.id === d.id); if (!b) continue; const k = +d.id.slice(1), D = 15.5 + (k * 37 % 50) / 11, r = clamp((s - 3.3 - k * .045) / .95), seen = s > 1.25 && s < 4.75; if (!seen || r >= 1) { if (b.mode === HELD) { b.mode = FLY; b.fold = 1; b.hidden = !seen && s < 2; b.v = [0, 1, -2]; } if (s > 4) b.hidden = false; continue; }
-    const from = b.mode !== HELD; b.mode = HELD; b.spot = b.roost = null; b.hidden = false; const long = 6.4, t = T * .9 + k * 2.17, fall = (t % long) / (long * .86), x0 = ((k * 5 % 9) / 8 - .5) * 1.7, u = (k * 53 % 100) / 100, sway = Math.sin(t * 1.7 + u * 9), y = mix(1.3, -.62, Math.min(fall, 1.1)) * half * D, back = r > 0 ? r : 0;
-    const rise = easeInOut(clamp(back * 1.5)), up = mix(y, (.30 + (u - .5) * .7) * half * D, rise), side = (wide ? x0 * .42 + .66 : x0) * breadth * D * .9 + sway * 1.2 * (1 - rise), go = clamp((back - .62) / .38), to = world.flock.centres[b.group % 5], base = world.at(world.w / 2, tall / 2, D);
-    const p = base.map((v, n) => mix(v + world.up[n] * up + world.right[n] * side, to[n], go * go * (3 - 2 * go))); if (from || !back && Math.abs(b.p[1] - p[1]) > 5) b.p = p; else b.p = b.p.map((v, n) => mix(v, p[n], back ? ease : 1));
-    b.fold = smooth(.08, .6, back); const loose = qMul(qAxis(...world.back, sway * .34 + (u - .5) * .5), qMul(qAxis(...world.right, -.35 + Math.cos(t * 1.7 + u * 9) * .42), face)), dir = go > 0 ? to.map((v, n) => v - b.p[n]) : [world.right[0] * (x0 > 0 ? -1 : 1), .5, -.7]; b.q = qMix(b.q, qMix(loose, qFly(...dir, Math.sin(T + k) * .3), smooth(.2, .6, back)), from ? 1 : back ? ease : 1); b.scale = mix(.62 * D / 8, b.size, smooth(.3, 1, back)); b.shade = 0; if (b.fold > .9) { b.fold = 1; world.flock.wings(b, dt, .8); } else { b.flap = .16; b.tip = 0; }
-  }
-  // The visitor's own page: folded by scrolling, crease by crease, and back again.
-  const swift = flock.find(b => b.id === 'swift'), f = clamp((s - .10) / 1.05); if (swift) {
-    if (f > 0 && f < 1 && !hero) { const r = thought.getBoundingClientRect(); hero = { kind: 'fold', rect: { x: r.x, y: r.y, w: r.width, h: r.height }, bird: swift, t: 0, from: { p: swift.p, q: swift.q, s: swift.scale, rest: 0 }, rate: 0, fixed: true, crease: -1, how: 'soar', done() { world.heroes = world.heroes.filter(h => h !== hero); hero = null; swift.shade = 0; swift.flap4 = null; swift.long = 0; swift.fold = 1; swift.mode = FLY; } }; swift.mode = HELD; swift.spot = swift.roost = null; swift.hidden = false; world.heroes.push(hero); }
-    if (hero) { if (f <= 0) { hero.done(); swift.hidden = true; } else hero.t = f * 1.9; }
-    if (!f) swift.hidden = true; thought.style.visibility = f > 0 ? 'hidden' : ''; thought.style.rotate = (-2 * (1 - smooth(0, .09, s))).toFixed(2) + 'deg';
-    // From dawn on it leads the way, seen from the side. At the end it draws the paper up behind it.
-    const edge = box('#things').top; if (!hero && s > 3.9 && edge > tall * .3) { const pull = 1 - smooth(tall * .8, tall * 1.12, edge), sway = s * 2.2 + T * .3, x = mix(world.w * (wide ? .64 : .5) + Math.sin(sway) * world.w * .1, world.w * .5, pull), y = mix(tall * (.35 + Math.sin(s * 3.1) * .03), Math.min(edge - tall * .04, tall * .8), pull), p = world.at(x, y, 12), was = swift.p; swift.hidden = false; if (swift.mode !== HELD) { swift.mode = HELD; swift.spot = swift.roost = null; } swift.p = was.map((v, n) => mix(v, p[n], 1 - Math.exp(-dt * mix(3.4, 9, pull)))); const lean = Math.cos(sway) * .35, to = [world.right[0] * .95, .24 + pull * .9, -.62]; swift.q = qMix(swift.q, qFly(...to, -.12 - lean), ease); swift.scale = mix(swift.scale, wide ? .86 : .74, ease); swift.fold = 1; world.flock.wings(swift, dt, .8); world.wake(.3); }
-    else if (!hero && f >= 1 && swift.mode === HELD) { swift.mode = FLY; swift.v = [2, 5, -4]; }
-  }
+  T += dt; if (phase === 'wake') return around(dt); if (phase === 'evening') return ascend(); if (phase !== 'film') return;
+  const s = S.x, tall = world.h, wide = innerWidth >= 900, swift = world.flock.birds.find(b => b.id === 'swift'), come = clamp((s - 3) / .38), f = clamp((s - 3.95) / .82); if (!swift) return world.move(dt, s);
+  if (hero && (hero.kind === 'come' ? come <= 0 || come >= 1 : f <= 0 || f >= 1)) hero.done();
+  if (!hero && come > 0 && come < 1) { Object.assign(swift, { mode: HELD, spot: null, roost: null, hidden: false, fold: 0, rest: 0, long: 0, flap4: null, shade: 0, flap: .16, tip: 0 }); hero = { kind: 'come', bird: swift, done() { world.heroes = world.heroes.filter(h => h !== hero); hero = null; }, move() {
+    const c = world.cardPose(place(thought)), u = clamp((S.x - 3) / .38), e = easeInOut(u), w = 1 - e, from = [-9 + Math.sin(T) * 1.5, 10, -34]; swift.p = c.p.map((v, i) => mix(from[i], v, e) + (i === 1 ? Math.sin(u * Math.PI) * 1.1 : 0)); swift.q = qMul(c.q, qMul(qAxis(0, 0, 1, w * 5.2), qAxis(1, 0, 0, w * 2.3 + Math.sin(u * 9) * .3 * w))); swift.scale = mix(.8, c.s, e * e); } }; world.heroes.push(hero); }
+  if (!hero && f > 0 && f < 1) { const r = place(thought); hero = { kind: 'fold', rect: r, bird: swift, t: 0, from: { p: swift.p, q: swift.q, s: swift.scale, rest: 0 }, rate: 0, fixed: true, crease: -1, how: 'soar', onstep: k => k > 0 && noise.play(k < 6 ? 'crease' : 'wings'), done() { world.heroes = world.heroes.filter(h => h !== hero); hero = null; Object.assign(swift, { shade: 0, flap4: null, long: 0, fold: 1, mode: HELD }); } }; Object.assign(swift, { mode: HELD, spot: null, roost: null, hidden: false }); world.heroes.push(hero); }
+  if (hero?.kind === 'fold') hero.t = f * 1.9; if (!hero && f <= 0) swift.hidden = true; if (!hero && f >= 1 && swift.mode !== HELD) { swift.mode = HELD; swift.spot = swift.roost = null; } thought.style.opacity = come >= 1 && f <= 0 ? 1 : 0; thought.nextElementSibling.style.opacity = (smooth(.7, 1, come) * (1 - smooth(0, .12, f))).toFixed(3);
+  world.move(dt, s, swift); noise.air(dt, s, along(HOURS, s)[0]);
+  const edge = box('#things').top; if (!hero && s > 8 && edge < tall * 1.12 && edge > tall * .3) { // at the end it draws the paper up behind it
+    const pull = 1 - smooth(tall * .8, tall * 1.12, edge), p = world.at(world.w * (.5 + Math.sin(T * .7) * .05), Math.min(edge - tall * .04, tall * .8), 12), k = 1 - Math.exp(-dt * mix(2, 9, pull)); swift.p = swift.p.map((v, n) => mix(v, p[n], k)); swift.q = qMix(swift.q, qFly(world.right[0] * .95, 1.1, -.62, -.3), 1 - Math.exp(-dt * 7)); swift.scale = mix(swift.scale, wide ? .86 : .74, k); world.wake(.3); }
 }
 /** The next morning: once around the sun, then it comes. The page may be scrolled meanwhile: it lands where the card is. */
 let live = null, sun = null; const place = n => { const r = box(n); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
@@ -80,17 +64,16 @@ function around(dt) {
   b.mode = HELD; b.hidden = false; b.fold = 1; b.spot = b.roost = null; b.p = b.p.map((v, n) => mix(v, p[n], 1 - Math.exp(-dt * 8))); b.q = qMix(b.q, qFly(q[0] - p[0], q[1] - p[1], q[2] - p[2], .35), ease); b.scale = mix(1.5, .8, u); world.flock.wings(b, dt, .75); world.wake(.4); if (t >= 1) { circle = 0; landed?.(); }
 }
 let landed = null; const comeRound = () => new Promise(ok => { landed = ok; sun = null; circle = .001; world.stir(); world.wake(1); });
-/** The words that belong to the moment. */
+/** The words that belong to the moment. The loud lines come word by word. */
+const hear = $('#hear'), noise = new Noise(); if (noise.able && !still) { hear.hidden = false; hear.onclick = () => { const on = !noise.on; noise.switch(on); hear.setAttribute('aria-pressed', on); }; document.addEventListener('visibilitychange', () => { if (noise.on) document.hidden ? noise.a.suspend() : noise.a.resume(); }); }
+const next = $('#next'), far = [], METRES = [15, 25, 41, 66, 104]; let told = -1;
 function words() {
-  const s = S.x; for (const b of beats) { const [a, z] = b.at, first = a === 0, v = (first ? 1 : smooth(a, a + .16, s)) * (1 - smooth(z - (first ? .3 : .14), z, s)); b.classList.toggle('on', v > .01); b.style.opacity = v.toFixed(3); b.style.translate = `0 ${((first ? 0 : 1 - smooth(a, a + .24, s)) * 40 - smooth(z - (first ? .3 : .2), z, s) * 60).toFixed(1)}px`; }
-  signs.forEach((b, k) => { const left = Z[k] + world.eye[2], [x, y] = face(k), p = s > 4.5 && left > 2 ? world.project([x, y, -Z[k]]) : null, v = p ? smooth(4.5, 4.9, s) * smooth(3, 7, left) * (1 - smooth(k ? (Z[k] - Z[k - 1]) * 1.25 : 40, (k ? Z[k] - Z[k - 1] : 40) * 1.7, left)) : 0; b.style.opacity = v.toFixed(3); if (v > .005) { const size = Math.max(most() / (b.offsetWidth || 1) * 10 / left, innerWidth < 900 ? .2 : .26); /* never too small to read */ b.style.transform = `translate(${(p[0] - b.offsetWidth / 2).toFixed(1)}px, ${p[1].toFixed(1)}px) scale(${size.toFixed(4)})`; } if (left > 0 && left < 9 && s > 4.8 && !b.lit) { b.lit = true; world.flash(k); } else if (left > 14) b.lit = false; });
+  const s = S.x; for (const b of beats) { const [a, z] = b.at, first = a === 0, v = (first ? 1 : smooth(a, a + .14, s)) * (1 - smooth(z - (first ? .34 : .14), z, s)); b.classList.toggle('on', v > .01); if (b.parts) { b.style.opacity = (1 - smooth(z - .14, z, s)).toFixed(3); b.style.translate = `0 ${(-smooth(z - .16, z, s) * 40).toFixed(1)}px`; const step = Math.min(.045, .3 / b.parts.length); b.parts.forEach((n, k) => { const u = clamp((s - a - k * step) / .16), e = 1 - (1 - u) ** 3; n.style.opacity = e.toFixed(3); n.style.transform = u < 1 ? `translateY(${((1 - e) * .7).toFixed(3)}em) rotate(${((1 - e) * 5).toFixed(2)}deg)` : ''; }); } else { b.style.opacity = v.toFixed(3); b.style.translate = b === thought.closest('.beat') ? '' : `0 ${((first ? 0 : 1 - smooth(a, a + .2, s)) * 34 - smooth(z - (first ? .34 : .16), z, s) * 50).toFixed(1)}px`; } }
+  if (s > 5 && s < 8.6) { const k = METRES.findIndex(z => z > -world.eye[2] - 1), n = k < 0 ? 4 : k; if (n !== told) { const up = n > told; told = n; next.dataset.way = up ? 'up' : 'down'; next.textContent = far[n] === 1 ? '1 day' : far[n] + ' days'; next.classList.remove('turn'); void next.offsetWidth; next.classList.add('turn'); if (n) world.flash(n); noise.play('land'); } }
 }
-/** How wide a name is at ten steps. It is cut into the face of its ridge: so high that no letter reaches over the crest. */
-const most = () => world.w * (world.aspect < 1 ? .56 : .34), faces = new Map(); let facesFor = '';
-function face(k) { const key = world.w + '/' + world.h; if (key !== facesFor) { faces.clear(); facesFor = key; } if (!faces.has(k)) { const half = most() * 10 / (world.h / 2 / Math.tan(world.fov / 2)) / 2; const room = Math.max(.1, 6.7 * Math.tan(world.fov / 2) * world.aspect - half); let best = [0, -99]; for (let x = -room; x <= room; x += room / 7) { let low = 99; for (let q = -4; q <= 4; q++) low = Math.min(low, crestAt(k, x + q / 4 * half * 1.04)); if (low > best[1]) best = [x, low]; } best[1] -= half * .10; faces.set(k, best); } return faces.get(k); }
 
 /** What may lie under the name and the button at the top: sheets of paper, and words. */
-const sheets = all('.card, #after, #own, .get .btn'), spoken = all('.says h1, .says p, .line, .foot > *'), reach = document.createRange();
+const sheets = all('.card, #after, #own, .get .btn'), spoken = all('.says p, .hero h1, .line, .tag > *'), reach = document.createRange();
 /** Which part of the page is on the screen decides who works. Where only paper is seen, nothing is drawn. */
 const VIEW = { noon: [3.8, 2, .62], evening: [4, 0, .6], wake: [4, 0, .6] };
 function where() {
@@ -104,8 +87,8 @@ function where() {
 function seats(r) { const w = Math.min(r.width, 1240) - 56, from = (r.width - w) / 2, s = innerWidth >= 900 ? 92 : 62; return [0, 2, 4, 6, 7].map((k, n) => { const x = from + s * .4 + n * (w - s * .8) / 4; return { id: 'k' + k, x: r.x + x, y: r.y + rims.five.crest(x) + 2, size: s }; }); }
 function enter(name) {
   if (name !== 'evening') { if (world.sitting) { world.place = world.places.today; world.sitDown(null); world.point(null); } tag.hidden = true; colour(name === 'wake' ? OWN.length : 0); }
-  if (name === 'film') { if (!still) { S.jump(now()); sky(hour(), true); } return world.stir(); }
-  hero?.done(); circle = 0; for (const b of world.flock.birds) if (b.mode === HELD && !world.heroes.some(h => h.bird === b)) { b.mode = FLY; b.fold = 1; b.hidden = false; b.shade = 0; b.v = [0, 2, -4]; }
+  world.play(name === 'film'); if (name === 'film') { if (!still) { S.jump(now()); sky(hour(), true); if (S.x > .3) world.intro = 9; } return world.stir(); }
+  hero?.done(); noise.air(0, -1); circle = 0; for (const b of world.flock.birds) if (b.mode === HELD && !world.heroes.some(h => h.bird === b)) { b.mode = FLY; b.fold = 1; b.hidden = false; b.shade = 0; b.v = [0, 2, -4]; }
   const c = world.cam, [y, z, horizon] = VIEW[name]; for (const [f, x] of [[c.x, 0], [c.y, y], [c.z, z], [c.yaw, 0], [c.horizon, horizon]]) { f.speed = 2.2; f.jump(x); } sky(hour(), true); if (name === 'evening') ascend(true); world.stir();
 }
 const turn3 = (n, deg, axis = 'X') => n.style.transform = `rotate${axis}(${deg.toFixed(2)}deg)`, part = (t, a, b) => easeInOut(clamp((t - a) / (b - a)));
@@ -144,7 +127,8 @@ const BIRDS = [{ id: 'swift', paper: 3, presence: 1, group: 0 }, ...KINDS.map((d
 // ---- everything in its place
 function build() {
   $('#strip ol').append(...KINDS.map(d => { const li = document.createElement('li'), t = document.createElement('div'), b = document.createElement('b'), a = document.createElement('span'), c = drawn(d, 560); c.setAttribute('aria-hidden', 'true'); b.textContent = d.name; a.textContent = d.about; t.append(b, a); li.append(c, t); return li; })); $('#things').prepend(rim({ seed: 11, tall: 110 })); $('#minutes').prepend(rims.five = rim({ number: '5', seed: 4, tall: Math.round(innerHeight * .62) })); $('#zero').prepend(rims.zero = rim({ number: '0', seed: 8, tall: Math.round(innerHeight * .62) })); const mine = drawn(SWIFT, 700); mine.setAttribute('aria-hidden', 'true'); thought.prepend(mine);
-  let at = Date.now(); const log = [], out = []; for (let k = 0; k < 5; k++) { const due = memory('swift', at, log).due; out.push(Math.round((due - (log.at(-1)?.[0] ?? at)) / DAY)); log.push([due, 3]); } $('#days').textContent = `First ${out[0]} day, then ${out.slice(1, -1).join(', ')} and\u00a0${out.at(-1)}\u00a0days.`; signs.forEach((b, k) => { const n = document.createElement('small'); n.textContent = out[k] === 1 ? '1 day' : out[k] + ' days'; b.append(n); });
+  let at = Date.now(); const log = [], out = []; for (let k = 0; k < 5; k++) { const due = memory('swift', at, log).due; out.push(Math.round((due - (log.at(-1)?.[0] ?? at)) / DAY)); log.push([due, 3]); } $('#days').textContent = `First ${out[0]} day, then ${out.slice(1, -1).join(', ')} and\u00a0${out.at(-1)}\u00a0days.`; far.push(...out);
+  if (!still) for (const b of beats.filter(b => b.matches('.line'))) { b.parts = []; for (const n of b.matches('p') ? [b] : b.children) { const all = n.textContent.trim().split(/\s+/); n.setAttribute('aria-label', all.join(' ')); n.replaceChildren(...all.flatMap((w, k) => { const x = document.createElement('span'); x.className = 'w'; x.textContent = w; x.setAttribute('aria-hidden', 'true'); b.parts.push(x); return k ? [' ', x] : [x]; })); } }
   if (!still) { // the one sheet: three thirds with hinges, each with a front and a back
     const div = c => { const n = document.createElement('div'); n.className = c; return n; }, shots = all('#sheet article > img'), layer = k => { const i = shots[k].cloneNode(); i.alt = ''; i.loading = 'eager'; i.decoding = 'async'; return i; }, node = div('one'), under = div('under'), turn = div('turn'); one.fronts = []; one.backs = [];
     one.thirds = [0, 1, 2].map(k => { const n = div('third t' + k), f = div('face'), b = div('face behind over'), l = [layer(0), layer(1), layer(2)], m = layer(1); n.dark = document.createElement('i'); n.dark2 = document.createElement('i'); f.append(...l, n.dark); b.append(m, n.dark2); n.b = b; n.append(f, b); one.fronts.push(l); one.backs.push(m); return n; }); turn.append(one.thirds[1], one.thirds[0], one.thirds[2]); node.append(under, turn); node.setAttribute('aria-hidden', 'true'); $('#sheet .hold').append(node); Object.assign(one, { node, under, turn });
@@ -155,11 +139,10 @@ async function main() {
   for (const b of beats) b.at = b.dataset.at.split(' ').map(Number); if (!still) root.classList.add('moving'); await voices(); build(); fetch('config.json').then(r => r.json()).then(c => { if (c.googleOrigins?.includes(location.origin)) all('[data-google]').forEach(n => n.hidden = false); }).catch(() => {});
   if (/Android/.test(navigator.userAgent)) { const a = $('.hero [data-apk]'); a.href = $('.get [data-apk]').href; }
   try {
-    files = await loadWorld('world/'); const PLACE = { today: { eye: [0, 3.8, 2], yaw: 0, horizon: innerWidth >= 900 ? .8 : .74 }, above: { eye: innerWidth >= 900 || innerHeight < 760 ? [0, 8.8, 6] : [0, 9.8, 2], yaw: 0, horizon: .34 } }; world = new World($('#world'), files, { still, places: PLACE, front: $('#front'), density: 2 }); world.printer = (id, size, long) => { const d = byId.get(id), key = id + size + !long, had = ahead.get(key); if (had) { ahead.delete(key); return had; } return d ? drawn(d, size, !long) : null; }; world.size(); world.hourNow.speed = 5; sky(18.15, true);
-    world.setBirds(BIRDS);
-  } catch (e) { console.warn('Without the moving world:', e.message); world = null; root.classList.remove('moving'); $('#world').remove(); $('#front').remove(); }
+    files = await loadWorld('world/'); const PLACE = { today: { eye: [0, 3.8, 2], yaw: 0, horizon: innerWidth >= 900 ? .8 : .74 }, above: { eye: innerWidth >= 900 || innerHeight < 760 ? [0, 8.8, 6] : [0, 9.8, 2], yaw: 0, horizon: .34 } }; world = new Film($('#world'), files, { still, places: PLACE, front: $('#front'), density: 2 }); world.printer = (id, size, long) => { const d = byId.get(id), key = id + size + !long, had = ahead.get(key); if (had) { ahead.delete(key); return had; } return d ? drawn(d, size, !long) : null; }; world.size(); world.hourNow.speed = 5; sky(HOURS[0][1], true); world.setBirds(BIRDS); if (!still) world.cast(innerWidth >= 900 ? 460 : (navigator.deviceMemory ?? 8) <= 4 ? 170 : 240, KINDS.map(d => d.id));
+  } catch (e) { console.warn('Without the moving world:', e.message); world = null; hear.hidden = true; root.classList.remove('moving'); root.classList.add('flat'); for (const b of beats) if (b.parts) { for (const n of b.matches('p') ? [b] : b.children) if (n.ariaLabel) { n.textContent = n.ariaLabel; n.removeAttribute('aria-label'); } b.parts = null; } $('#world').remove(); $('#front').remove(); }
   /** Without movement each part of the story is a picture of its own. */
-  const PICTURE = [[18.15, 2, 3.8, .74, .8], [23, 0, 3.6, .56, .62], [2.5, 0, 3.5, .54, .6], [6.8, 1, 4.2, .58, .62], [11.5, -9, 6.6, .5, .5]]; let picture = -1;
+  const PICTURE = [[18.85, 3.4, 3.9, .63, .7], [23, 0, 3.6, .56, .62], [1, 0, 3.6, .56, .62], [2.5, 0, 3.5, .54, .6], [6.4, 1, 4.2, .58, .62], [11.5, -9, 6.6, .5, .5], [7, -40, 13, .5, .5]]; let picture = -1;
   const look = () => { where(); if (!still) pages(); else if (world && phase === 'film') { const at = beats.findIndex(b => box(b).bottom > innerHeight * .26), k = at < 0 ? beats.length - 1 : at; if (k !== picture) { picture = k; beats.forEach((b, n) => b.matches('p') && (b.style.visibility = n === k ? '' : 'hidden')); const [h, z, y, a, b] = PICTURE[k], c = world.cam; sky(h, true); c.z.to = z; c.y.to = y; c.horizon.to = innerWidth >= 900 ? b : a; world.dirty = true; } } else { picture = -1; if (world && phase) sky(hour(), true); if (world && phase === 'evening') ascend(true); } if (still && world) world.dirty = true; world?.stir(); if (phase === 'evening') world?.wake(.5); }; addEventListener('scroll', look, { passive: true }); addEventListener('resize', () => { if (world) { world.size(); world.gather(); world.dirty = true; } look(); });
   if (world) { const step = dt => { if (phase === 'film') { S.to = now(); S.step(dt); } if (phase) sky(hour()); scene(dt); if (phase === 'film' && !S.resting) world.wake(.5); }; if (!still) { S.jump(now()); world.actor = step; world.onframe = () => { if (Math.abs(world.hourNow.x - inkAt) > .12) ink(inkAt = world.hourNow.x); if (phase === 'film') words(); }; words(); } world.start(); document.addEventListener('visibilitychange', () => document.hidden ? world.stop() : where()); addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { world.stir(); world.tilt(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); } }, { passive: true }); }
   if (world && !still) { // what will be needed soon is drawn while somebody reads the first words
