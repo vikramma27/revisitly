@@ -1,12 +1,16 @@
-// Makes the app work without a connection. A new version is taken quietly on the next visit.
-const NAME = 'revisitly-6', HERE = new URL('./', location).pathname, UP = new URL('../', location).pathname;
+// Makes the app work without a connection. A new version is fetched quietly and used from the next visit on.
+// Its name is written by tools/stamp.mjs.
+const NAME = 'revisitly-1a2678e4bb', HERE = new URL('./', location).pathname, UP = new URL('../', location).pathname;
 const FILES = ['', 'app.css', 'main.js', 'store.js', 'dom.js', 'ui.js', 'scene.js', 'sound.js', 'today.js', 'library.js', 'item.js', 'search.js', 'you.js', 'start.js', 'catch.js', 'visit.js', 'viewer.js', 'looks.js', 'cover.js', 'photo.js', 'days.js', 'above.js', 'call.js', 'rim.js', 'layers.js', 'sync.js', 'mind.js', 'app.webmanifest'].map(f => HERE + f).concat(['base.css', 'config.json', 'fonts/cut.woff2', 'fonts/cut-black.woff2', 'fonts/own.woff2', 'fonts/plain.woff2', 'fonts/plain-medium.woff2', 'fonts/plain-bold.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'core/library.js', 'core/schedule.js', 'core/text.js', 'core/importer.js', 'core/kinds.js', 'core/unpack.js', 'core/zip.js', 'lib/pdf/pdf.js', 'lib/pdf/pdf.worker.js', 'world/world.js', 'world/flock.js', 'world/math.js', 'world/glyph.js', 'world/bird.json', 'world/sky.json', 'world/world.glsl'].map(f => UP + f));
-addEventListener('install', e => { e.waitUntil(caches.open(NAME).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => skipWaiting())); });
-addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('revisitly-') && k !== NAME).map(k => caches.delete(k)))).then(() => clients.claim())));
+const MORE = 'revisitly-more', SELDOM = UP + 'lib/pdf/'; // signs and letters some PDF files ask for: kept from their first use on
+addEventListener('install', e => e.waitUntil(caches.open(NAME).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
+addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('revisitly-') && k !== NAME && k !== MORE).map(k => caches.delete(k)))).then(() => clients.claim())));
+// A new version waits until the app is opened afresh, and takes over only when no other window still runs the old one.
+addEventListener('message', e => { if (e.data !== 'now') return; e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(l => { const alone = l.filter(c => new URL(c.url).pathname.startsWith(HERE)).length < 2; e.ports[0]?.postMessage(alone); if (alone) return skipWaiting(); })); });
 addEventListener('fetch', e => {
-  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin) return; const path = u.pathname === HERE || u.pathname === HERE + 'index.html' ? HERE : u.pathname; if (!FILES.includes(path)) return;
-  // Fresh when there is a connection (three seconds at most), the kept copy otherwise.
-  e.respondWith((async () => { const c = await caches.open(NAME), old = await c.match(path); try { const r = await fetch(path, { cache: 'no-cache', signal: AbortSignal.timeout(old ? 3000 : 20000) }); if (r.ok) { c.put(path, r.clone()); return r; } return old ?? r; } catch { return old ?? Response.error(); } })());
+  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin) return; const path = u.pathname === HERE || u.pathname === HERE + 'index.html' ? HERE : u.pathname, seldom = path.startsWith(SELDOM) && !FILES.includes(path); if (!seldom && !FILES.includes(path)) return;
+  // The kept copy, at once and all of one version. The connection is only asked for what is not here.
+  e.respondWith((async () => { const c = await caches.open(seldom ? MORE : NAME), old = await c.match(path); if (old) return old; const r = await fetch(path, { cache: 'no-cache' }); if (r.ok) await c.put(path, r.clone()); return r; })());
 });
 // The daily call, where the browser wakes an installed app by itself: once a day, not before the person's hour, and only when something came back.
 const shelf = (mode, f) => new Promise((ok, no) => { const r = indexedDB.open('revisitly'); r.onerror = () => no(r.error); r.onsuccess = () => { try { const t = r.result.transaction('kv', mode), q = f(t.objectStore('kv')); t.oncomplete = () => { r.result.close(); ok(q?.result); }; t.onerror = () => no(t.error); } catch (e) { no(e); } }; });

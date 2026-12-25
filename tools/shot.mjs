@@ -13,7 +13,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 /** Download managers on a PC take such files out of the air, even from a hidden browser: a window pops up for the person, and the page gets nothing. So they are never sent. Tests choose them from the disk instead (step `files`). */
 const CAUGHT = /\.(pdf|docx?|xls[xm]?|pptx?|od[tsp]|epub|zip|rar|7z|gz|apk|exe|msi|mp[34]|m4[av]|webm|weba|mkv|mov|avi|ogg|opus|wav|flac|aac)$/i;
 export async function serve(root, port = 0) {
-  const base = resolve(root);
+  const base = resolve(root), host = {};
   const server = createServer(async (req, res) => {
     try {
       let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
@@ -22,12 +22,12 @@ export async function serve(root, port = 0) {
       if (!f.startsWith(base)) throw 0;
       if ((await stat(f)).isDirectory()) f = join(f, 'index.html');
       if (CAUGHT.test(f)) throw 0;
-      const body = await readFile(f);
+      let body = await readFile(f); if (host.change) body = host.change(p, body); // a test may pretend that a new version is online
       res.writeHead(200, { 'content-type': TYPES[extname(f)] ?? 'application/octet-stream', 'cache-control': 'no-store' }).end(body);
     } catch { res.writeHead(404).end('not here'); }
   });
   await new Promise(r => server.listen(port, '127.0.0.1', r));
-  return { url: `http://localhost:${server.address().port}`, close: () => server.close() };
+  return Object.assign(host, { url: `http://localhost:${server.address().port}`, close: () => server.close() });
 }
 
 const BROWSERS = [process.env.BROWSER, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/microsoft-edge'];

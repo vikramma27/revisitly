@@ -26,6 +26,12 @@ let page = null, depth = 0, named = null; const scrolls = new Map();
 export const go = (to, { replace } = {}) => { if (layers.spent()) return layers.then(() => go(to, { replace })); const h = '#/' + to; if (location.hash === h) { if (page?.name === 'start') route(); return; } if (replace) { history.replaceState({ depth }, '', h); route(); } else { history.pushState({ depth: ++depth }, '', h); route(); } };
 export const back = (to = 'today') => { if (layers.spent()) return layers.then(() => back(to)); if (depth > 0) history.back(); else go(to, { replace: true }); };
 
+/** A new version of the app that has been fetched since the last visit takes over before anything is shown. True: this page is about to load again. */
+async function renewed() {
+  const w = navigator.serviceWorker; if (!w?.controller) return false; const next = (await w.getRegistration().catch(() => null))?.waiting; if (!next) return false;
+  return new Promise(ok => { const c = new MessageChannel(), late = setTimeout(() => ok(false), 1500); c.port1.onmessage = e => { if (!e.data) { clearTimeout(late); ok(false); } }; w.addEventListener('controllerchange', () => { clearTimeout(late); ok(true); location.reload(); }, { once: true }); next.postMessage('now', [c.port2]); });
+}
+
 function drawBar() {
   bar.replaceChildren(...TABS.map(([id, name]) => id ? el('a.tab', { href: '#/' + id, 'data-tab': id, onclick: e => { e.preventDefault(); closeSheets(); if (page?.name === id) stage.scrollTo({ top: 0, behavior: store.prefs.still ? 'auto' : 'smooth' }); else { play('tap'); go(id); } } }, icon(id), el('span', null, name)) : el('button.tab.save', { type: 'button', onclick: () => catchIt() }, el('i', null, icon('plus', 26)), el('span', null, name))));
 }
@@ -51,7 +57,7 @@ function again(why) { if (!page || visiting()) return; const a = document.active
 function draw(why) { if (page.name !== 'start') { sameBirds(); world.order = seats().map; if (page.seats) world.sitDown(page.seats()); } if (why === 'typing') return; if (page.redraw) { page.redraw(why); world.focus(page.focus?.() ?? null); return; } }
 
 async function begin() {
-  await store.start(); setStill(); await startScene(document.getElementById('world'), document.getElementById('front')); document.documentElement.classList.toggle('still', store.prefs.still);
+  await store.start(); if (await renewed()) return; setStill(); await startScene(document.getElementById('world'), document.getElementById('front')); document.documentElement.classList.toggle('still', store.prefs.still);
   sameBirds(); drawBar(); let given = catchFromAddress(); history.replaceState({ depth: 0 }, '', location.hash || '#/today'); route();
   store.on(why => { if (why === 'prefs') { light(); if (given && store.prefs.started) { const g = given; given = null; setTimeout(() => catchIt(g), 700); } } if (why === 'broken') noRoom(true); if (why === 'mended') { noRoom(false); say('There is room again. Everything is kept.'); } again(why); });
   addEventListener('popstate', e => { if (layers.popped()) return; if (topSheet()) closeSheets(); reading()?.close(); depth = e.state?.depth ?? 0; route(); }); addEventListener('page-again', route);
