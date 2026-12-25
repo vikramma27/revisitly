@@ -18,7 +18,10 @@ export function hourNow() { const d = new Date(), s = store.prefs.sky; return s 
 /** The light of an hour, for the world and for the words that stand in the sky. */
 export function light(hour = hourNow(), now) {
   const n = isNight(hour), root = document.documentElement; root.classList.toggle('night', n); world.setHour(hour, now); if (!world.none) world.sheetInk = n ? [.059, .145, .165] : [.988, .988, .98]; if (!files) return;
-  const s = skyAt(files.sky, hour), up = mixRgb(s.mid, s.zenith, smooth(.12, .78, .33)), lin = c => c.map(v => v <= .04 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((a, v, k) => a + v * [.2126, .7152, .0722][k], 0), L = lin(up), dark = (L + .05) / (.0135 + .05) > 1.05 / (L + .05) * .8; // ink or white: what reads better up there
+  const s = skyAt(files.sky, hour), up = mixRgb(s.mid, s.zenith, smooth(.12, .78, .33)), lin = c => c.map(v => v <= .04 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((a, v, k) => a + v * [.2126, .7152, .0722][k], 0), behind = [.62, .2].map(k => mixRgb(s.mid, s.zenith, smooth(.12, .78, k))), reads = (ink, veil, a) => Math.min(...behind.map(c => { const l = lin(mixRgb(c, veil, a)); return ink ? (l + .05) / .0635 : 1.05 / (l + .05); }));
+  // Ink or white, whichever reads better from the date down to the last line. At dusk neither does: then a breath of mist or of night lies behind the words.
+  const DUSK = [.03, .11, .14], MIST = [.99, .97, .94], dark = reads(true, MIST, 0) > reads(false, DUSK, 0), mist = dark ? MIST : DUSK; let a = 0; while (a < .7 && reads(dark, mist, a) < 4.6) a += .04;
+  root.style.setProperty('--sky-veil', `rgb(${mist.map(v => Math.round(v * 255)).join(' ')} / ${a.toFixed(2)})`);
   root.style.setProperty('--on-sky', dark ? '#10211F' : '#F7FBF9'); root.style.setProperty('--sky-glow', dark ? 'rgb(255 255 255 / .35)' : 'rgb(4 20 24 / .45)'); document.querySelector('meta[name=theme-color]').content = hex(up); document.body.style.background = `linear-gradient(${hex(up)}, ${hex(s.mid)} 24%, ${hex(s.horizon)} 40%, ${hex(s.far)} 41%, ${hex(s.near)} 60%)`;
 }
 export async function startScene(canvas, front) {

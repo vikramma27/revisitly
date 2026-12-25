@@ -29,7 +29,9 @@ export async function clearOut(days = 30) {
   for (const box of [files, looks, copies, kept]) for (const id of await box.ids().catch(() => [])) { const i = store.lib.items[id]; if (i && gone(i)) { await box.drop(id).catch(() => {}); known.delete(id); pictures.delete(id); } }
 }
 /** Gives what was found before saving (in the sheet) to the saved thing. */
-export async function adopt(id, L) { if (!L) return; const { text, copy, ...rest } = L; known.set(id, rest); await looks.put(id, rest); if (text) await kept.put(id, text.slice(0, 400000)); if (copy) await copies.put(id, copy); tell(id); }
+/** So many letters of one file are searched: about 700 closely written pages. */
+const MOST = 2e6;
+export async function adopt(id, L) { if (!L) return; const { text, copy, ...rest } = L; known.set(id, rest); await looks.put(id, rest); if (text) await kept.put(id, text.slice(0, MOST)); if (copy) await copies.put(id, copy); tell(id); }
 
 /** Finds out about a thing. blob: its file, when it is not saved yet. */
 export async function gather(i, blob, { store: keep = true } = {}) {
@@ -54,7 +56,7 @@ async function ofFile(blob, i) {
   if (kind === 'pdf') return pdf(await blob.arrayBuffer());
   if (!canOpen(i.file) || blob.size > 8e7) return {};
   const d = await unpack(new Uint8Array(await blob.arrayBuffer()), i.file);
-  if (d.sheet) { const s = await d.sheet(0), all = [s]; for (let k = 1; k < Math.min(d.sheets.length, 8); k++) all.push(await d.sheet(k)); return { grid: { rows: Array.from({ length: Math.min(9, s.rows.length) }, (_, r) => (s.rows[r] ?? []).slice(0, 4).map(c => c ?? '')) }, sheets: d.sheets.length, rows: s.rows.length, cols: s.cols, text: all.flatMap(s => s.rows.slice(0, 4000).map(r => (r ?? []).filter(Boolean).join(' '))).join('\n').slice(0, 400000), title: d.title, by: d.by }; }
+  if (d.sheet) { const s = await d.sheet(0), parts = []; let n = 0, cut = false; for (let k = 0; k < d.sheets.length && !cut; k++) { const t = k ? await d.sheet(k) : s; for (const r of t.rows) { const l = (r ?? []).filter(Boolean).join(' '); if (!l) continue; if ((n += l.length + 1) > MOST) { cut = true; break; } parts.push(l); } } return { ...(cut ? { cut } : {}), grid: { rows: Array.from({ length: Math.min(9, s.rows.length) }, (_, r) => (s.rows[r] ?? []).slice(0, 4).map(c => c ?? '')) }, sheets: d.sheets.length, rows: s.rows.length, cols: s.cols, text: parts.join('\n'), title: d.title, by: d.by }; }
   if (d.slides) { const [c, x] = canvas(960, 960 / d.ratio), p = await slidePictures(d, d.slides[0]); slide(x, d.slides[0], c.width, c.height, d.ink, p); return { cover: await pack(c), cw: c.width, ch: c.height, ratio: d.ratio, pages: d.slides.length, title: d.title, by: d.by, text: d.slides.map(s => s.items.flatMap(o => o.ps ? o.ps.map(p => p.t) : o.cells ? o.cells.flat() : []).join('\n')).join('\n\n') }; }
   const text = wordsOf(d.blocks), first = d.blocks.filter(b => b.t).slice(0, 14).map(b => bare(b.t).slice(0, 260)), out = { lines: first, text, title: d.title, by: d.by, chapters: d.chapters?.length };
   if (d.cover && d.box) { const b = await d.box.bytes(d.cover); if (b) Object.assign(out, await shrink(new Blob([b])).catch(() => ({}))); } return out;
@@ -69,7 +71,7 @@ export async function openPdf(data) { const m = await pdfReader(), base = new UR
 export async function pageOf(doc, n, width) { const p = await doc.getPage(n), v = p.getViewport({ scale: 1 }), [c, x] = canvas(width, width * v.height / v.width); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); await p.render({ canvasContext: x, canvas: c, viewport: p.getViewport({ scale: width / v.width }) }).promise; p.cleanup(); return c; }
 /** Programs often write a placeholder where the author belongs. */
 const person = s => { s = String(s ?? '').trim(); return /^(\(?anonymous\)?|unknown|unspecified|user|admin(istrator)?|owner|author|default|root|test|microsoft.*|windows.*|hp|dell|lenovo|python-docx|openpyxl|apache poi)$/i.test(s) || /[\\@]/.test(s) ? '' : s.slice(0, 120); };
-async function pdf(data) { const d = await openPdf(data), c = await pageOf(d, 1, 760), meta = await d.getMetadata().catch(() => null), parts = []; let n = 0; for (let k = 1; k <= Math.min(d.numPages, 300) && n < 400000; k++) { const t = (await (await d.getPage(k)).getTextContent()).items.map(x => x.str + (x.hasEOL ? '\n' : '')).join(''); parts.push(t); n += t.length; } const out = { cover: await pack(c), cw: c.width, ch: c.height, pages: d.numPages, text: parts.join('\n\f'), title: meta?.info?.Title?.trim() || '', by: person(meta?.info?.Author) }; d.loadingTask.destroy(); return out; }
+async function pdf(data) { const d = await openPdf(data), c = await pageOf(d, 1, 760), meta = await d.getMetadata().catch(() => null), parts = []; let n = 0; for (let k = 1; k <= d.numPages && n < MOST; k++) { const t = (await (await d.getPage(k)).getTextContent()).items.map(x => x.str + (x.hasEOL ? '\n' : '')).join(''); parts.push(t); n += t.length; } const out = { ...(parts.length < d.numPages ? { cut: true } : {}), cover: await pack(c), cw: c.width, ch: c.height, pages: d.numPages, text: parts.join('\n\f'), title: meta?.info?.Title?.trim() || '', by: person(meta?.info?.Author) }; d.loadingTask.destroy(); return out; }
 
 // ---- addresses. A page in a browser may only read from places that allow it; these do, without a key and without cost.
 const json = async u => (await fetched(u)).json(), enc = encodeURIComponent;

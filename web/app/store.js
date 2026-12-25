@@ -42,6 +42,9 @@ export const store = {
       .then(() => { if (gone) return afresh(); stamp = next; const was = broken; broken = ''; tabs?.postMessage(1); if (joined && !same(joined, this.lib)) { this.lib = merge(this.lib, joined); this.tell('tab'); } if (was) this.tell('mended'); }, () => { unsaved = true; const was = broken; broken = FULL; if (!was) this.tell('broken'); clearTimeout(timer); timer = setTimeout(() => this.flush(), 20000); }).finally(() => { writing = null; });
     await writing;
   },
+  /** Where somebody stopped reading, on this device only. */
+  place: id => run('kv', 'readonly', s => s.get('places')).then(p => p?.[id]?.[0], () => 0),
+  keepPlace: (id, at) => run('kv', 'readwrite', s => { s.get('places').onsuccess = e => { const p = { ...e.target.result }; if (at) p[id] = [at, Date.now()]; else delete p[id]; s.put(Object.fromEntries(Object.entries(p).sort((a, b) => b[1][1] - a[1][1]).slice(0, 300)), 'places'); }; }).catch(() => {}),
   pref(patch) { this.prefs = { ...this.prefs, ...patch }; run('kv', 'readwrite', s => { s.get('prefs').onsuccess = e => s.put({ ...PREFS, ...e.target.result, ...patch }, 'prefs'); }).then(() => tabs?.postMessage('prefs'), () => {}); this.tell('prefs'); },
 
   // ---- what a person does

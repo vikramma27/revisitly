@@ -1,6 +1,6 @@
 // Above the ridges: the sky was pulled down, the camera stands higher, and every bird sits on the ridge of its return, the earliest on the left.
 import { store } from './store.js';
-import { el, round, count, inDays } from './ui.js';
+import { el, round, count, inDays, topSheet } from './ui.js';
 import { itemsOf, stateOf, untilOf, ridgeOf } from '../core/library.js';
 import { DAY } from '../core/schedule.js';
 import { world, wide, daysTo, onPicture } from './scene.js';
@@ -30,7 +30,7 @@ export function above(_, nav) {
   };
   // The land is wider than the page: the finger is felt everywhere.
   const free = e => !e.target.closest?.('button,a,#bar,.pop,.veil'), on = { pointerdown: e => { if (free(e)) { down = true; at(e); } }, pointermove: e => { if (down || e.pointerType === 'mouse' && free(e)) at(e); }, pointerup: () => down = false, pointercancel: () => down = false, dblclick: () => tag.of && nav.go('item/' + tag.of) };
-  const keys = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); const l = order(), n = l.indexOf(tag.of); tag.show(l[(n + d + l.length) % l.length]); tag.focus({ preventScroll: true }); } }; on.keydown = keys; for (const n in on) addEventListener(n, on[n]);
+  const keys = e => { if (topSheet() || e.target.closest?.('input,textarea,.pop')) return; const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); const l = order(), n = l.indexOf(tag.of); tag.show(l[(n + d + l.length) % l.length]); tag.focus({ preventScroll: true }); } }; on.keydown = keys; for (const n in on) addEventListener(n, on[n]);
   draw(); onPicture(() => { if (signs.isConnected) { signs.place(innerHeight - (innerHeight < 480 ? 74 : 130)); tag.place(); } });
   return { node, tab: 'today', title: 'On their way', seats: mine, leave: () => { onPicture(null); for (const n in on) removeEventListener(n, on[n]); world.point(null); tag.remove(); } };
 }
