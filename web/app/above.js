@@ -26,13 +26,13 @@ export function above(_, nav) {
   const mine = () => seats(wide() ? .14 : .3, .95), order = () => [...mine().map.keys()];
   const at = e => { const id = world.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 30 : 54); if (id && id !== tag.of) play('tap'); if (id || e.type === 'pointerdown') tag.show(id); };
   const draw = () => {
-    signs = ridges(nav, [.02, .02, .02, .02, .02]); node.replaceChildren(el('header.sky', null, el('div.tools', null, round('back', 'Back down', () => nav.back('today'))), el('h1.cut', null, 'On their way'), el('p.lead', null, all.length ? `${count(all.length, 'thing')}. The nearest ridge is tomorrow. Touch a bird.` : 'Nobody is on the way yet.')), signs, tag);
+    signs = ridges(nav, [.02, .02, .02, .02, .02]); node.replaceChildren(el('header.sky', null, el('div.tools', null, round('back', 'Back down', () => nav.back('today'))), el('h1.cut', null, 'On their way'), el('p.lead', null, all.length ? `${count(all.length, 'thing')}. The nearest ridge is tomorrow. Touch a bird.` : 'Nobody is on the way yet.')), signs); document.body.append(tag);
   };
-  node.tabIndex = -1; node.addEventListener('pointerdown', e => { if (e.target.closest('button,a')) return; e.stopPropagation(); down = true; at(e); }); node.addEventListener('pointermove', e => { if (down || e.pointerType === 'mouse' && !e.target.closest('button,a')) at(e); });
-  for (const n of ['pointerup', 'pointercancel']) node.addEventListener(n, () => down = false); node.addEventListener('dblclick', () => tag.of && nav.go('item/' + tag.of));
-  const keys = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); const l = order(), n = l.indexOf(tag.of); tag.show(l[(n + d + l.length) % l.length]); tag.focus({ preventScroll: true }); } }; addEventListener('keydown', keys);
+  // The land is wider than the page: the finger is felt everywhere.
+  const free = e => !e.target.closest?.('button,a,#bar,.pop,.veil'), on = { pointerdown: e => { if (free(e)) { down = true; at(e); } }, pointermove: e => { if (down || e.pointerType === 'mouse' && free(e)) at(e); }, pointerup: () => down = false, pointercancel: () => down = false, dblclick: () => tag.of && nav.go('item/' + tag.of) };
+  const keys = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); const l = order(), n = l.indexOf(tag.of); tag.show(l[(n + d + l.length) % l.length]); tag.focus({ preventScroll: true }); } }; on.keydown = keys; for (const n in on) addEventListener(n, on[n]);
   draw(); onPicture(() => { if (signs.isConnected) { signs.place(innerHeight - 130); tag.place(); } });
-  return { node, tab: 'today', title: 'On their way', seats: mine, leave: () => { onPicture(null); removeEventListener('keydown', keys); world.point(null); } };
+  return { node, tab: 'today', title: 'On their way', seats: mine, leave: () => { onPicture(null); for (const n in on) removeEventListener(n, on[n]); world.point(null); tag.remove(); } };
 }
 /** The sky of Today is pulled down like a blind: the paper sinks, the camera rises. */
 export function pullable(sky, leaf, nav) {
