@@ -132,7 +132,7 @@ def land():
 def seed(files=False, lib=None, **prefs):
     """Puts a library where the app keeps it."""
     sh('am force-stop ' + APP); owner = sh(f'stat -c %U:%G {HOME}'); sh(f'mkdir -p {HOME}files/things {HOME}shared_prefs'); d = tempfile.mkdtemp() + '/'
-    json.dump(lib or library(files), open(d + 'library.json', 'w')); p = dict(started=True, sound=False, sky='day', **prefs)
+    json.dump(lib or library(files), open(d + 'library.json', 'w')); p = dict(dict(started=True, sound=False, sky='day'), **prefs)
     open(d + 'revisitly.xml', 'w').write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>" + ''.join(f'<boolean name="{k}" value="{str(v).lower()}"/>' if isinstance(v, bool) else f'<int name="{k}" value="{v}"/>' if isinstance(v, int) else f'<string name="{k}">{v}</string>' for k, v in p.items()) + '</map>')
     adb('push', d + 'library.json', HOME + 'files/library.json'); adb('push', d + 'revisitly.xml', HOME + 'shared_prefs/revisitly.xml')
     if files:
@@ -460,6 +460,25 @@ def stays(p):
     if not find('Start afresh'): return
     write('a b c'); time.sleep(1.5); nodes = tree(); check(f'{p}search, then Save: the sheet stays open while somebody types', find('Start afresh', nodes) is not None and find('Not saved', nodes) is None); check(f'{p}search, then Save: no letter reaches the search', not any('pipe' in x.get('text', '') and x['text'] != 'pipe' for x in nodes if 'EditText' in x.get('class', '')))
     tap('Start afresh', 3, need=False); time.sleep(1.5)
+def call(*how):
+    """Why did GitHub's phone vanish when the hour of the call was opened? The same sheet again and again, with and without what went before, and what the machine below the phone does meanwhile."""
+    run('sudo apt-get install -y gdb', 200); log = subprocess.Popen([SDK + 'platform-tools/adb', '-s', SERIAL, 'logcat', '-v', 'time'], stdout=open(OUT + 'logcat.txt', 'w')); say = watch(); host('host-before')
+    seed(files='aloud' in how, **{k: True for k in ('still', 'sound') if k in how}); start(8)
+    if 'aloud' in how: go('read', 'f8', 6); tap('Read aloud'); time.sleep(8); sh('input keyevent BACK'); time.sleep(3)
+    go('you', pause=4); down_to('When it calls', 4); shot('you')
+    for k in range(6):
+        e = find('When it calls'); x, y, X, Y = box(e); say(f'sheet {k}'); t = time.time(); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(1.6)
+        try: b = adb('exec-out', 'screencap', '-p', raw=True, t=15); open(OUT + f'sheet-{k}.png', 'wb').write(b); note(f'sheet {k}: there after {time.time() - t:.1f} s')
+        except Exception as e:
+            say('no answer'); wrong.append(f'Sheet {k}: the phone does not answer, {e!r}'); host('host-hangs'); keep('stacks.txt', run(f'sudo gdb -p {phone.pid} -batch -ex "set pagination off" -ex "info sharedlibrary" -ex "thread apply all bt 30"', 170)); say('stacks taken')
+            for _ in range(40):
+                if phone.poll() is not None: break
+                time.sleep(3)
+            host('host-after'); say('the end'); break
+        busy(f'while sheet {k} is open'); sh('input keyevent BACK'); time.sleep(1.5)
+    else: keep('frames.txt', sh('dumpsys gfxinfo ' + APP, ok=False)); memory('after six sheets'); host('host-after')
+    log.kill()
+    if phone.poll() is not None: sys.exit('\n'.join(wrong))
 NOTES = [ # what somebody kept, the words of which one belongs into a good question or its answer, and whether only the large model is asked
     ('Why bridges have gaps', 'Steel grows when it gets warm. A bridge of one hundred metres is about four centimetres longer in summer than in winter. The gap at its end gives it room; without the gap it would bend or push its supports away.', 'gap|summer|longer|warm|heat|expan|centimet', False),
     ('Sourdough at night', 'A cold night in the fridge slows the yeast but not the bacteria that make acid. That is why bread that rose slowly in the cold tastes more sour than bread that rose for three hours in a warm kitchen.', 'sour|cold|yeast|bacteria|acid|slow', False),
@@ -520,7 +539,7 @@ def wide():
     sh('wm size 720x1280'); sh('wm density 360'); sh('settings put system font_scale 1.3'); time.sleep(5); seed(files=True); start(8); look_around('small-'); sh('settings put system font_scale 1.0'); sh('wm size reset'); sh('wm density reset')
 
 boot(); adb('root', ok=False); time.sleep(4); adb('wait-for-device'); sh('settings put global auto_time 0'); sh('settings put secure show_ime_with_hard_keyboard 1'); sh("date $(date +%m%d)0940$(date +%Y).00", ok=False); adb('install', '-r', '-g' if PART != 'minute' else '-t', APK, t=300)
-try: dict(minute=minute, rooms=rooms, things=things, hands=hands, kept=kept, daily=daily, wide=wide, land=land, mind=mind, brain=lambda: mind(True))[PART]()
+try: dict(minute=minute, rooms=rooms, things=things, hands=hands, kept=kept, daily=daily, wide=wide, land=land, mind=mind, brain=lambda: mind(True), call=lambda: call(*PART.split('-')[1:]))[PART.split('-')[0]]()
 except Exception as e:
     import traceback; traceback.print_exc(); wrong.append(f'The script stopped: {e!r}'); shot('stopped')
 done()
