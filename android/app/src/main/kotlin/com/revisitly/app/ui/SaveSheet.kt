@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.*
 import androidx.core.content.FileProvider
 import com.revisitly.app.core.*
@@ -151,12 +152,13 @@ private val DAYS = listOf(Day(1, "Tomorrow", "Tomorrow", 66f), Day(3, "In 3 days
 /** When it comes back: four folded mountains, each farther away than the one before it, and flat ground. The bird is set down on the ridge of that day. */
 @Composable fun Days(back: Int, on: Long, paper: Int, still: Boolean, tall: Dp, choose: (Int) -> Unit) { val l = look; val part = (tall - 34.dp) / 128.dp; val dye = DYE.current; val hill = lerp(Color(0xFF1B5A5F), Color(0xFF6FB4B8), l.night); val at = if (back < 0) 3 else maxOf(0, DAYS.indexOfFirst { it.n == back })
     val x = animateFloatAsState(at.toFloat(), tween(if (still) 1 else 460, easing = FastOutSlowInEasing), label = "to the side"); val y = animateFloatAsState(DAYS[at].y, tween(if (still) 1 else 460, easing = CubicBezierEasing(.3f, -1.1f, .6f, 1f)), label = "up and down")
-    BoxWithConstraints(Modifier.fillMaxWidth().wide().height(tall)) { val w = maxWidth
+    val ruler = rememberTextMeasurer(); val word = type(14.7f, 680, height = 1.2f); val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth().wide().height(tall)) { val w = maxWidth; val letters = remember(w, density) { with(density) { 14.7f * minOf(1f, (w / 5 - 6.dp).toPx() / ruler.measure("Tomorrow", word).size.width) } } // all five the same size, as large as the longest allows
         Canvas(Modifier.fillMaxWidth().height(tall - 34.dp)) { fun part(tone: Float, vararg p: Float) = drawPath(Path().apply { for (k in p.indices step 2) { val a = p[k] * size.width / 500; val b = p[k + 1] * size.height / 128; if (k == 0) moveTo(a, b) else lineTo(a, b) }; close() }, lerp(l.paper, hill, tone))
             listOf(listOf(34f, .16f, .26f), listOf(49f, .32f, .44f), listOf(64f, .50f, .64f), listOf(80f, .70f, .86f)).forEachIndexed { q, (top, light, dark) -> val k = 3 - q; val m = 50f + 100 * k; val r = 104f - 6 * k; part(light, m - r, 128f, m - r * .45f, top + 22, m, top, m - 14, 128f); part(dark, m - 14, 128f, m, top, m + r * .5f, top + 26, m + r, 128f) } }
         BirdSign(paper, if (at == 4) Pose.FLAT else Pose.FLY, 38.dp, Modifier.graphicsLayer { translationX = (x.value + .5f) * w.toPx() / 5 - 19.dp.toPx(); translationY = (y.value * part - 25).dp.toPx() })
         Row(Modifier.fillMaxSize()) { DAYS.forEachIndexed { k, d -> val mine = k == at; Column(Modifier.weight(1f).fillMaxHeight().tap(role = Role.RadioButton, sink = 0.dp) { choose(d.n) }.semantics(mergeDescendants = true) { selected = mine; contentDescription = if (k == 3 && back < 0) "On " + dateOf(on) else d.label }, Arrangement.Bottom, Alignment.CenterHorizontally) {
-            Box(Modifier.height(34.dp).drawBehind { if (mine) drawRect(dye, Offset(0f, size.height - 3.dp.toPx()), Size(size.width, 3.dp.toPx())) }, Alignment.Center) { Fitted(if (k == 3 && back < 0) dateOf(on) else d.short, Modifier.padding(horizontal = 3.dp).clearAndSetSemantics { }, 14.7f, if (mine) 680 else 560, if (mine) l.ink else l.ink2) } } } }
+            Box(Modifier.height(34.dp).drawBehind { if (mine) drawRect(dye, Offset(0f, size.height - 3.dp.toPx()), Size(size.width, 3.dp.toPx())) }, Alignment.Center) { Fitted(if (k == 3 && back < 0) dateOf(on) else d.short, Modifier.padding(horizontal = 2.dp).clearAndSetSemantics { }, letters, if (mine) 680 else 560, if (mine) l.ink else l.ink2) } } } }
     }
 }
 /** One panel of a strip that lies across. */

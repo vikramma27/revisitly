@@ -88,7 +88,7 @@ fun DrawScope.corner(sheet: Color, s: Float) { val w = size.width; val h = size.
 /** Something that can be pressed: it sinks a little, like a stack of paper. */
 @Composable fun Modifier.tap(label: String? = null, role: Role = Role.Button, enabled: Boolean = true, sink: Dp = 2.dp, onClick: () -> Unit): Modifier {
     val s = remember { MutableInteractionSource() }; val down by s.collectIsPressedAsState(); val focus by s.collectIsFocusedAsState(); val y by animateFloatAsState(if (down) 1f else 0f, tween(90), label = "press"); val ring = look.ink
-    return this.graphicsLayer { translationY = y * sink.toPx(); alpha = 1f - y * .14f }.drawBehind { if (focus) drawRect(ring, style = Stroke(3.dp.toPx())) }.clickable(s, null, enabled, label, role, onClick)
+    return this.graphicsLayer { if (sink > 0.dp) { translationY = y * sink.toPx(); alpha = 1f - y * .14f } }.drawBehind { if (focus) drawRect(ring, style = Stroke(3.dp.toPx())) }.clickable(s, null, enabled, label, role, onClick)
 }
 
 private val lines = HashMap<String, Path>()

@@ -58,8 +58,8 @@ def keyboard(before, most=40):
     end = time.time() + most
     while time.time() < end:
         if 'mInputShown=true' in sh('dumpsys input_method', ok=False):
-            now = low_part(); new = sum(max(abs(p - q) for p, q in zip(a, b)) > 20 for a, b in zip(before, now)) / max(1, len(now))
-            if new > .6: time.sleep(1); return True
+            now = low_part(); time.sleep(.7); then = low_part(); other = lambda l, m, far: sum(max(abs(p - q) for p, q in zip(a, b)) > far for a, b in zip(l, m)) / max(1, len(m))
+            if other(before, now, 9) > .25 and other(now, then, 9) < .1: return True # it is there, and it does not move any more
         time.sleep(.5)
     note('the keyboard did not come up'); return False
 def field(what='The page'):
@@ -68,9 +68,12 @@ def field(what='The page'):
     if not e: wrong.append(what + ' has no field to write in.'); return False
     if 'mInputShown=true' in sh('dumpsys input_method', ok=False): time.sleep(4); return True # the page asked for it by itself
     x, y, X, Y = box(e); before = low_part(); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); return keyboard(before)
+def button(words, nodes):
+    """The words lie in their button as a thing of their own: this is the button."""
+    t = find(words, nodes); a = box(t) if t else (0, 0, 0, 0); return t and min((x for x in nodes if x.get('clickable') == 'true' and box(x)[0] <= a[0] and box(x)[1] <= a[1] and box(x)[2] >= a[2] and box(x)[3] >= a[3]), key=lambda x: box(x)[3] - box(x)[1], default=None)
 def whole(words, where):
     """Is this button on the screen as a whole, high enough for a finger?"""
-    high = int(re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1][0 if aside else 1]); u = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160; nodes = tree(); t = find(words, nodes); a = box(t) if t else (0, 0, 0, 0); e = t and min((x for x in nodes if x.get('clickable') == 'true' and box(x)[0] <= a[0] and box(x)[1] <= a[1] and box(x)[2] >= a[2] and box(x)[3] >= a[3]), key=lambda x: box(x)[3] - box(x)[1], default=None) # the words lie in the button as a thing of their own
+    high = int(re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1][0 if aside else 1]); u = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160; e = button(words, tree())
     ok = e is not None and box(e)[3] <= high and box(e)[3] - box(e)[1] >= 43 * u; note(f'{where}: "{words}" is there as a whole: {ok}' + (f' {box(e)}' if e else '')); ok or wrong.append(f'{where}: the button "{words}" is cut off or missing.')
 def covered(where):
     """Today asks, it does not tell: no thought that waits may stand there with all its words."""
@@ -135,7 +138,7 @@ def above():
     """Today's sky leads up to the page above the ridges. A bird under the finger says its name; a swipe from the edge leads back."""
     go('today', pause=5)
     if not find('Climb up'): return note('NOT LOOKED AT: Today has no "Climb up" yet')
-    p = film('above', 12); time.sleep(1.2); tap('Climb up'); cut('above', p); shot('above'); find('Touch a bird') or wrong.append('"Climb up" does not lead above the ridges.'); hit = None
+    p = film('above', 12); time.sleep(1.2); tap('Climb up'); cut('above', p); shot('above'); find('Touch a bird') or wrong.append('"Climb up" does not lead above the ridges.'); under('above'); hit = None
     for y in (980, 860, 760, 680, 620):
         for x in (260, 380, 500, 620):
             sh(f'input tap {x} {y}'); hit = hit or next((e.get('text') or e.get('content-desc') for e in tree() if re.search('returns |back today', (e.get('text', '') + e.get('content-desc', '')))), None)
@@ -147,16 +150,23 @@ def above():
     p = film('sky-pulled', 8); time.sleep(1.2); sh('input swipe 360 180 360 900 1500'); cut('sky-pulled', p); shot('sky-pulled'); find('Touch a bird') or wrong.append('The sky of Today cannot be pulled down.'); sh('input keyevent BACK'); time.sleep(3); shot('sky-back')
     for _ in range(9): tap('Climb up', 8); time.sleep(1.6); sh('input keyevent BACK'); time.sleep(1.4)
     if tap('Climb up', 8): time.sleep(20); shot('above-asleep'); busy('above, while they look about'); time.sleep(60); busy('above, a minute later'); memory('above, after ten climbs'); sh('input keyevent BACK'); time.sleep(3); memory('today, after ten climbs'); tidy('today, after ten climbs')
+def under(where):
+    """No flag may stand under the words of the page above."""
+    nodes = tree(); flags = [o for o in nodes if re.match(r'\d+ (later|this|next|tomorrow|in )', o.get('text', ''))]; words = [o for o in nodes if o.get('text', '').startswith(('On their way', 'Nobody')) or 'Touch a bird' in o.get('text', '')]
+    hit = [(f['text'], box(f), box(w)) for f in flags for w in words if box(f)[0] < box(w)[2] and box(f)[2] > box(w)[0] and box(f)[1] < box(w)[3] and box(f)[3] > box(w)[1]]; note(f'{where}: {len(flags)} flags, under the words: {hit}'); hit and wrong.append(f'{where}: flags stand under the words: {[h[0] for h in hit]}')
 def climb_here(p):
     """The way up on this window: clear of the date and of the clock, and every sign inside the window."""
-    nodes = tree(); e = find('Climb up', nodes)
+    nodes = tree(); e = button('Climb up', nodes)
     if not e: return note(f'NOT LOOKED AT: {p}today has no "Climb up"')
     x, y, X, Y = box(e); u = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160; day = next((box(o) for o in nodes if re.match(r'(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, ', o.get('text', ''))), None)
     hit = bool(day and x < day[2] and X > day[0] and y < day[3] and Y > day[1]); clock = y < 24 * u; note(f'{p}today: "Climb up" at {(x, y, X, Y)}, the date at {day}: lies over the date {hit}, over the clock {clock}'); (hit or clock) and wrong.append(f'{p}today: "Climb up" lies over the date or the clock.')
-    tap('Climb up'); time.sleep(5); shot(p + 'above'); size = tuple(map(int, re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1])); wide = size[::-1] if aside else size; out = [(o.get('text') or o.get('content-desc'), box(o)) for o in tree() if (o.get('text') or o.get('content-desc')) and (box(o)[0] < 0 or box(o)[2] > wide[0] or box(o)[3] > wide[1] or box(o)[2] - box(o)[0] < 9)]; out and wrong.append(f'{p}above: cut off: {out[:4]}'); sh('input keyevent BACK'); time.sleep(2)
+    tap('Climb up'); time.sleep(5); shot(p + 'above'); size = tuple(map(int, re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1])); wide = size[::-1] if aside else size; out = [(o.get('text') or o.get('content-desc'), box(o)) for o in tree() if (o.get('text') or o.get('content-desc')) and (box(o)[0] < 0 or box(o)[2] > wide[0] or box(o)[3] > wide[1] or box(o)[2] - box(o)[0] < 9)]; out and wrong.append(f'{p}above: cut off: {out[:4]}'); under(p + 'above'); sh('input keyevent BACK'); time.sleep(2)
 def flick(name, path, words):
-    """Folds the turned page with the finger. False: the page stayed where it was."""
-    p = film(name, 9); time.sleep(1.2); sh(f'input swipe {path}'); cut(name, p); gone = find('How well d') is None or find('Forgotten') is None; note(f'folded with the finger, {words}: {gone}'); return gone
+    """Folds the turned page with the finger, resting twice on the way: the paper has to lie in the hand then. False: the page stayed where it was."""
+    x, y, dx, dy = path; go_on = lambda a, b, n=6: sh(' '.join(f'input motionevent MOVE {x + round(dx * (a + (b - a) * k / n))} {y + round(dy * (a + (b - a) * k / n))};' for k in range(1, n + 1)))
+    if dy < 0: # let go before half of the way: it has to smooth out again and be answered as before
+        sh(f'input motionevent DOWN {x} {y}'); go_on(0, .3); time.sleep(1.5); sh(f'input motionevent MOVE {x} {y + round(dy * .3)}; input motionevent UP {x} {y + round(dy * .3)}'); time.sleep(2.5); shot(name + '-let-go'); find('Forgotten') or wrong.append('The page that was let go of did not come back.')
+    p = film(name, 16); time.sleep(1.2); sh(f'input motionevent DOWN {x} {y}'); go_on(0, .3); time.sleep(2.2); shot(name + '-held-a-little'); go_on(.3, .46, 3); time.sleep(1.4); shot(name + '-held-half'); go_on(.46, 1); sh(f'input motionevent UP {x + dx} {y + dy}'); cut(name, p); gone = find('How well d') is None or find('Forgotten') is None; note(f'folded with the finger, {words}: {gone}'); return gone
 def rooms():
     seed(); note(f'start with a library: {start(9)} ms'); shot('today'); covered('Today'); memory('today'); tidy('today'); drag(420); shot('today-down'); drag(-420, y=600); time.sleep(18); shot('today-asleep'); busy('while they look about'); memory('asleep'); time.sleep(60); busy('a minute later'); above()
     go('library'); shot('library'); scroll(); shot('library-down'); go('topic', 't0'); shot('topic'); drag(75); shot('topic-a-little'); scroll(); shot('topic-down'); go('item', 'i3'); shot('item'); e = find('saved '); drag(min(900, box(e)[1] - 190) if e else 700); shot('item-to-the-buttons'); scroll(); shot('item-down'); scroll(2); shot('item-end')
@@ -216,7 +226,7 @@ def hands():
         elif find('Show it', nodes): tap('Show it')
         time.sleep(1.2); shot(f'visit-{n}-turned')
         if not find(('Clear', 'Hazy', 'Forgotten')[n % 3]): scroll()
-        if n in (2, 4) and flick(f'visit-{n}-finger', *(('360 520 360 110 1500', 'up, clear') if n == 2 else ('170 420 600 420 1500', 'sideways, hazy'))): time.sleep(2); n += 1; continue
+        if n in (2, 4) and flick(f'visit-{n}-finger', *(((360, 520, 0, -410), 'up, clear') if n == 2 else ((170, 420, 430, 0), 'sideways, hazy'))): time.sleep(2); n += 1; continue
         if n in (0, 1, 3): reel = film(f'visit-{n}', 9); time.sleep(1.2)
         if not tap(('Clear', 'Hazy', 'Forgotten')[n % 3], 8): break
         if reel: cut(f'visit-{n}', reel); reel = None
