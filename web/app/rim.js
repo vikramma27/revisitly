@@ -1,7 +1,7 @@
 // The upper edge of the page is the nearest ridge: the same folded paper as the mountains behind it. The same in Kotlin: ui/Rim.kt.
 import { seeded } from '../world/math.js';
 import { SHEET, tint } from './cover.js';
-import { el } from './ui.js';
+import { el } from './dom.js';
 const all = new Set(); export const redrawRims = () => all.forEach(r => r.isConnected ? r.draw() : all.delete(r));
 new MutationObserver(redrawRims).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
@@ -13,7 +13,7 @@ export const at = (line, x) => { let k = 1; while (k < line.length - 1 && line[k
 export function rim({ number = '', back = -1, seed = 5, tall = 120, tone = -1 } = {}) {
   const c = el('canvas', { 'aria-hidden': 'true' }), node = el('div.rim', { style: { height: tall + 'px' } }, c); let line = [[0, 0], [1, 0]]; node.crest = x => at(line, x); node.wide = 0;
   node.draw = () => {
-    const w = node.clientWidth, h = tall; if (!w) return; const k = Math.min(devicePixelRatio || 1, 2), night = document.documentElement.classList.contains('night'), plain = night ? '#0F252A' : '#FCFCFA', paper = tone < 0 ? plain : tint(plain, SHEET[tone], .16), x = c.getContext('2d'); c.width = Math.round(w * k); c.height = Math.round((h + 24) * k); c.style.height = h + 24 + 'px'; x.scale(k, k); x.translate(0, 24); line = crestLine(w, seed);
+    const w = node.clientWidth, h = tall; if (!w) return; const k = Math.min(devicePixelRatio || 1, 2), night = !!node.closest('.night'), plain = night ? '#0F252A' : '#FCFCFA', paper = tone < 0 ? plain : tint(plain, SHEET[tone], .16), x = c.getContext('2d'); c.width = Math.round(w * k); c.height = Math.round((h + 24) * k); c.style.height = h + 24 + 'px'; x.scale(k, k); x.translate(0, 24); line = crestLine(w, seed);
     const shape = (l, dy, ink) => { x.fillStyle = ink; x.beginPath(); x.moveTo(-9, h + 9); l.forEach(([X, Y], q) => x.lineTo(q ? q === l.length - 1 ? w + 9 : X : -9, Y + dy)); x.lineTo(w + 9, h + 9); x.closePath(); x.fill(); };
     x.save(); x.shadowColor = 'rgba(4,20,24,.42)'; x.shadowBlur = 22 * k; x.shadowOffsetY = 5 * k; if (back >= 0) { shape(crestLine(w, seed + 3, 34), -13, SHEET[back]); x.shadowBlur = 10 * k; } shape(line, 0, paper); x.restore();
     const deep = Math.min(150, h - 8); for (let q = 1; q < line.length; q++) { const [a, b] = [line[q - 1], line[q]], dark = q % 2, g = x.createLinearGradient(0, Math.min(a[1], b[1]), 0, deep); const [r, s] = night ? dark ? ['0,0,0', .30] : ['150,205,205', .085] : dark ? ['20,52,56', .135] : ['255,255,255', .5]; g.addColorStop(0, `rgba(${r},${s})`); g.addColorStop(1, `rgba(${r},0)`); const lean = (X) => X + (X / w - .5) * deep * .3; x.fillStyle = g; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.lineTo(lean(b[0]), deep); x.lineTo(lean(a[0]), deep); x.fill(); if (q > 1) { const e = x.createLinearGradient(0, a[1], 0, deep * .9); e.addColorStop(0, night ? 'rgba(0,0,0,.4)' : 'rgba(20,52,56,.24)'); e.addColorStop(1, 'rgba(20,52,56,0)'); x.strokeStyle = e; x.lineWidth = .8; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(lean(a[0]), deep * .9); x.stroke(); } }
