@@ -1,5 +1,5 @@
 """Uses the app on GitHub's phone as a person would, photographs every screen and measures what it costs: python3 tools/device/screens.py APK OUT PART
-Parts: minute (the first minute), rooms (every page, by day and by night), things (every kind of file, opened), hands (saving, sharing, revisiting, leaving and coming back)."""
+Parts: minute (the first minute), rooms (every page, by day and by night), things (every kind of file, opened), hands (saving, sharing, revisiting, leaving and coming back), wide (all of it on a phone held sideways, on a tablet and on a small phone)."""
 import json, xml.etree.ElementTree as ET, tempfile
 from phone import *
 PART = sys.argv[3]; MAIN = APP + '/com.revisitly.app.MainActivity'; SHARE = APP + '/com.revisitly.app.ShareActivity'; HOME = f'/data/data/{APP}/'; D = 86_400_000; THINGS = os.path.join(os.path.dirname(__file__), '../../tests/things/')
@@ -31,13 +31,40 @@ def tap(words, most=20, need=True):
         return False
     x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); return True
 def scroll(n=1):
-    for _ in range(n): sh('input swipe 360 1150 360 420 420'); time.sleep(.5)
+    for _ in range(n): sh('input swipe 360 1150 360 420 420' if not aside else 'input swipe 500 520 500 200 420'); time.sleep(.5)
     time.sleep(.7)
 def write(text): sh('input text ' + "'" + text.replace(' ', '%s') + "'")
 def keys(text):
     """Like a finger: on the letters of the keyboard on the screen (720 x 1560)."""
     rows = {**{c: (40 + 71 * k, 1125) for k, c in enumerate('qwertyuiop')}, **{c: (75 + 71 * k, 1221) for k, c in enumerate('asdfghjkl')}, **{c: (145 + 71 * k, 1315) for k, c in enumerate('zxcvbnm')}, ' ': (394, 1412), '.': (572, 1412)}
     for c in text: x, y = rows[c]; sh(f'input tap {x} {y}'); time.sleep(.12)
+aside = False
+def turn(on):
+    """The phone is held sideways, or upright again."""
+    global aside; aside = on; sh('settings put system accelerometer_rotation 0'); sh(f'settings put system user_rotation {int(on)}'); time.sleep(4)
+def keyboard(most=15):
+    """Waits until the keyboard is on the screen: before that a finger would hit what lies behind it."""
+    end = time.time() + most
+    while time.time() < end:
+        if 'mInputShown=true' in sh('dumpsys input_method', ok=False): time.sleep(.9); return True
+        time.sleep(.5)
+    note('the keyboard did not come up'); return False
+def field(what='The page'):
+    """Taps the first field there is. True: one can write with a finger now."""
+    e = next((x for x in tree() if 'EditText' in x.get('class', '')), None)
+    if not e: wrong.append(what + ' has no field to write in.'); return False
+    x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); return keyboard()
+def whole(words, where):
+    """Is this button on the screen as a whole, high enough for a finger?"""
+    high = int(re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1][0 if aside else 1]); u = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160; e = min((x for x in tree() if x.get('clickable') == 'true' and words.lower() in (x.get('text', '') + ' ' + x.get('content-desc', '')).lower()), key=lambda x: box(x)[3] - box(x)[1], default=None)
+    ok = e is not None and box(e)[3] <= high and box(e)[3] - box(e)[1] >= 43 * u; note(f'{where}: "{words}" is there as a whole: {ok}' + (f' {box(e)}' if e else '')); ok or wrong.append(f'{where}: the button "{words}" is cut off or missing.')
+def covered(where):
+    """Today asks, it does not tell: no thought that waits may stand there with all its words."""
+    all = ' | '.join(x.get('text', '') + ' ' + x.get('content-desc', '') for x in tree()); told = [i[2] for k, i in enumerate(ITEMS) if i[0] == 'note' and k != 4 and i[2] in all]; note(f'{where}: a covered word: {"one word is covered" in all}, told in full: {told}'); told and wrong.append(f'{where} tells what the page is going to ask: {told}'); 'one word is covered' in all or wrong.append(f'{where} covers no word.')
+def film(name, secs):
+    """Films what happens now. The frames are looked at later."""
+    return subprocess.Popen([SDK + 'platform-tools/adb', '-s', SERIAL, 'shell', f'screenrecord --time-limit {secs} --bit-rate 5000000 /sdcard/{name}.mp4'])
+def cut(name, p): p.wait(60); time.sleep(1); adb('pull', f'/sdcard/{name}.mp4', OUT + name + '.mp4', ok=False)
 def said(): return next((x.get('text', '') for x in tree() if 'EditText' in x.get('class', '')), None)
 def go(to, id='', pause=3.0): sh(f'am start -n {MAIN} --es go {to}' + (f' --es id {id}' if id else '')); time.sleep(pause)
 def memory(name): t = sh('dumpsys meminfo ' + APP); keep('memory-' + name + '.txt', t); m = re.search(r'TOTAL PSS:\s+(\d+)', t); g = re.search(r'Graphics:\s+(\d+)', t); note(f'memory {name}: {int(m[1]) // 1024 if m else "?"} MB, of it for pictures {int(g[1]) // 1024 if g else "?"} MB')
@@ -81,27 +108,32 @@ def start(pause=6.0): r = sh(f'am start -W -n {MAIN}'); m = re.search(r'TotalTim
 def minute():
     note(f'first start: {start(0)} ms')
     for k in range(9): shot(f'opening-{k}'); time.sleep(.9)
-    wait('Let one fly', 60); shot('opening-back'); tap('Let one fly'); time.sleep(1.6); shot('first-page'); e = next((x for x in tree() if 'EditText' in x.get('class', '')), None)
-    if e: x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(.8); time.sleep(1); keys('a swift sleeps in the air'); time.sleep(.8); shot('first-page-written'); got = said(); note(f'typed with a finger: {got}'); got == 'A swift sleeps in the air' or wrong.append(f'Typed "a swift sleeps in the air", the field says "{got}".')
-    else: wrong.append('The first page has no field to write in.')
+    wait('Let one fly', 60); shot('opening-back'); tap('Let one fly'); time.sleep(1.6); shot('first-page')
+    if field('The first page'): keys('a swift sleeps in the air'); time.sleep(.8); shot('first-page-written'); got = said(); note(f'typed with a finger: {got}'); got == 'A swift sleeps in the air' or wrong.append(f'Typed "a swift sleeps in the air", the field says "{got}".')
+    else: wrong.append('The keyboard did not come up on the first page.'); shot('no-keyboard'); write('A swift sleeps in the air'); time.sleep(1)
     tap('Fold it')
     for k in range(6): shot(f'first-fold-{k}')
     if not wait('Good', 25): wrong.append('It never said that the bird is back tomorrow.')
     shot('tomorrow'); tap('Good'); wait('At ', 10); time.sleep(.8); shot('hour'); sh('input swipe 360 640 560 560 700'); time.sleep(.8); shot('hour-moved'); tap('At ', need=False) ; time.sleep(1.5); shot('hour-asked'); tap('Allow', 6, need=False); time.sleep(3); shot('today-first'); memory('after the first minute')
 def rooms():
-    seed(); note(f'start with a library: {start(9)} ms'); shot('today'); memory('today'); tidy('today'); time.sleep(18); shot('today-asleep'); busy('while everybody sits'); memory('asleep')
+    seed(); note(f'start with a library: {start(9)} ms'); shot('today'); covered('Today'); memory('today'); tidy('today'); time.sleep(18); shot('today-asleep'); busy('while everybody sits'); memory('asleep')
     go('library'); shot('library'); scroll(); shot('library-down'); go('topic', 't0'); shot('topic'); scroll(); shot('topic-down'); go('item', 'i3'); shot('item'); scroll(); shot('item-down'); scroll(2); shot('item-end')
     go('item', 'i4'); shot('thought'); 
     if not find('On the back'): scroll()
     if tap('On the back'): shot('turning'); time.sleep(1.4); shot('item-back'); sh('input keyevent BACK'); time.sleep(1.4); shot('item-front-again')
     if not find('Origami'): go('item', 'i0')
-    go('search'); shot('search'); e = next((x for x in tree() if 'EditText' in x.get('class', '')), None)
-    if e: x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(.8); write('pipe'); time.sleep(2.5); shot('search-pipe'); sh('input keyevent BACK'); time.sleep(1.5); shot('search-found')
-    else: wrong.append('The search has no field.')
+    go('search'); shot('search'); up = field('The search'); write('pipe'); time.sleep(2.5); shot('search-pipe')
+    if up: sh('input keyevent BACK'); time.sleep(1.5); shot('search-found')
     sh('input keyevent BACK'); go('you'); shot('you'); scroll(); shot('you-down'); scroll(3); shot('you-end'); keep('pictures.txt', sh('dumpsys gfxinfo ' + APP)); memory('after all rooms'); tidy('after all rooms')
     sky('night'); start(9); shot('night-today'); go('library'); shot('night-library'); go('item', 'i3'); shot('night-item'); go('you'); shot('night-you')
     sh('settings put system font_scale 1.3'); start(6); go('today'); shot('large-today'); go('item', 'i3'); shot('large-item'); go('library'); shot('large-library'); sh('settings put system font_scale 1.0')
-    sh('wm size 1560x720'); time.sleep(5); go('today'); shot('wide-today'); go('library'); shot('wide-library'); sh('wm size reset')
+    # The phone's own AI: this emulator has none, so the photographer says that it is there.
+    sky('day'); sh(f'am start -n {APP}/com.revisitly.app.Bench --es do mind'); time.sleep(4); go('you', pause=5); scroll()
+    for _ in range(4):
+        if find("Ask the phone's own AI"): break
+        scroll()
+    shot('mind-off')
+    if tap("Ask the phone's own AI", 6): time.sleep(1.5); shot('mind-asks'); tap('I am 18 or older'); time.sleep(1.5); shot('mind-on'); on = 'name="helper" value="true"' in sh(f'cat {HOME}shared_prefs/revisitly.xml'); note(f'the AI is switched on after the question: {on}'); on or wrong.append('The switch for the AI was not kept.')
 def things():
     seed(files=True); start(6); go('library', pause=9); shot('files-library'); scroll(); shot('files-library-down'); go('topic', 't0', 6); shot('files-topic')
     for k, (f, title, _) in enumerate(FILES):
@@ -109,17 +141,17 @@ def things():
         if kind not in ('mp4', 'm4a', 'jpg', 'png'): scroll(); shot(f'{k:02d}-{kind}-down')
         if not sh('pidof ' + APP, ok=False): wrong.append(f'{f} ended the app.')
         sh('input keyevent BACK'); time.sleep(1)
-    memory('after every kind of file'); go('today', pause=8); memory('after files, today'); go('search'); e = next((x for x in tree() if 'EditText' in x.get('class', '')), None)
-    if e:
-        x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(.8)
+    memory('after every kind of file'); go('today', pause=8); memory('after files, today'); go('search'); field('The search')
+    if said() is not None:
         for word, title in (('bellows', 'Notes about pipes'), ('PS-007', 'Loads on the supports'), ('Patience', 'A small book of birds'), ('three pages', 'The manual')):
             write(word); time.sleep(2.2); ok = wait(title, 8) is not None; got = said(); note(f'search "{word}" (the field says "{got}") finds {title}: {ok}')
             if not ok: shot('search-missing-' + word.split('-')[0].replace(' ', '-'))
             if not ok: wrong.append(f'Searching for "{word}" does not find what is written inside "{title}".')
-            if word == 'bellows': shot('search-inside')
+            if word in ('bellows', 'PS-007'): shot('search-inside-' + word)
             sh('input keyevent ' + ' '.join(['67'] * (len(got or word) + 1))); time.sleep(.6)
 def hands():
-    seed(); start(8); go('save', pause=2.5); shot('save'); write('Salt slows the yeast'); time.sleep(1.2); shot('save-thought'); sh('input keyevent BACK'); time.sleep(1); shot('save-thought-all'); tap('3 days', need=False); tap('In 3 days', 2, need=False); time.sleep(.8); shot('save-three-days'); tap('Fold it and let it fly')
+    seed(); start(8); go('save', pause=2.5); shot('save'); write('Salt slows the yeast'); time.sleep(1.2); shot('save-thought'); whole('Fold it and let it fly', 'Saving, with the keyboard'); tap('back tomorrow'); time.sleep(2.5); shot('save-line-tapped'); 'mInputShown=true' in sh('dumpsys input_method', ok=False) and wrong.append('The line above the button did not close the keyboard.'); find('In a week') or wrong.append('The line above the button does not lead to the days.')
+    tap('3 days', need=False); tap('In 3 days', 2, need=False); time.sleep(.8); shot('save-three-days'); tap('Fold it and let it fly')
     for k in range(6): shot(f'save-fold-{k}')
     time.sleep(3); shot('saved')
     go('save', pause=2.5); write('https://en.wikipedia.org/wiki/Swift'); time.sleep(7); shot('save-link'); sh('input keyevent BACK'); time.sleep(1); shot('save-link-all'); tap('Fold it and let it fly'); time.sleep(5)
@@ -128,7 +160,7 @@ def hands():
     sh(f'cp {HOME}files/library.json {HOME}cache/x; true'); adb('push', THINGS + 'manual.pdf', HOME + 'cache/manual.pdf'); sh(f'chown $(stat -c %U:%G {HOME}) {HOME}cache/manual.pdf {HOME}cache/x; restorecon -R {HOME}cache'); time.sleep(2)
     sh(f'am start -n {SHARE} -a android.intent.action.SEND -t application/pdf --eu android.intent.extra.STREAM file://{HOME}cache/manual.pdf'); time.sleep(5); shot('share-pdf'); tap('Fold it and let it fly'); time.sleep(5); kept = sh(f'cat {HOME}files/library.json')
     for w in ('Salt slows the yeast', 'wikipedia.org/wiki/Swift', 'manual.pdf'): note(f'kept "{w}": {w in kept}'); (w in kept) or wrong.append(f'"{w}" was not kept.')
-    go('visit', pause=2.8); shot('visit-front'); n = 0
+    sh('am force-stop ' + APP); start(9); memory('today, before revisiting'); tidy('today, before revisiting'); go('visit', pause=2.8); shot('visit-front'); n = 0; reel = None
     while n < 12:
         nodes = tree()
         if find('Back to today', nodes): break
@@ -138,17 +170,46 @@ def hands():
         elif find('I know it', nodes): tap('I know it')
         elif find('Show it', nodes): tap('Show it')
         time.sleep(1.2); shot(f'visit-{n}-turned')
+        if not find(('Clear', 'Hazy', 'Forgotten')[n % 3]): scroll()
+        if n in (0, 1, 3): reel = film(f'visit-{n}', 9); time.sleep(1.2)
         if not tap(('Clear', 'Hazy', 'Forgotten')[n % 3], 8): break
-        for k in range(4 if n < 3 else 1): shot(f'visit-{n}-flight-{k}')
+        if reel: cut(f'visit-{n}', reel); reel = None
+        else:
+            for k in range(2): shot(f'visit-{n}-flight-{k}')
         time.sleep(1.5); n += 1
     note(f'looked at {n} things')
     for k in range(7): shot(f'end-{k}')
-    time.sleep(5); shot('end'); memory('after revisiting'); tap('Back to today'); time.sleep(4); shot('today-after')
+    time.sleep(5); shot('end'); memory('after revisiting'); tap('Back to today'); time.sleep(4); shot('today-after'); memory('today, after revisiting'); tidy('today, after revisiting'); time.sleep(14); memory('today, a little later')
     sh('settings put global animator_duration_scale 0'); sh('am force-stop ' + APP); start(5); shot('calm-today'); go('item', 'i4'); shot('calm-item'); sh('settings put global animator_duration_scale 1')
     sh('input keyevent HOME'); time.sleep(3); sh('am kill ' + APP); note(f'start again: {start(5)} ms'); shot('again')
 
-boot(); adb('root', ok=False); time.sleep(4); adb('wait-for-device'); sh('settings put global auto_time 0'); sh("date $(date +%m%d)0940$(date +%Y).00", ok=False); adb('install', '-r', '-g' if PART != 'minute' else '-t', APK, t=300)
-try: dict(minute=minute, rooms=rooms, things=things, hands=hands)[PART]()
+def look_around(p, files=True):
+    """The pages that matter, on whatever window there is now. [p]: how the pictures are called."""
+    go('today', pause=5); shot(p + 'today'); whole('Unfold', p + 'today'); go('library'); shot(p + 'library'); go('topic', 't0'); shot(p + 'topic'); scroll(); shot(p + 'topic-down'); go('item', 'i0'); shot(p + 'item'); whole('Read it', p + 'item'); go('item', 'i4'); shot(p + 'thought'); go('you'); shot(p + 'you')
+    go('search'); shot(p + 'search'); up = field('The search'); write('pipe'); time.sleep(2.5); shot(p + 'search-pipe')
+    if up: sh('input keyevent BACK'); time.sleep(1); shot(p + 'search-found')
+    go('save', pause=4); shot(p + 'save'); write('Salt slows the yeast'); time.sleep(1.5); shot(p + 'save-thought'); whole('Fold it and let it fly', p + 'save'); tap('back tomorrow'); time.sleep(2.5); shot(p + 'save-line-tapped'); whole('Fold it and let it fly', p + 'save, without the keyboard'); sh('input keyevent BACK'); time.sleep(1.5)
+    if files:
+        for f, n in (('f2', 'pdf'), ('f5', 'table'), ('f7', 'words')): go('read', f, 5); shot(p + 'read-' + n); sh('input keyevent BACK'); time.sleep(1)
+    go('visit', pause=5); shot(p + 'visit-front')
+    for n in range(3):
+        b = next((w for w in ('Show the answer', 'Unfold it', 'I know it', 'Show it') if find(w)), None)
+        if not b: wrong.append(p + 'visit has nothing to tap.'); break
+        whole(b, p + 'visit'); tap(b); time.sleep(2); shot(f'{p}visit-{n}-turned'); whole('Clear', p + 'visit, turned')
+        if not tap('Clear', 8): break
+        time.sleep(6); shot(f'{p}visit-{n}-next')
+    sh('input keyevent BACK'); time.sleep(2)
+def wide():
+    turn(True); start(0); wait('Let one fly', 90); time.sleep(1); shot('side-opening'); whole('Let one fly', 'First minute, sideways'); tap('Let one fly'); time.sleep(3); shot('side-first-page'); field('The first page'); write('A swift sleeps in the air'); time.sleep(1.2); shot('side-first-written'); whole('Fold it', 'First page, sideways'); tap('Fold it'); wait('Good', 30); time.sleep(.6); shot('side-tomorrow'); tap('Good'); wait('At ', 10); time.sleep(1); shot('side-hour'); whole('At 8:00', 'The hour, sideways'); tap('I will look by myself'); time.sleep(5); shot('side-today-first')
+    seed(files=True); start(8); look_around('side-')
+    sh('cmd overlay enable-exclusive --category com.android.internal.display.cutout.emulation.tall', ok=False); time.sleep(5); go('today', pause=5); shot('side-cutout-today'); go('item', 'i0'); shot('side-cutout-item'); sh('cmd overlay disable com.android.internal.display.cutout.emulation.tall', ok=False); time.sleep(3)
+    sky('night'); start(7); go('today', pause=5); shot('side-night-today'); go('item', 'i3'); shot('side-night-item')
+    # A tablet, upright and across; then a small old phone with large letters.
+    turn(False); sh('wm size 1200x1920'); sh('wm density 240'); time.sleep(5); seed(files=True); start(8); look_around('tablet-'); turn(True); go('today', pause=5); shot('tablet-across-today'); go('item', 'i0'); shot('tablet-across-item'); go('visit', pause=5); shot('tablet-across-visit'); go('save', pause=4); shot('tablet-across-save'); turn(False)
+    sh('wm size 720x1280'); sh('wm density 360'); sh('settings put system font_scale 1.3'); time.sleep(5); seed(files=True); start(8); look_around('small-'); sh('settings put system font_scale 1.0'); sh('wm size reset'); sh('wm density reset')
+
+boot(); adb('root', ok=False); time.sleep(4); adb('wait-for-device'); sh('settings put global auto_time 0'); sh('settings put secure show_ime_with_hard_keyboard 1'); sh("date $(date +%m%d)0940$(date +%Y).00", ok=False); adb('install', '-r', '-g' if PART != 'minute' else '-t', APK, t=300)
+try: dict(minute=minute, rooms=rooms, things=things, hands=hands, wide=wide)[PART]()
 except Exception as e:
     import traceback; traceback.print_exc(); wrong.append(f'The script stopped: {e!r}'); shot('stopped')
 done()
