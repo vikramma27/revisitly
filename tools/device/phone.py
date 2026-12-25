@@ -39,15 +39,19 @@ def run(c, t=60):
     except subprocess.TimeoutExpired: return f'(no answer in {t} s)'
 def host(name):
     """How GitHub's machine is: is the program of the phone still there, is there memory left, did the system stop it, did it fall over by itself?"""
-    keep(name + '.txt', '\n\n'.join([f'the phone: {"runs" if phone.poll() is None else f"ended with {phone.returncode}"}', run('free -m'), run('ps -eo pid,rss,pcpu,nlwp,stat,etime,comm --sort=-rss | head -12'), run('sudo dmesg -T | grep -v audit | tail -40'), run('find /tmp -path "*emu-crash*" -ls 2>/dev/null'), run(f'tail -n 25 {OUT}emulator.log | cut -c1-300')]))
+    keep(name + '.txt', '\n\n'.join([f'the phone: {"runs" if phone.poll() is None else f"ended with {phone.returncode}"}', run('lscpu | grep -i -e model -e vendor -e flags'), run('free -m'), run('ps -eo pid,rss,pcpu,nlwp,stat,etime,comm --sort=-rss | head -12'), run('sudo dmesg -T | grep -v audit | tail -40'), run('find /tmp -path "*emu-crash*" -ls 2>/dev/null'), run(f'tail -n 25 {OUT}emulator.log | cut -c1-300')]))
 def gone(most=0):
     """Has the program of the phone ended? Waits so long for it."""
     end = time.time() + most
     while phone.poll() is None and time.time() < end: time.sleep(1)
     return phone.poll()
-def stacks(name):
-    """What every thread of the phone's program is doing at this moment: only the names of the functions, no memory of the machine is kept."""
-    keep(name + '.txt', run(f'sudo gdb -p {phone.pid} -batch -ex "set pagination off" -ex "set print frame-arguments none" -ex "thread apply all bt 40" -ex "info sharedlibrary"', 200))
+def follow():
+    """From here on a debugger goes along with the phone's program: whenever it touches memory that is not its own, all functions that led there are noted, by their names only. The last one before the end is the one that counts."""
+    run('sudo apt-get install -y gdb', 240); more = ' '.join('-ex "echo \\n=== it goes on\\n" -ex continue -ex "bt 40"' for _ in range(12))
+    subprocess.Popen(f'sudo gdb -p {phone.pid} -batch -ex "set pagination off" -ex "set print frame-arguments none" -ex "handle SIGUSR1 SIGUSR2 SIGPIPE SIGALRM nostop noprint pass" {more} -ex "info sharedlibrary"', shell=True, stdout=open(OUT + 'stacks.txt', 'w'), stderr=subprocess.STDOUT)
+    end = time.time() + 150
+    while time.time() < end and '=== it goes on' not in open(OUT + 'stacks.txt', errors='replace').read(): time.sleep(2)
+    print('the debugger goes along:', '=== it goes on' in open(OUT + 'stacks.txt', errors='replace').read(), flush=True); time.sleep(3)
 def watch():
     """Notes four times a second how much memory the program of the phone holds and how long it has worked, until it is gone."""
     begun = time.time(); out = open(OUT + 'watch.tsv', 'w', buffering=1); out.write('s\tMB held\ts worked\tthreads\tMB free\n')

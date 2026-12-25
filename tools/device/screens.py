@@ -410,7 +410,7 @@ def daily():
     go('item', 'i7', 4); tap('More'); time.sleep(1.4); tap('Delete'); check('deleting can be taken back', answer('Deleted.', 'Undo', 'deleted')); time.sleep(1); check('and the thing is there again', not lib_now()['items']['i7'].get('del'))
     go('item', 'y0', 4); down_to('Revisit now', 4); tap('Revisit now'); time.sleep(3.5); shot('three-times-skipped'); check('what was skipped three times is asked whether it may leave', find('Just keep it') is not None and find('Let it go') is not None); tap('Just keep it'); time.sleep(3); check('it stays and does not return', lib_now()['items']['y0'].get('still') is True); tap('Back to today', 6, need=False); time.sleep(2)
     # In a book: the contents, a mark, a voice.
-    go('read', 'f8', 6); tap('Contents'); time.sleep(1.5); shot('contents'); tap('The swift'); time.sleep(2); shot('contents-there'); tap('Mark this place'); check('the chapter that was chosen is marked, by its name', wait('Marked: “The swift”', 5) is not None); shot('marked'); check('and the mark is kept', len(lib_now()['items']['f8'].get('marks', [])) == 1); tap('Read aloud'); time.sleep(5); loud = find('Stop reading aloud') is not None; note(f'it reads aloud: {loud}, the phone has the voices {sh("settings get secure tts_default_synth", ok=False)}, {len(sh("pm list packages | grep -i tts", ok=False).split())} packages'); shot('aloud'); loud and tap('Stop reading aloud'); sh('input keyevent BACK'); time.sleep(2); go('item', 'f8', 4); down_to('The swift', 3); shot('mark-on-its-page')
+    go('read', 'f8', 6); tap('Contents'); time.sleep(1.5); shot('contents'); tap('The swift'); time.sleep(2); shot('contents-there'); tap('Mark this place'); check('the chapter that was chosen is marked, by its name', wait('Marked: “The swift”', 5) is not None); shot('marked'); check('and the mark is kept', len(lib_now()['items']['f8'].get('marks', [])) == 1); aloud(); sh('input keyevent BACK'); time.sleep(2); go('item', 'f8', 4); down_to('The swift', 3); shot('mark-on-its-page')
     # From other apps: marked words, two files at once.
     sh(f"am start -n {SHARE} -a android.intent.action.PROCESS_TEXT -t text/plain --es android.intent.extra.PROCESS_TEXT 'A heron stands still for an hour'"); time.sleep(5); shot('marked-words'); tap('Fold it and let it fly'); time.sleep(5); check('words marked in another app are kept', any('heron stands still for an hour' in i.get('title', '') + i.get('note', '') for i in lib_now()['items'].values())); total += 1
     if bench:
@@ -455,6 +455,13 @@ def daily():
     # The phone's own backup: what a new phone gets.
     time.sleep(3); sh('input keyevent HOME'); time.sleep(3); sh('bmgr enable true', ok=False); sh('bmgr transport com.android.localtransport/.LocalTransport', ok=False); told = sh('bmgr backupnow ' + APP, ok=False, t=180); n = len(lib_now()['items']); sh('pm clear ' + APP); time.sleep(2); again = sh('bmgr restore 1 ' + APP, ok=False, t=180); time.sleep(3); got = sh(f'cat {HOME}files/library.json', ok=False); m = len(json.loads(got)['items']) if got.startswith('{') else 0; note('backup: ' + told.replace('\n', ' ')[-160:] + ' | ' + again.replace('\n', ' ')[-160:]); check(f'after a restore {m} of {n} things are here', m == n); start(7); shot('restored')
 
+def aloud():
+    """Read aloud, stopped at once, then read to the end. The last chapter is spoken in a few seconds: whoever takes a picture first finds nothing left to stop."""
+    voice = sh('cmd package query-services --brief -a android.intent.action.TTS_SERVICE', ok=False); voice = next((l.strip() for l in voice.splitlines() if '/' in l), ''); said = lambda: int(sh('logcat -d | grep -c "Synthesis request"', ok=False) or 0); bound = lambda: APP in sh('dumpsys activity services ' + voice.split('/')[0], ok=False)
+    if not voice: note('NOT LOOKED AT: this phone has no voice at all, nothing can be read aloud'); return
+    note(f'the voice of this phone: {voice}'); before = said(); tap('Read aloud'); e = wait('Stop reading aloud', 6); check('while it reads, the button stops it', e is not None)
+    if e: x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(1.5); check('stopped, the button reads aloud again', find('Read aloud') is not None and find('Stop reading aloud') is None)
+    tap('Read aloud'); time.sleep(2); shot('aloud'); t = time.time(); check('at the end of the text it stops by itself', wait('Read aloud', 60) is not None); n = said() - before; check(f'the voice was asked for {n} pieces in {time.time() - t:.0f} s', n >= 4); time.sleep(1); check('and afterwards it is let go', not bound())
 def stays(p):
     """The sheet opened over the search and holds something begun earlier, so no field has the focus. Letters and a space from a real keyboard must neither close it nor reach the search behind it."""
     if not find('Start afresh'): return
@@ -462,16 +469,18 @@ def stays(p):
     tap('Start afresh', 3, need=False); time.sleep(1.5)
 def call(*how):
     """Why did GitHub's phone vanish when the hour of the call was opened? The same sheet again and again, with and without what went before, and what the machine below the phone does meanwhile. still: nothing tilts; sky: first another sheet that tilts just the same but holds no dial."""
-    run('sudo apt-get install -y gdb', 200); log = subprocess.Popen([SDK + 'platform-tools/adb', '-s', SERIAL, 'logcat', '-v', 'time'], stdout=open(OUT + 'logcat.txt', 'w')); say = watch(); host('host-before')
+    log = subprocess.Popen([SDK + 'platform-tools/adb', '-s', SERIAL, 'logcat', '-v', 'time'], stdout=open(OUT + 'logcat.txt', 'w')); say = watch(); host('host-before')
     seed(files='aloud' in how, **{k: True for k in ('still', 'sound') if k in how}); start(8)
     if 'aloud' in how: go('read', 'f8', 6); tap('Read aloud'); time.sleep(8); sh('input keyevent BACK'); time.sleep(3)
-    go('you', pause=4); down_to('When it calls', 4); shot('you')
-    for k, words in enumerate((['Sky'] * 6 if 'sky' in how else []) + ['When it calls'] * 6):
+    go('you', pause=4); down_to('When it calls', 4); shot('you'); 'gdb' in how and follow(); parts = lambda: f'{sh("dumpsys SurfaceFlinger --list | grep -c " + APP, ok=False)} surfaces, {sh("ls /proc/$(pidof " + APP + ")/fd | wc -l", ok=False)} open files, {sh("ls /proc/$(pidof " + APP + ")/task | wc -l", ok=False)} threads'; memory('before'); note('before: ' + parts())
+    for k, words in enumerate((['Sky'] * 6 if 'sky' in how else []) + ['When it calls'] * (30 if 'leak' in how else 6)):
         name = f'sheet {k}, {words}'; e = find(words); x, y, X, Y = box(e); say(name); t = time.time(); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(1.6)
         try: b = adb('exec-out', 'screencap', '-p', raw=True, t=20); open(OUT + f'sheet-{k}.png', 'wb').write(b); note(f'{name}: there after {time.time() - t:.1f} s'); busy(f'while {name} is open'); sh('input keyevent BACK', t=30); time.sleep(1.5)
         except Exception as e:
-            say('no answer'); wrong.append(f'{name}: the phone does not answer any more.'); print(wrong[-1], repr(e)[:200], flush=True); host('host-hangs'); stacks('stacks'); say('stacks taken'); gone(150); host('host-after'); say('the end'); log.kill(); sys.exit(f'{wrong[-1]} Its program ended with {gone()}.')
-    keep('frames.txt', sh('dumpsys gfxinfo ' + APP, ok=False)); memory('after all sheets'); host('host-after'); log.kill()
+            say('no answer'); wrong.append(f'{name}: the phone does not answer any more.'); print(wrong[-1], repr(e)[:200], flush=True); host('host-hangs'); gone(150); host('host-after'); say('the end'); log.kill(); sys.exit(f'{wrong[-1]} Its program ended with {gone()}.')
+    # Nothing moves in an open sheet, and the birds behind it sit down after a while: then the phone has nothing to do.
+    tap('When it calls'); time.sleep(4); pid = sh('pidof ' + APP); keep('threads-early.txt', sh(f'top -H -b -n 2 -d 5 -p {pid} | grep -v " 0.0 "', ok=False)); time.sleep(75); keep('threads-late.txt', sh(f'top -H -b -n 2 -d 5 -p {pid} | grep -v " 0.0 "', ok=False)); shot('sheet-rests'); busy('while the sheet has been open for over a minute') < 3 or wrong.append('An open sheet does not come to rest.')
+    keep('frames.txt', sh('dumpsys gfxinfo ' + APP, ok=False)); memory('after all sheets'); note('after: ' + parts()); host('host-after'); log.kill()
 NOTES = [ # what somebody kept, the words of which one belongs into a good question or its answer, and whether only the large model is asked
     ('Why bridges have gaps', 'Steel grows when it gets warm. A bridge of one hundred metres is about four centimetres longer in summer than in winter. The gap at its end gives it room; without the gap it would bend or push its supports away.', 'gap|summer|longer|warm|heat|expan|centimet', False),
     ('Sourdough at night', 'A cold night in the fridge slows the yeast but not the bacteria that make acid. That is why bread that rose slowly in the cold tastes more sour than bread that rose for three hours in a warm kitchen.', 'sour|cold|yeast|bacteria|acid|slow', False),
