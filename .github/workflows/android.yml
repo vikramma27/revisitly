@@ -1,4 +1,4 @@
-# The Android app: tests its rules, builds it (once to look into, once small as it is given away), then photographs it on a phone without a window.
+# The Android app: tests its rules, builds it (as it is given away, and once more with a screen for the photographer), then photographs it on a phone without a window.
 name: Android
 on:
   push: { branches: [android, rebuild], paths: ["android/**", "web/world/**", "tests/**", "tools/device/**", ".github/workflows/android.yml", ".github/workflows/phone.yml"] }
@@ -23,8 +23,8 @@ jobs:
       - name: Apps
         working-directory: android
         run: |
-          ./gradlew --console=plain :app:assembleDebug :app:assembleRelease
-          mkdir -p ../out; cp app/build/outputs/apk/debug/*.apk ../out/revisitly-debug.apk; cp app/build/outputs/apk/release/*.apk ../out/revisitly.apk; ls -l ../out
+          ./gradlew --console=plain :app:assembleRelease :app:assembleBench
+          mkdir -p ../out; cp app/build/outputs/apk/release/*.apk ../out/revisitly.apk; cp app/build/outputs/apk/bench/*.apk ../out/bench.apk; ls -l ../out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: apps, path: out, retention-days: 14 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

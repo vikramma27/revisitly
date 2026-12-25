@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name="com.revisitly.app.Bench"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Revisitly"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|fontScale|uiMode"/>
+    </application>
+</manifest>

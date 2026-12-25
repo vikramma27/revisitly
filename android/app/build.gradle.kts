@@ -13,6 +13,8 @@ android {
     }
     buildTypes {
         release { isMinifyEnabled = true; isShrinkResources = false; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "rules.pro"); signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug") }
+        // The same small app with the photographer's screen in it (src/bench). It is never given away.
+        create("bench") { initWith(getByName("release")); applicationIdSuffix = ".bench"; signingConfig = signingConfigs.getByName("debug"); matchingFallbacks += "release" }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17; isCoreLibraryDesugaringEnabled = true }
