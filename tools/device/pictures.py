@@ -1,7 +1,7 @@
 """Photographs the world on an emulator without a window and measures what it costs. Only for GitHub's machines: python3 tools/device/pictures.py APK OUT"""
 import os, re, subprocess, sys, time
-SDK = (os.environ.get('ANDROID_HOME') or os.environ['ANDROID_SDK_ROOT']).rstrip('/') + '/'; SERIAL = 'emulator-5580'; APP = 'com.revisitly.app'
-APK, OUT = sys.argv[1], sys.argv[2].rstrip('/') + '/'; os.makedirs(OUT, exist_ok=True)
+SDK = (os.environ.get('ANDROID_HOME') or os.environ['ANDROID_SDK_ROOT']).rstrip('/') + '/'; SERIAL = 'emulator-5580'; APP = 'com.revisitly.app.bench'; SCREEN = APP + '/com.revisitly.app.Bench' # the build made for this: src/bench
+APK, OUT = sys.argv[1], sys.argv[2].rstrip('/') + '/'; os.makedirs(OUT, exist_ok=True); wrong = []
 
 def adb(*a, raw=False, ok=True, t=90):
     r = subprocess.run([SDK + 'platform-tools/adb', '-s', SERIAL, *a], capture_output=True, timeout=t)
@@ -35,12 +35,14 @@ def said(word, most=90):
         time.sleep(.5)
     print('   it never said', word, adb('logcat', '-d', '-b', 'crash', ok=False)[-1500:], flush=True); return ''
 def start(**extras):
-    adb('logcat', '-c', ok=False); e = ''.join(f" --ef {k} {v}" if isinstance(v, (int, float)) else f" --es {k} {v}" for k, v in extras.items()); r = sh(f'am start -W -S -n {APP}/.MainActivity{e}'); m = re.search(r'TotalTime: (\d+)', r); return int(m[1]) if m else 0
+    adb('logcat', '-c', ok=False); e = ''.join(f" --ef {k} {v}" if isinstance(v, (int, float)) else f" --es {k} {v}" for k, v in extras.items()); r = sh(f'am start -W -S -n {SCREEN}{e}'); m = re.search(r'TotalTime: (\d+)', r); return int(m[1]) if m else 0
 def shot(name): open(OUT + name + '.png', 'wb').write(adb('exec-out', 'screencap', '-p', raw=True)); print(name, flush=True)
-def picture(name, **extras): start(**extras); print(said('set:')); shot(name)
+def picture(name, **extras):
+    start(**extras); l = said('set:', 40); print(l); shot(name)
+    if not l: wrong.append(name + ' never came to stand still.')
 
 def main():
-    boot(); adb('install', '-r', APK, t=300); wrong = []
+    boot(); adb('install', '-r', APK, t=300)
     for h in (6.4, 11, 18.2, 22): picture(f'hour-{h:g}', hour=h, at=0)
     for at in (.02, .09, .18, .27, .36, .45, .54, .63, .72, .81, 1.03, 1.25, 1.47, 1.69): picture(f'fold-{at:.2f}', hour=9, do='fold', at=at)
     for at in (.02, .2, .4, .6, .8, .95): picture(f'unfold-{at:.2f}', hour=9, do='unfold', at=at)
@@ -54,7 +56,7 @@ def main():
     for k in range(8): shot(f'live-fold-{k}')
     time.sleep(6); keep('memory-after-fold.txt', sh('dumpsys meminfo ' + APP)); keep('pictures.txt', sh('dumpsys gfxinfo ' + APP)); keep('live.txt', adb('logcat', '-d', '-s', 'World:I'))
     start(hour=9, do='unfold'); print(said('set:')); time.sleep(5); shot('live-unfold')
-    sh('input keyevent HOME'); time.sleep(4); keep('memory-away.txt', sh('dumpsys meminfo ' + APP)); sh(f'am start -n {APP}/.MainActivity'); time.sleep(4); shot('back-again')
+    sh('input keyevent HOME'); time.sleep(4); keep('memory-away.txt', sh('dumpsys meminfo ' + APP)); sh(f'am start -n {SCREEN}'); time.sleep(4); shot('back-again')
     start(do='check', hour=9); print(said('check end', 60)); checks = adb('logcat', '-d', '-s', 'World:I'); keep('checks.txt', checks); print(checks)
     if 'check library: true' not in checks or 'check end: true' not in checks: wrong.append('The checks of the app did not pass.')
     crash = adb('logcat', '-d', '-b', 'crash', ok=False); keep('crash.txt', crash); keep('errors.txt', adb('logcat', '-d', '*:E', ok=False)); keep('start.txt', f'ms until the first picture: {first}'); print('ms until the first picture', first)

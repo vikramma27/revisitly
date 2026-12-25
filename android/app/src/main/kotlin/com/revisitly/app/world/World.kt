@@ -88,7 +88,8 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
             else max(0, (if (busy) 10 else 30) - (now - asked))
         if (d == 0L) asked = now; idle = d > 60; return d
     }
-    private fun waiting(): Boolean { for (i in heroes.indices) if (!heroes[i].begun) return true; return false }
+    /** The front layer is not there yet, or nobody has seen its first picture: the word that it is on the screen may come before the drawing thread has noted it, then the next picture brings it. */
+    private fun waiting(): Boolean { for (i in heroes.indices) { val h = heroes[i]; if (!h.begun || h.front && !h.told) return true }; return false }
     /** One step on, and what is to be drawn. The painter calls it once for every picture. */
     @Synchronized fun frame(s: Shot) {
         if (still) { if (dirty || !settled) settle() } else if (frozen) { for (i in heroes.indices.reversed()) { val x = heroes[i]; if (!x.begun && (x.ready || !hasFront)) { begin(x); heroStep(x, 0.0) } }; look(); spots() } else {
