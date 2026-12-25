@@ -5,7 +5,7 @@ on:
     inputs:
       file: { description: "The app in the artifact `apps`", type: string, default: bench.apk }
       id: { description: "Its name for Android", type: string, default: com.revisitly.app.bench }
-      parts: { type: string, default: '["world", "minute", "rooms", "things", "hands", "kept", "wide", "land"]' }
+      parts: { type: string, default: '["world", "minute", "rooms", "things", "hands", "kept", "daily", "wide", "land"]' }
   workflow_dispatch:
     inputs:
       run: { description: "Number of the Android run whose app is photographed", required: true }
@@ -19,7 +19,7 @@ jobs:
   pictures:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { part: "${{ fromJSON(inputs.parts || '[\"world\", \"minute\", \"rooms\", \"things\", \"hands\", \"kept\", \"wide\", \"land\"]') }}" } }
+    strategy: { fail-fast: false, matrix: { part: "${{ fromJSON(inputs.parts || '[\"world\", \"minute\", \"rooms\", \"things\", \"hands\", \"kept\", \"daily\", \"wide\", \"land\"]') }}" } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8

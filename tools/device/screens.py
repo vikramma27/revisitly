@@ -1,5 +1,5 @@
 """Uses the app on GitHub's phone as a person would, photographs every screen and measures what it costs: python3 tools/device/screens.py APK OUT PART
-Parts: minute (the first minute), rooms (every page, by day and by night), things (every kind of file, opened), hands (saving, sharing, revisiting, leaving and coming back), kept (nothing gets lost: what was begun, picked, recorded, brought along; a new day, a full phone), wide (all of it on a phone held sideways, on a tablet and on a small phone), land (after a year)."""
+Parts: minute (the first minute), rooms (every page, by day and by night), things (every kind of file, opened), hands (saving, sharing, revisiting, leaving and coming back), kept (nothing gets lost: what was begun, picked, recorded, brought along; a new day, a full phone), daily (topics, another day, other apps, the call, the home screen, everything out and back), wide (all of it on a phone held sideways, on a tablet and on a small phone), land (after a year)."""
 import json, xml.etree.ElementTree as ET, tempfile, zipfile, datetime
 from phone import *
 PART = sys.argv[3]; MAIN = APP + '/com.revisitly.app.MainActivity'; SHARE = APP + '/com.revisitly.app.ShareActivity'; HOME = f'/data/data/{APP}/'; D = 86_400_000; THINGS = os.path.join(os.path.dirname(__file__), '../../tests/things/')
@@ -363,6 +363,76 @@ def kept():
     finally: sh('rm -f /data/local/tmp/full /data/local/tmp/more /data/local/tmp/last')
     check('as soon as there is room everything is kept', wait('There is room again', 40) is not None); shot('room-again'); time.sleep(1); check('what was written on a full phone is in the library', 'Written on a full phone' in sh(f'cat {HOME}files/library.json'))
 
+def lib_now(): sh('input keyevent 0', ok=False); time.sleep(1.6); return json.loads(sh(f'cat {HOME}files/library.json'))
+def prefs_now(): time.sleep(.8); return sh(f'cat {HOME}shared_prefs/revisitly.xml')
+def down_to(words, most=6):
+    """Scrolls until these words stand clear of the bar."""
+    for _ in range(most):
+        e = find(words)
+        if e and box(e)[3] < 1370: return e
+        scroll()
+    return find(words)
+def daily():
+    """What stands around the pages: topics, another day, deleting, marks, reading aloud, other apps, the call, the piece on the home screen, and the way out and back with everything."""
+    now = int(sh('date +%s')) * 1000; lib = library(True); lib['items']['y0'] = dict(id='y0', at=now - 30 * D, topic='t2', kind='note', title='Sourdough smells of apples when it is ripe', url='', note='', tags=[], log=[[now - 20 * D, 0], [now - 12 * D, 0], [now - 5 * D, 0]], returnAt=now - 1000, t={'returnAt': now}); total = len(lib['items']); bench = APP.endswith('.bench'); seed(files=True, lib=lib); start(8)
+    # A topic: made, given a day, filled, deleted, brought back.
+    go('library', pause=4); down_to('New topic', 9); tap('New topic'); time.sleep(1.5); field('The new topic'); write('Night sky'); time.sleep(.8); sh('input keyevent BACK'); time.sleep(1.2); shot('topic-new'); tap('Choose a day'); time.sleep(1.8); shot('topic-day'); sh('input keyevent BACK'); time.sleep(1.2); tap('Make it'); time.sleep(4); shot('topic-made'); t = next((k for k, x in lib_now()['topics'].items() if x['name'] == 'Night sky'), None); check('a new topic is kept', t is not None)
+    go('item', 'i4', 4); tap('Change the topic'); time.sleep(1.5); shot('topic-choose'); tap('Night sky'); time.sleep(1.5); check('a thing moves to another topic', lib_now()['items']['i4']['topic'] == t)
+    if t:
+        go('topic', t, 4); tap('Change this topic'); time.sleep(1.5); down_to('Delete this topic', 3); tap('Delete this topic'); time.sleep(1.5); shot('topic-delete'); tap('Move everything to Bread'); check('deleting a topic can be taken back', answer('Deleted.', 'Undo', 'topic-deleted')); time.sleep(1.5); l = lib_now(); check('the topic and what was in it are as before', not l['topics'][t].get('del') and l['items']['i4']['topic'] == t)
+    # One thing: another day, copied, shared, deleted, asked about.
+    go('item', 'i5', 4); down_to('Another day', 4); was = lib_now()['items']['i5'].get('returnAt', 0); tap('Another day'); time.sleep(1.6); shot('another-day'); tap('In a week'); time.sleep(.6); tap('Let it fly'); check('another day can be taken back', answer('Comes back', 'Undo', 'another-day-said')); time.sleep(1); check('it returns when it did before', lib_now()['items']['i5'].get('returnAt', 0) == was)
+    go('item', 'i5', 4); tap('Turn it over', need=False) or (down_to('On the back', 3), tap('On the back')); time.sleep(2); tap('Suggest a question'); check('a question is suggested from its own words', wait('A suggestion', 12) is not None); shot('suggested'); check('and it is kept', bool(lib_now()['items']['i5'].get('ask'))); sh('input keyevent BACK'); time.sleep(1.5)
+    go('item', 'i3', 4); tap('More'); time.sleep(1.4); shot('more'); tap('Copy the address'); check('an address is copied', wait('Copied.', 5) is not None); go('save', pause=4); sh('input keyevent BACK'); time.sleep(1); tap('Paste'); time.sleep(2); check('and pasted into a new page', any('how-pipe-supports-work' in f for f in fields())); shot('pasted'); tap('Start afresh', 3, need=False); leave()
+    go('item', 'i3', 4); tap('More'); time.sleep(1.4); tap('Share it'); time.sleep(4); top = sh('dumpsys activity activities | grep -E "ResumedActivity|topResumed"', ok=False); check('the phone\'s own share menu opens', 'hooser' in top or 'esolver' in top); shot('shared-on'); sh('input keyevent BACK'); time.sleep(2)
+    go('item', 'i7', 4); tap('More'); time.sleep(1.4); tap('Delete'); check('deleting can be taken back', answer('Deleted.', 'Undo', 'deleted')); time.sleep(1); check('and the thing is there again', not lib_now()['items']['i7'].get('del'))
+    go('item', 'y0', 4); down_to('Revisit now', 4); tap('Revisit now'); time.sleep(3.5); shot('three-times-skipped'); check('what was skipped three times is asked whether it may leave', find('Just keep it') is not None and find('Let it go') is not None); tap('Just keep it'); time.sleep(3); check('it stays and does not return', lib_now()['items']['y0'].get('still') is True); tap('Back to today', 6, need=False); time.sleep(2)
+    # In a book: the contents, a mark, a voice.
+    go('read', 'f8', 6); tap('Contents'); time.sleep(1.5); shot('contents'); tap('The swift'); time.sleep(2); shot('contents-there'); tap('Mark this place'); check('a place is marked', wait('Marked:', 5) is not None); shot('marked'); check('and the mark is kept', len(lib_now()['items']['f8'].get('marks', [])) == 1); tap('Read aloud'); time.sleep(5); loud = find('Stop reading aloud') is not None; note(f'it reads aloud: {loud}, the phone has the voices {sh("settings get secure tts_default_synth", ok=False)}, {len(sh("pm list packages | grep -i tts", ok=False).split())} packages'); shot('aloud'); loud and tap('Stop reading aloud'); sh('input keyevent BACK'); time.sleep(2); go('item', 'f8', 4); down_to('The swift', 3); shot('mark-on-its-page')
+    # From other apps: marked words, two files at once.
+    sh(f"am start -n {SHARE} -a android.intent.action.PROCESS_TEXT -t text/plain --es android.intent.extra.PROCESS_TEXT 'A\\ heron\\ stands\\ still\\ for\\ an\\ hour'"); time.sleep(5); shot('marked-words'); tap('Fold it and let it fly'); time.sleep(5); check('words marked in another app are kept', any('heron stands still for an hour' in i.get('title', '') + i.get('note', '') for i in lib_now()['items'].values())); total += 1
+    if bench:
+        for f in ('manual.pdf', 'hills.jpg'): adb('push', THINGS + f, HOME + 'cache/' + f)
+        sh(f'chown $(stat -c %U:%G {HOME}) {HOME}cache/manual.pdf {HOME}cache/hills.jpg; restorecon -R {HOME}cache'); sh(f'am start -n {APP}/com.revisitly.app.Bench --es do many'); time.sleep(7); shot('two-files'); check('two files shared at once are both there', find('2 files, each becomes a bird of its own') is not None); before = len(lib_now()['items']); tap('Fold it and let it fly'); time.sleep(6); after = len(lib_now()['items']); check('each becomes a thing of its own', after == before + 2); total += after - before
+    # Camera and photos of the phone itself; whatever they do, the page is still there afterwards.
+    adb('push', THINGS + 'hills.jpg', '/sdcard/Pictures/hills.jpg'); sh('content call --uri content://media --method scan_volume --arg external_primary', ok=False); time.sleep(2); go('save', pause=4); tap('Start afresh', 2, need=False); sh('input keyevent BACK'); time.sleep(1); tap('Photos'); time.sleep(5); shot('photos'); e = find('Photo taken') or find('Photo,')
+    if e: x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(2); tap('Done', 2, need=False); tap('Add', 2, need=False); time.sleep(3); check('a photo is taken over', find('It stays on this phone') is not None); shot('photo-chosen'); tap('Take it out', 4, need=False); time.sleep(1)
+    else: note('NOT LOOKED AT: the photo chooser shows no photo'); sh('input keyevent BACK'); time.sleep(2)
+    tap('Camera'); time.sleep(6); shot('camera'); note('camera: ' + sh('dumpsys activity activities | grep -m1 topResumed', ok=False)[-90:]); sh('input keyevent 27'); time.sleep(4); shot('camera-taken'); tap('Done', 4, need=False); time.sleep(4); note(f'a photo from the camera: {find("It stays on this phone") is not None}'); shot('camera-back'); find('Fold it and let it fly') or (sh('input keyevent BACK'), time.sleep(2)); check('after the camera the page is still there', find('Fold it and let it fly') is not None); tap('Take it out', 3, need=False); time.sleep(1); leave()
+    # How it feels.
+    go('you', pause=4); down_to('Sounds'); tap('Sounds'); check('sounds are switched on', 'name="sound" value="true"' in prefs_now()); tap('How many a day'); time.sleep(1.2); tap('At most 3'); check('three a day', 'name="limit" value="3"' in prefs_now()); tap('How many a day'); time.sleep(1.2); tap('At most 7'); time.sleep(1); tap('Less movement'); check('less movement is switched on', 'name="still" value="true"' in prefs_now()); tap('Less movement'); time.sleep(1)
+    # The call: once a day, only when something came back, also after the phone was started anew.
+    alarm = lambda: 'com.revisitly.app.CALL' in sh('dumpsys alarm', ok=False, t=60); tap('When it calls'); time.sleep(1.6); shot('call-hour'); tap('Call at 8:00'); time.sleep(1.5); tap('Allow', 2, need=False); check('the hour of the call is kept', 'name="call" value="480"' in prefs_now()); check('the phone knows when to call', alarm()); sh('am force-stop ' + APP); time.sleep(2); check('(without the app it does not)', not alarm()); sh(f'am broadcast -a android.intent.action.BOOT_COMPLETED -n {APP}/com.revisitly.app.Reminder --include-stopped-packages', ok=False); time.sleep(5); check('after a new start of the phone it knows again', alarm())
+    sh('input keyevent HOME'); t = datetime.datetime.fromtimestamp(int(sh('date +%s')), datetime.timezone.utc) + datetime.timedelta(days=1); sh('date ' + t.strftime('%m%d0905%Y.00'), ok=False); told = ''
+    for _ in range(30):
+        time.sleep(4); told = sh(f'dumpsys notification --noredact | grep -A40 "pkg={APP}" | grep -m1 android.title', ok=False)
+        if told: break
+    check(f'the next morning it calls: {told.strip()}', 'came back' in told); sh('cmd statusbar expand-notifications'); time.sleep(3); shot('call'); e = find('Unfold them') or find('came back')
+    if e: x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(7); shot('call-answered'); check('the call leads to what came back', find('Stop here') is not None or find('came back') is not None); tap('Stop here', 3, need=False); time.sleep(2)
+    # On the home screen: what one sees when the icon is held, and the piece of the world.
+    sh('input keyevent HOME'); time.sleep(2); sh('input swipe 360 1300 360 300 300'); time.sleep(3); e = find('Revisitly')
+    if e: x, y, X, Y = box(e); sh(f'input swipe {(x + X) // 2} {(y + Y) // 2} {(x + X) // 2} {(y + Y) // 2} 1200'); time.sleep(2); shot('icon-held'); short = [w for w in ('Save', 'Unfold', 'Search') if find(w)]; note(f'held, the icon offers {short}'); bench or check('the icon offers its three short ways', len(short) == 3)
+    sh('input keyevent HOME'); time.sleep(1.5)
+    if bench:
+        sh(f'am start -n {APP}/com.revisitly.app.Bench --es do pin'); time.sleep(5); shot('widget-asked'); (tap('Add to home screen', 6, need=False) or tap('Add automatically', 3, need=False) or tap('Add', 3)); time.sleep(4); sh('input keyevent HOME'); time.sleep(4); have = sh(f'dumpsys appwidget | grep -c "{APP}/com.revisitly.app.Widget"', ok=False); note(f'widgets known to the phone: {have}')
+        for k in range(3):
+            if find('came back') or find('All quiet today'): break
+            sh('input swipe 620 700 100 700 250'); time.sleep(2)
+        shot('widget'); e = find('things came back') or find('thing came back'); check('the widget says what came back', e is not None)
+        if e: x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(7); shot('widget-touched'); check('a touch on it leads to what came back', find('Stop here') is not None); tap('Stop here', 3, need=False)
+    # Everything goes out into one file, the phone is emptied, and everything comes back.
+    sh('rm -f /sdcard/Download/revisitly-*'); start(5); go('you', pause=4); n = sum(1 for i in lib_now()['items'].values() if not i.get('del')); down_to('Take everything with you'); tap('Take everything with you'); time.sleep(4); shot('out-where'); tap('SAVE', 8, need=False) or tap('Save', 4); check('everything goes into one file', wait('Everything is in that file now', 40) is not None); shot('out-done'); out = sh('ls /sdcard/Download/revisitly-*.zip', ok=False).split('\n')[0]; d = tempfile.mkdtemp() + '/'; adb('pull', out, d + 'all.zip', ok=False)
+    try: z = zipfile.ZipFile(d + 'all.zip'); names = z.namelist(); check(f'the file holds {n} things, their files and a page to read', len([i for i in json.loads(z.read('library.json'))['library']['items'].values() if not i.get('del')]) == n and z.read(next(x for x in names if x.endswith('/manual.pdf'))) == open(THINGS + 'manual.pdf', 'rb').read() and 'My library' in z.read('library.html').decode())
+    except Exception as e: check(f'the file can be opened ({e!r})', False)
+    down_to('Remove everything', 8); tap('Remove everything'); time.sleep(1.5); shot('empty-asked'); tap('Yes, remove it all'); time.sleep(5); shot('emptied'); left = sh(f'ls {HOME}files/things | wc -l', ok=False); check(f'nothing is left on the phone ({left} files)', left.strip() in ('0', '') and 'Origami' not in sh(f'cat {HOME}files/library.json', ok=False))
+    go('you', pause=4); down_to('Bring things along'); tap('Bring things along')
+    if pick(out.split('/')[-1]): check('everything comes back from the file', wait('brought back', 40) is not None); shot('all-back'); time.sleep(3); check('every thing and every file is here again', sum(1 for i in lib_now()['items'].values() if not i.get('del')) == n and int(sh(f'stat -c %s {HOME}files/things/f2', ok=False) or 0) == os.path.getsize(THINGS + 'manual.pdf'))
+    # Bookmarks of a browser.
+    open(d + 'bookmarks.html', 'w').write('<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p><DT><H3>Physics</H3><DL><p>' + ''.join(f'<DT><A HREF="https://example.org/{k}" ADD_DATE="1700000000">Light number {k}</A>' for k in range(4)) + '</DL></DL>'); adb('push', d + 'bookmarks.html', '/sdcard/Download/bookmarks.html'); sh('content call --uri content://media --method scan_volume --arg external_primary', ok=False); time.sleep(2); go('you', pause=3); down_to('Bring things along'); tap('Bring things along')
+    if pick('bookmarks.html'): check('bookmarks come along', wait('4 links brought along', 15) is not None); shot('bookmarks')
+    # The phone's own backup: what a new phone gets.
+    time.sleep(3); sh('input keyevent HOME'); time.sleep(3); sh('bmgr enable true', ok=False); sh('bmgr transport com.android.localtransport/.LocalTransport', ok=False); told = sh('bmgr backupnow ' + APP, ok=False, t=180); n = len(lib_now()['items']); sh('pm clear ' + APP); time.sleep(2); again = sh('bmgr restore 1 ' + APP, ok=False, t=180); time.sleep(3); got = sh(f'cat {HOME}files/library.json', ok=False); m = len(json.loads(got)['items']) if got.startswith('{') else 0; note('backup: ' + told.replace('\n', ' ')[-160:] + ' | ' + again.replace('\n', ' ')[-160:]); check(f'after a restore {m} of {n} things are here', m == n); start(7); shot('restored')
+
 def look_around(p, files=True):
     """The pages that matter, on whatever window there is now. [p]: how the pictures are called."""
     go('today', pause=5); shot(p + 'today'); whole('Unfold', p + 'today'); climb_here(p); go('library'); shot(p + 'library'); go('topic', 't0'); shot(p + 'topic'); scroll(); shot(p + 'topic-down'); go('item', 'i0'); shot(p + 'item'); whole('Read it', p + 'item'); go('item', 'i4'); shot(p + 'thought'); go('you'); shot(p + 'you')
@@ -389,7 +459,7 @@ def wide():
     sh('wm size 720x1280'); sh('wm density 360'); sh('settings put system font_scale 1.3'); time.sleep(5); seed(files=True); start(8); look_around('small-'); sh('settings put system font_scale 1.0'); sh('wm size reset'); sh('wm density reset')
 
 boot(); adb('root', ok=False); time.sleep(4); adb('wait-for-device'); sh('settings put global auto_time 0'); sh('settings put secure show_ime_with_hard_keyboard 1'); sh("date $(date +%m%d)0940$(date +%Y).00", ok=False); adb('install', '-r', '-g' if PART != 'minute' else '-t', APK, t=300)
-try: dict(minute=minute, rooms=rooms, things=things, hands=hands, kept=kept, wide=wide, land=land)[PART]()
+try: dict(minute=minute, rooms=rooms, things=things, hands=hands, kept=kept, daily=daily, wide=wide, land=land)[PART]()
 except Exception as e:
     import traceback; traceback.print_exc(); wrong.append(f'The script stopped: {e!r}'); shot('stopped')
 done()
