@@ -119,8 +119,8 @@ class CoreTest {
         } } }
     @Test fun answered() {
         val q = "Which loan first?"; val a = "The one with the highest interest."; val good = Words.Question(q, a)
-        for (s in listOf("Q: $q\nA: $a", "Q: $q A: $a", "**Q:** $q\n**A:** $a", "Question: $q\n\nAnswer: $a", "$q\nA: $a", "Here it is:\n\nQ: $q\nA: $a\n\nQ: Another?\nA: No.", "Q: \"$q\"\nA: \"$a\"", "Q:$q\nA:$a", "q: $q\na: $a", "Q: $q\nA: $a Q: More? A: No.")) assertEquals(s, good, Words.answered(s))
-        for (s in listOf("BANANA", "", "Q: $q", "I cannot do that.\nA: no", "A: $a", "Q:\nA: $a", "Q: $q\nA:")) assertNull(s, Words.answered(s))
+        for (s in listOf("Q: $q\nA: $a", "Q: $q A: $a", "**Q:** $q\n**A:** $a", "Question: $q\n\nAnswer: $a", "$q\nA: $a", "$q\n$a", "$q\n\n\"$a\"", "Q: $q\n$a", "Here is one:\n$q\n$a", "Here it is:\n\nQ: $q\nA: $a\n\nQ: Another?\nA: No.", "Q: \"$q\"\nA: \"$a\"", "Q:$q\nA:$a", "q: $q\na: $a", "Q: $q\nA: $a Q: More? A: No.")) assertEquals(s, good, Words.answered(s))
+        for (s in listOf("BANANA", "", "Q: $q", q, a, "$q\nAnd why is that so?", "BANANA\n$a", "I cannot do that.\nA: no", "A: $a", "Q:\nA: $a", "Q: $q\nA:")) assertNull(s, Words.answered(s))
         assertEquals(Words.Question("கொக்கு எப்படி வேட்டையாடும்?", "அசையாமல் நின்று"), Words.answered("Q: கொக்கு எப்படி வேட்டையாடும்?\nA: அசையாமல் நின்று"))
     }
     @Test fun broken() { for ((bytes, name) in listOf(byteArrayOf(1, 2, 3) to "a.docx", byteArrayOf(0x50, 0x4b, 3, 4, 0, 0) to "a.xlsx", File(REPO, "tests/things/loads.xlsx").readBytes().let { it.copyOf(it.size / 2) } to "half.xlsx", byteArrayOf(0xd0.toByte(), 0xcf.toByte()) to "locked.xlsx")) try { Unpack.open(bytes, name); fail(name) } catch (e: Closed) { assertTrue(e.message!!.startsWith("This file")) } }

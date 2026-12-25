@@ -1,0 +1,19 @@
+# Speaks the lines of the promotion films (promo/voice/lines.json) with a free voice model on GitHub's machine, and checks by listening that they can be understood.
+name: Voice
+on:
+  push: { branches: [promo], paths: ["promo/voice/**", ".github/workflows/voice.yml"] }
+  workflow_dispatch: {}
+permissions: { contents: read }
+jobs:
+  speak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Speak and listen
+        run: |
+          py=$(ls -d /opt/hostedtoolcache/Python/3.1[23].*/x64/bin/python3 | sort -V | tail -1); "$py" -V; "$py" -m venv "$RUNNER_TEMP/v"; "$RUNNER_TEMP/v/bin/pip" -q install "kokoro-onnx==0.6.1" "faster-whisper==1.2.1"; cd "$RUNNER_TEMP"
+          for f in kokoro-v1.0.onnx voices-v1.0.bin; do curl -sSfLO --retry 4 "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f"; done
+          v/bin/python "$GITHUB_WORKSPACE/promo/voice/speak.py" "$GITHUB_WORKSPACE/promo/voice/lines.json" "$GITHUB_WORKSPACE/out" kokoro-v1.0.onnx voices-v1.0.bin
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: voice, path: out, retention-days: 14 }

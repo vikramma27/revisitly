@@ -94,12 +94,17 @@ object Words {
     }
     data class Question(val ask: String, val answer: String)
     private val ASKS = Regex("(^|\\s)(Q|q|Question)\\s?[:：]\\s*"); private val SAYS = Regex("(^|[\\s?.!…।？。])(A|a|Answer)\\s?[:：]\\s*")
-    /** Reads what a small language model wrote. It was asked for two lines, "Q: …" and "A: …", but it also writes both in one line, leaves the first sign out, or adds stars and quotes. */
+    /** Reads what a small language model wrote. It was asked for two lines, "Q: …" and "A: …", but it also writes both in one line, leaves one or both signs out, or adds stars and quotes. */
     fun answered(said: String): Question? {
-        val t = said.replace("*", "").trim().take(1500); val q = ASKS.find(t); val from = if (q == null) 0 else q.range.last + 1; val a = SAYS.find(t, from) ?: return null
+        val t = said.replace("*", "").trim().take(1500); val q = ASKS.find(t); val from = if (q == null) 0 else q.range.last + 1; val a = SAYS.find(t, from) ?: return plain(t.substring(from))
         val end = a.range.first + if (a.groupValues[1].isBlank()) 0 else 1; val asked = t.substring(from, end).trim(); val ask = (if (q == null) asked.lines().last() else asked).replace(Regex("\\s+"), " ").trim('"', '“', '”', ' ')
         val rest = t.substring(a.range.last + 1); val told = rest.substring(0, ASKS.find(rest)?.range?.first ?: rest.length).trim().lines().first().trim('"', '“', '”', ' ')
         return if (ask.length !in 5..399 || told.isEmpty() || told.length > 399 || q == null && ask.last() !in "?？") null else Question(ask, told)
+    }
+    /** Two lines without any sign: a question, and below it what is to be said. */
+    private fun plain(said: String): Question? {
+        val all = said.lines().map { it.replace(Regex("\\s+"), " ").trim('"', '“', '”', ' ') }.filter { it.isNotEmpty() }; val k = all.indexOfFirst { it.last() in "?？" }; val told = all.getOrNull(k + 1)
+        return if (k < 0 || told == null || all[k].length !in 5..399 || told.length > 399 || told.last() in "?？") null else Question(all[k], told)
     }
     /** A question from the person's own words: the key word of the best sentence is left out. null when there is too little. */
     fun questionFrom(note: String, title: String = ""): Question? {

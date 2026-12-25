@@ -203,7 +203,7 @@ def rooms():
     if not find('On the back'): scroll()
     if tap('On the back'): shot('turning'); time.sleep(1.4); shot('item-back'); sh('input keyevent BACK'); time.sleep(1.4); shot('item-front-again')
     if not find('Origami'): go('item', 'i0')
-    go('search'); shot('search'); up = field('The search'); write('pipe'); time.sleep(2.5); shot('search-pipe')
+    go('search'); shot('search'); up = field('The search'); write('pipe'); time.sleep(2.5); shot('search-pipe'); second = find('Call it a loop only'); y = box(second)[3] if second else 9999; note(f'searching: the second match ends at {y} of 1560, the keyboard begins at about 990'); y < 1000 or wrong.append('Searching: what was found is hidden by the keyboard.')
     if up: sh('input keyevent BACK'); time.sleep(1.5); shot('search-found')
     sh('input keyevent BACK'); go('you'); shot('you'); scroll(); shot('you-down'); scroll(3); shot('you-end'); keep('pictures.txt', sh('dumpsys gfxinfo ' + APP)); memory('after all rooms'); tidy('after all rooms')
     sky('night'); start(9); shot('night-today'); go('library'); shot('night-library'); go('item', 'i3'); shot('night-item'); go('you'); shot('night-you')
