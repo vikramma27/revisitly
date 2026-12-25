@@ -66,7 +66,7 @@ class Brain(private val c: Context, private val scope: CoroutineScope) {
     suspend fun look() {
         val m = model ?: return; if (state == State.CHECKING || state == State.HERE) return; if (withContext(Dispatchers.IO) { file(m).length() == m.size }) { state = State.HERE; return }
         val id = sp.getLong("get", -1); if (id < 0) return
-        val now = withContext(Dispatchers.IO) { runCatching { dm.query(DownloadManager.Query().setFilterById(id))?.use { q -> if (!q.moveToFirst()) null else { fun n(k: String) = q.getLong(q.getColumnIndexOrThrow(k)); Triple(n(DownloadManager.COLUMN_STATUS).toInt(), n(DownloadManager.COLUMN_REASON).toInt(), n(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR) to q.getString(q.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))) } } }.getOrNull() }
+        val now = withContext(Dispatchers.IO) { runCatching { dm.query(DownloadManager.Query().setFilterById(id))?.use { q -> if (!q.moveToFirst()) null else { val n = { k: String -> q.getLong(q.getColumnIndexOrThrow(k)) }; Triple(n(DownloadManager.COLUMN_STATUS).toInt(), n(DownloadManager.COLUMN_REASON).toInt(), n(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR) to q.getString(q.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))) } } }.getOrNull() }
         if (now == null) { drop(); return } // stopped in the list of downloads
         val (s, reason, more) = now; val (bytes, where) = more; share = (bytes.toFloat() / m.size).coerceIn(0f, 1f)
         when (s) {
