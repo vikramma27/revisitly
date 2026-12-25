@@ -197,6 +197,7 @@ def rooms():
     sh('input keyevent BACK'); go('you'); shot('you'); scroll(); shot('you-down'); scroll(3); shot('you-end'); keep('pictures.txt', sh('dumpsys gfxinfo ' + APP)); memory('after all rooms'); tidy('after all rooms')
     sky('night'); start(9); shot('night-today'); go('library'); shot('night-library'); go('item', 'i3'); shot('night-item'); go('you'); shot('night-you')
     sh('settings put system font_scale 1.3'); start(6); go('today'); shot('large-today'); go('item', 'i3'); shot('large-item'); go('library'); shot('large-library'); sh('settings put system font_scale 1.0')
+    if not APP.endswith('.bench'): return # what follows needs the photographer's screen, which a release does not have
     # The phone's own AI: this emulator has none, so the photographer says that it is there.
     sky('day'); sh(f'am start -n {APP}/com.revisitly.app.Bench --es do mind'); time.sleep(4); go('you', pause=5); scroll()
     for _ in range(4):
