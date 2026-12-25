@@ -93,7 +93,7 @@ function face(k) { const key = world.w + '/' + world.h; if (key !== facesFor) { 
 const VIEW = { noon: [3.8, 2, .62], evening: [4, 0, .6], wake: [4, 0, .6] };
 function where() {
   const v = innerHeight, things = box('#things'), five = box(rims.five), leave = box('#leave'), zero = box(rims.zero), night = box('#zero'), next = things.top > -120 ? 'film' : things.bottom < v + 70 && five.bottom > -20 ? 'noon' : leave.top < v + 30 && zero.bottom > 0 ? 'evening' : night.bottom < v + 90 ? 'wake' : '', bar = $('.top');
-  const paper = things.top + 100 < 34 && things.bottom > 60 || five.top + 120 < 34 && box('#leave .inner').bottom > 60, dark = zero.bottom < 60 && night.bottom > 60; bar.classList.toggle('on-paper', paper); bar.classList.toggle('on-dark', dark); bar.classList.toggle('shy', things.top < 90 && night.bottom > 0);
+  const paper = things.top + 100 < 34 && things.bottom > 60 || five.top + 120 < 34 && box('#leave .inner').bottom > 60, dark = zero.bottom < 60 && night.bottom > 60; bar.classList.toggle('on-paper', paper); bar.classList.toggle('on-dark', dark); const words = box('#morning h2'); bar.classList.toggle('shy', things.top < 90 && night.bottom > 0 || words.top < 66 && words.bottom > 0);
   if (!world) return; if (next !== phase) { phase = next; if (next) enter(next); }
   if (next === 'wake') { const c = world.cam; c.horizon.to = box('#morning').bottom < v * 1.6 ? .97 : .60; if (!still) $('.wake h2').style.opacity = smooth(.62, .95, dawn()).toFixed(3); }
   if (!still) world.perch(next === 'noon' && five.top < v * .92 ? seats(five) : []); if (next) world.start(); else world.stop();
