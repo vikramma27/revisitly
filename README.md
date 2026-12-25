@@ -18,6 +18,7 @@ Links, videos, files and thoughts fold into paper birds. They fly off over the m
 - **Asks for you**: the question comes from your own words. If you like, an AI on the phone writes it: fetched once, free, and from then on without internet.
 - **Lets go**: skip something three times and it asks whether it may leave.
 - **Is yours**: everything stays on your device and leaves in one file that opens without this app.
+- **Travels with you, if you want**: sign in with Google and your phone and your browser share one library, through a hidden folder in your own Google Drive. Titles, notes and dates travel; the files themselves stay on the device you saved them with.
 
 It is free, has no advertising, no tracking and no server of its own. [Privacy](https://vikramma27.github.io/revisitly/privacy.html)
 
