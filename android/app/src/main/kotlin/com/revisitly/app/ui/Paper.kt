@@ -21,6 +21,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
@@ -34,7 +35,7 @@ import androidx.compose.ui.unit.*
 import com.revisitly.app.R
 
 /** Paper, ink and one typeface. The same values as web/base.css. */
-@Immutable data class Look(val paper: Color, val well: Color, val press: Color, val ink: Color, val ink2: Color, val ink3: Color, val line: Color, val onInk: Color, val good: Color, val bad: Color, val over: Color, val onOver: Color, val night: Float)
+@Immutable data class Look(val paper: Color, val well: Color, val press: Color, val ink: Color, val ink2: Color, val ink3: Color, val line: Color, val onInk: Color, val good: Color, val bad: Color, val over: Color, val onOver: Color, val night: Float) { val crease get() = lerp(Color(0xFFBFCBC6), Color(0xFF37585F), night); val lit get() = lerp(Color.White, Color(0xFF17343A), night); val lamp get() = night > .5f }
 private val DAY = Look(Color(0xFFFCFCFA), Color(0xFFEFF2EE), Color(0xFFE4E9E4), Color(0xFF10211F), Color(0xFF475855), Color(0xFF61706C), Color(0xFFDCE3DE), Color(0xFFFCFCFA), Color(0xFF1E6B4A), Color(0xFFB3301A), Color(0xFF10211F), Color(0xFFFCFCFA), 0f)
 private val NIGHT = Look(Color(0xFF0F252A), Color(0xFF18343A), Color(0xFF214249), Color(0xFFEDF5F2), Color(0xFFB7C8C4), Color(0xFF93A8A3), Color(0xFF27454C), Color(0xFF0B1D21), Color(0xFF7FD3A8), Color(0xFFFF9481), Color(0xFFF1F7F4), Color(0xFF10211F), 1f)
 fun lookAt(k: Float): Look { if (k <= 0f) return DAY; if (k >= 1f) return NIGHT; val a = DAY; val b = NIGHT; fun m(x: Color, y: Color) = lerp(x, y, k); return Look(m(a.paper, b.paper), m(a.well, b.well), m(a.press, b.press), m(a.ink, b.ink), m(a.ink2, b.ink2), m(a.ink3, b.ink3), m(a.line, b.line), m(a.onInk, b.onInk), m(a.good, b.good), m(a.bad, b.bad), m(a.over, b.over), m(a.onOver, b.onOver), k) }
@@ -49,7 +50,7 @@ private val DYE_NIGHT = listOf(Color(0xFFFF8468), Color(0xFFF5B53D), Color(0xFFA
 fun Look.dye(paper: Int) = lerp(DYE_DAY[paper and 7], DYE_NIGHT[paper and 7], night)
 
 @OptIn(ExperimentalTextApi::class) private fun face(w: Int, flare: Float) = Font(R.font.commissioner, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w), FontVariation.Setting("FLAR", flare)))
-private val Plain = FontFamily(listOf(300, 440, 540, 600, 680).map { face(it, 0f) })
+private val Plain = FontFamily(listOf(300, 440, 540, 620, 680).map { face(it, 0f) })
 private val Flared = FontFamily(listOf(300, 560, 620).map { face(it, 100f) })
 @Composable fun type(size: Float = 17f, weight: Int = 440, color: Color = look.ink, cut: Boolean = false, height: Float = if (cut) 1.06f else 1.42f, align: TextAlign = TextAlign.Unspecified, under: Boolean = false) = TextStyle(color, size.sp, FontWeight(weight), fontFamily = if (cut) Flared else Plain, letterSpacing = if (cut) (-.022).em else TextUnit.Unspecified, lineHeight = height.em, textAlign = align, textDecoration = if (under) TextDecoration.Underline else null, platformStyle = PlatformTextStyle(includeFontPadding = false))
 @Composable fun T(text: String, modifier: Modifier = Modifier, size: Float = 17f, weight: Int = 440, color: Color = look.ink, cut: Boolean = false, lines: Int = Int.MAX_VALUE, align: TextAlign = TextAlign.Unspecified, height: Float = if (cut) 1.06f else 1.42f, under: Boolean = false) = BasicText(text, modifier, type(size, weight, color, cut, height, align, under), overflow = TextOverflow.Ellipsis, maxLines = lines)
@@ -79,33 +80,40 @@ private val poses by lazy { mapOf(Pose.SIT to SIT, Pose.FLY to FLYING, Pose.FLAT
 @Composable fun BirdSign(paper: Int, pose: Pose = Pose.SIT, size: Dp = 28.dp, modifier: Modifier = Modifier) { val c = SHEETS[paper and 7]; val tones = remember(paper) { listOf(lerp(c, Color(0xFF10211F), .34f), c, lerp(c, Color.White, .42f)) }; Canvas(modifier.size(size)) { scale(this.size.width / 24f, Offset.Zero) { for ((t, p) in poses.getValue(pose)) { drawPath(p, tones[t]); drawPath(p, tones[t], style = Stroke(.25f, join = StrokeJoin.Round)) } } } }
 
 enum class Kind { MAIN, PLAIN, TEXT, SOFT }
-@Composable fun Btn(text: String, modifier: Modifier = Modifier, kind: Kind = Kind.PLAIN, sign: String? = null, enabled: Boolean = true, bad: Boolean = false, onClick: () -> Unit) {
-    val l = look; val ink = if (bad) l.bad else if (kind == Kind.MAIN) l.onInk else l.ink; val back = when (kind) { Kind.MAIN -> l.ink; Kind.PLAIN -> l.well; Kind.SOFT -> l.paper.copy(alpha = .62f); Kind.TEXT -> Color.Transparent }
-    Row(modifier.tap(enabled = enabled, onClick = onClick).graphicsLayer { alpha = if (enabled) 1f else .45f }.then(if (kind == Kind.TEXT) Modifier else Modifier.background(back, CutShape(13.dp))).heightIn(min = if (kind == Kind.TEXT) 48.dp else 52.dp).padding(horizontal = if (kind == Kind.TEXT) 4.dp else 18.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { if (sign != null) Sign(sign, 20.dp, ink); T(text, weight = 600, color = ink, height = 1.2f, align = TextAlign.Center) }
+/** One fold down the middle: one half in the light, the other in the shade. */
+fun DrawScope.pleat(night: Float, strong: Float = 1f) { val w = size.width; val h = size.height; val a = Path().apply { moveTo(0f, 0f); lineTo(w * .53f, 0f); lineTo(w * .47f, h); lineTo(0f, h); close() }; val b = Path().apply { moveTo(w * .53f, 0f); lineTo(w, 0f); lineTo(w, h); lineTo(w * .47f, h); close() }
+    val dark = if (night > .5f) Color.White else Color(0xFF143438); drawPath(a, Brush.horizontalGradient(listOf(dark.copy(alpha = .10f * strong), dark.copy(alpha = .035f * strong)), 0f, w / 2)); drawPath(b, Brush.horizontalGradient(listOf(dark.copy(alpha = .12f * strong), dark.copy(alpha = .06f * strong)), w / 2, w)) }
+@Composable fun Btn(text: String, modifier: Modifier = Modifier, kind: Kind = Kind.PLAIN, sign: String? = null, enabled: Boolean = true, bad: Boolean = false, dye: Color = DYE.current, onClick: () -> Unit) {
+    val l = look; val ink = if (bad) l.bad else if (kind == Kind.MAIN) (if (l.night > .5f) Color(0xFF0B1D21) else Color.White) else l.ink
+    Row(modifier.tap(enabled = enabled, onClick = onClick).graphicsLayer { alpha = if (enabled) 1f else .45f }.then(if (kind == Kind.TEXT) Modifier else Modifier.clip(CutShape(13.dp)).background(if (kind == Kind.MAIN) dye else if (kind == Kind.SOFT) l.paper else Color.Transparent).drawBehind { pleat(l.night, if (kind == Kind.MAIN) .8f else 1f) }).heightIn(min = if (kind == Kind.TEXT) 48.dp else 54.dp).padding(horizontal = if (kind == Kind.TEXT) 4.dp else 16.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { if (sign != null) Sign(sign, 22.dp, ink); T(text, weight = 620, color = ink, height = 1.2f, align = TextAlign.Center, under = kind == Kind.TEXT) }
 }
+/** The colour of the topic a page is about: its buttons and marks carry it. */
+val DYE = compositionLocalOf { Color(0xFFC5341A) }
+@Composable fun Dyed(paper: Int, body: @Composable () -> Unit) = CompositionLocalProvider(DYE provides look.dye(paper), content = body)
 @Composable fun Link(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) = Box(modifier.tap(enabled = enabled, onClick = onClick).heightIn(min = 44.dp), Alignment.CenterStart) { T(text, weight = 600, under = true) }
-@Composable fun Round(sign: String, label: String, modifier: Modifier = Modifier, color: Color = look.ink, onClick: () -> Unit) = Box(modifier.size(48.dp).tap(label, onClick = onClick).semantics { contentDescription = label }, Alignment.Center) { Sign(sign, color = color) }
+@Composable fun Round(sign: String, label: String, modifier: Modifier = Modifier, color: Color = look.ink, paper: Boolean = false, onClick: () -> Unit) { val l = look; Box(modifier.size(48.dp).tap(label, onClick = onClick).semantics { contentDescription = label }.then(if (paper) Modifier.background(l.paper, CutShape(11.dp)) else Modifier), Alignment.Center) { Sign(sign, color = color) } }
 @Composable fun Chip(text: String, on: Boolean = false, choice: Boolean = true, lead: (@Composable (Color) -> Unit)? = null, onClick: () -> Unit) {
-    val l = look; val back by animateColorAsState(if (on) l.ink else l.well, tween(180), label = "chip"); val ink = if (on) l.onInk else l.ink
+    val l = look; val back by animateColorAsState(if (on) l.ink else lerp(Color(0xFFEDEFEC), Color(0xFF1D3A40), l.night), tween(180), label = "chip"); val ink = if (on) l.onInk else l.ink
     Row(Modifier.tap(role = if (choice) Role.RadioButton else Role.Button, onClick = onClick).then(if (choice) Modifier.semantics { selected = on } else Modifier).background(back, CutShape(9.dp)).heightIn(min = 44.dp).padding(horizontal = 14.dp, vertical = 8.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) { lead?.invoke(ink); T(text, size = 16f, weight = 540, color = ink, lines = 1) }
 }
 
 /** Where a person writes. */
-@Composable fun Field(value: String, onChange: (String) -> Unit, label: String, hint: String, modifier: Modifier = Modifier, show: Boolean = true, single: Boolean = false, style: TextStyle = type(), bare: Boolean = false, least: Int = 1, most: Int = Int.MAX_VALUE, dye: Color = look.ink, focus: FocusRequester? = null, keys: KeyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences), done: KeyboardActions = KeyboardActions.Default, after: (@Composable () -> Unit)? = null) {
+@Composable fun Field(value: String, onChange: (String) -> Unit, label: String, hint: String, modifier: Modifier = Modifier, show: Boolean = true, single: Boolean = false, style: TextStyle = type(), bare: Boolean = false, least: Int = 1, most: Int = Int.MAX_VALUE, dye: Color = DYE.current, focus: FocusRequester? = null, keys: KeyboardOptions = KeyboardOptions(capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences), done: KeyboardActions = KeyboardActions.Default, after: (@Composable () -> Unit)? = null) {
     val s = remember { MutableInteractionSource() }; val on by s.collectIsFocusedAsState(); val l = look; val line by animateColorAsState(if (on) dye else Color.Transparent, tween(180), label = "field")
     Column(modifier, Arrangement.spacedBy(7.dp)) {
         if (show) Section(label)
         BasicTextField(value, onChange, Modifier.fillMaxWidth().then(if (focus != null) Modifier.focusRequester(focus) else Modifier).semantics { contentDescription = label }, textStyle = style, singleLine = single, minLines = least, maxLines = if (single) 1 else most, interactionSource = s, cursorBrush = SolidColor(l.ink), keyboardOptions = keys, keyboardActions = done) { inner ->
-            Box((if (bare) Modifier.padding(vertical = 4.dp) else Modifier.background(l.well).drawBehind { drawRect(line, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) }.heightIn(min = 50.dp).padding(horizontal = 14.dp, vertical = 13.dp)).fillMaxWidth(), Alignment.CenterStart) { if (value.isEmpty()) BasicText(hint, style = style.copy(color = l.ink3)); inner() }
+            Box((if (bare) Modifier.padding(vertical = 4.dp) else Modifier.drawBehind { val y = size.height - 1.5.dp.toPx(); drawRect(l.crease, Offset(0f, y), Size(size.width, 1.5.dp.toPx())); drawRect(l.lit, Offset(0f, y + 1.5.dp.toPx()), Size(size.width, 1.dp.toPx())); drawRect(line, Offset(0f, y - 1.dp.toPx()), Size(size.width, 2.5.dp.toPx())) }.heightIn(min = 50.dp).padding(vertical = 11.dp)).fillMaxWidth(), Alignment.CenterStart) { if (value.isEmpty()) BasicText(hint, style = style.copy(color = l.ink3)); inner() }
         }
         after?.invoke()
     }
 }
-/** One line of a list. */
-@Composable fun Line(title: String, small: String?, modifier: Modifier = Modifier, lead: @Composable () -> Unit, tail: (@Composable () -> Unit)? = null, weight: Int = 600, ink: Color = look.ink, first: Boolean = false, onClick: () -> Unit) {
-    val line = look.line
-    Row(modifier.fillMaxWidth().drawBehind { if (!first) drawRect(line, Offset(10.dp.toPx(), 0f), Size(size.width - 20.dp.toPx(), 1.dp.toPx())) }.tap(sink = 1.dp, onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 10.dp, vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        lead(); Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { T(title, weight = weight, color = ink, lines = 2, height = 1.3f); if (!small.isNullOrEmpty()) Small(small, color = if (ink == look.ink) look.ink2 else ink) }; tail?.invoke()
+/** One line of a list is one side of an accordion fold: every other one lies in the light. */
+fun Modifier.fold(k: Int, night: Float) = drawBehind { val even = k % 2 == 1; val top: Color; val low: Color; if (night > .5f) { top = if (even) Color.Black.copy(alpha = .16f) else Color(0xFF96CDCD).copy(alpha = .07f); low = if (even) Color(0xFF96CDCD).copy(alpha = .06f) else Color.Black.copy(alpha = .22f) } else { top = Color(0xFF143438).copy(alpha = .015f); low = Color(0xFF143438).copy(alpha = if (even) .025f else .085f) }; drawRect(Brush.verticalGradient(listOf(top, low))) }
+@Composable fun Line(title: String, small: String?, k: Int = 0, modifier: Modifier = Modifier, lead: @Composable () -> Unit, tail: (@Composable () -> Unit)? = null, weight: Int = 620, ink: Color = look.ink, onClick: () -> Unit) {
+    val n = look.night
+    Row(modifier.fillMaxWidth().fold(k, n).tap(sink = 1.dp, onClick = onClick).heightIn(min = 64.dp).padding(horizontal = 24.dp, vertical = 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        lead(); Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) { T(title, weight = weight, color = ink, lines = 2, height = 1.28f); if (!small.isNullOrEmpty()) Small(small, color = if (ink == look.ink) look.ink2 else ink, lines = 3) }; tail?.invoke()
     }
 }
 @Composable fun Flip(on: Boolean) { val x by animateFloatAsState(if (on) 1f else 0f, tween(220), label = "flip"); val l = look; Canvas(Modifier.size(46.dp, 26.dp)) { drawPath(cutPath(size, 7.dp.toPx()), lerp(l.ink3, l.good, x)); val s = 18.dp.toPx(); drawRect(l.paper, Offset(4.dp.toPx() + x * 20.dp.toPx(), 4.dp.toPx()), Size(s, s)) } }

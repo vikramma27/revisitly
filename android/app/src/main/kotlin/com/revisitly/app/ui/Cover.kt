@@ -1,0 +1,129 @@
+package com.revisitly.app.ui
+
+import android.content.Context
+import android.graphics.*
+import android.graphics.fonts.Font
+import android.graphics.fonts.FontFamily
+import com.revisitly.app.R
+import com.revisitly.app.core.*
+import com.revisitly.app.data.Known
+import kotlin.math.*
+
+/**
+ * The face of every saved thing: a square of paper that shows what it is. The same picture is used in lists, on the page, and printed on the bird that is folded from it.
+ * The same as web/app/cover.js.
+ */
+object Cover {
+    val SHEET = intArrayOf(0xFFEE5434.toInt(), 0xFFF6AE22.toInt(), 0xFF86AD3E.toInt(), 0xFF17A39D.toInt(), 0xFF3F78EA.toInt(), 0xFFC9487F.toInt(), 0xFFFFA9B4.toInt(), 0xFF7F97A3.toInt())
+    const val INK = 0xFF10211F.toInt(); const val PAPER = 0xFFFCFCFA.toInt(); private const val WHITE = -1
+    private lateinit var app: Context; private val faces = HashMap<Int, Typeface>()
+    fun ready(c: Context) { app = c.applicationContext }
+    /** The typeface in one weight. Made once. */
+    fun face(weight: Int): Typeface = synchronized(faces) { faces.getOrPut(weight) { runCatching { Typeface.CustomFallbackBuilder(FontFamily.Builder(Font.Builder(app.resources, R.font.commissioner).setFontVariationSettings("'wght' $weight").setWeight(weight.coerceIn(1, 1000)).build()).build()).setSystemFallback("sans-serif").build() }.getOrDefault(Typeface.DEFAULT) } }
+    fun tint(a: Int, b: Int, t: Double): Int { fun m(s: Int): Int { val x = a shr s and 255; val y = b shr s and 255; return (x + (y - x) * t).roundToInt() }; return Color.rgb(m(16), m(8), m(0)) }
+    fun colour(s: String, or: Int): Int = if (s.isEmpty()) or else runCatching { Color.parseColor(s) }.getOrDefault(or)
+
+    /** A pen with one paint for words and one for areas; it belongs to one drawing. */
+    class Pen(val c: Canvas) {
+        val word = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG); val area = Paint(Paint.ANTI_ALIAS_FLAG); val photo = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+        fun font(weight: Int, z: Double, ink: Int, spread: Double = 0.0) { word.typeface = face(weight); word.textSize = z.toFloat(); word.color = ink; word.letterSpacing = spread.toFloat(); word.textAlign = Paint.Align.LEFT }
+        fun wide(s: String) = word.measureText(s).toDouble()
+        fun say(s: String, x: Double, y: Double, most: Double = 0.0) { val t = if (most > 0 && wide(s) > most) s.take(word.breakText(s, true, most.toFloat(), null)) else s; c.drawText(t, x.toFloat(), y.toFloat(), word) }
+        fun box(x: Double, y: Double, w: Double, h: Double, ink: Int) { area.color = ink; c.drawRect(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat(), area) }
+        fun poly(ink: Int, vararg p: Double) { area.color = ink; val q = Path(); for (k in p.indices step 2) if (k == 0) q.moveTo(p[0].toFloat(), p[1].toFloat()) else q.lineTo(p[k].toFloat(), p[k + 1].toFloat()); q.close(); c.drawPath(q, area) }
+        fun put(b: Bitmap, x: Double, y: Double, w: Double, h: Double) = c.drawBitmap(b, null, RectF(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat()), photo)
+        /** A picture that fills its place; faces are more often above the middle. */
+        fun fill(b: Bitmap, x: Double, y: Double, w: Double, h: Double, high: Double = .42) { val k = max(w / b.width, h / b.height); val sw = w / k; val sh = h / k; val l = (b.width - sw) / 2; val t = (b.height - sh) * high; c.drawBitmap(b, Rect(l.roundToInt(), t.roundToInt(), (l + sw).roundToInt(), (t + sh).roundToInt()), RectF(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat()), photo) }
+        inline fun within(f: () -> Unit) { val n = c.save(); try { f() } finally { c.restoreToCount(n) } }
+        fun shadow(x: Double, y: Double, w: Double, h: Double, blur: Double, dx: Double, dy: Double, ink: Int, under: Int) { area.color = ink; area.setShadowLayer(blur.toFloat() / 2, dx.toFloat(), dy.toFloat(), under); c.drawRect(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat(), area); area.clearShadowLayer() }
+
+        /** Breaks words into lines of at most w. Very long words are cut. */
+        fun wrap(text: String, w: Double, most: Int = 99): List<String> {
+            val out = ArrayList<String>()
+            for (para in text.split('\n')) { var line = ""
+                for (one in para.split(SPACE)) { if (one.isEmpty()) continue; var word = one; if (line.isNotEmpty() && wide("$line $word") > w) { out += line; line = "" }
+                    while (word.length > 1 && wide(word) > w) { val n = max(1, word.word(w)); out += word.take(n); word = word.drop(n); if (out.size > most) return out }
+                    line = if (line.isEmpty()) word else "$line $word"; if (out.size > most) return out }
+                if (line.isNotEmpty()) out += line }
+            return out
+        }
+        private fun String.word(w: Double) = word.breakText(this, true, w.toFloat(), null)
+        /** The largest letters with which the text fits its place. Gives where it ends. */
+        fun fit(text: String, left: Double, top: Double, w: Double, h: Double, big: Double, small: Double, weight: Int = 640, lead: Double = 1.04, ink: Int = INK): Double {
+            var z = big; var lines: List<String>
+            while (true) { font(weight, z, ink, if (weight > 560) -.022 else -.004); lines = wrap(text, w); if (z <= small || lines.size * z * lead <= h && !(z > small * 1.2 && lines.withIndex().any { (k, l) -> k > 0 && l.length < 4 && " $l" !in text && "\n$l" !in text })) break; z = max(small, z * .93) }
+            val room = max(1, floor(h / (z * lead)).toInt()); if (lines.size > room) lines = lines.take(room).mapIndexed { k, l -> if (k == room - 1) l.trimEnd(' ', ',', '.', ';', ':') + " …" else l }
+            lines.forEachIndexed { k, l -> say(l, left, top + z * (.8 + k * lead)) }; return top + lines.size * z * lead
+        }
+    }
+    private val SPACE = Regex("\\s+")
+
+    /** Sheets lying on top of each other, the uppermost drawn by [f]. */
+    private fun Pen.pile(s: Double, left: Double, top: Double, w: Double, h: Double, f: (Double, Double) -> Unit) {
+        box(left + s * .045, top + s * .025, w, h, tint(PAPER, INK, .30)); box(left + s * .022, top + s * .012, w, h, tint(PAPER, INK, .16)); shadow(left, top, w, h, s * .05, 0.0, s * .02, PAPER, 0x57081818)
+        within { c.clipRect(left.toFloat(), top.toFloat(), (left + w).toFloat(), (top + h).toFloat()); c.translate(left.toFloat(), top.toFloat()); f(w, h) }
+    }
+    private fun Pen.page(w: Double, h: Double, lines: List<String>, title: String) {
+        var y = h * .07; val m = w * .09; if (title.isNotEmpty()) y = fit(title, m, y, w - 2 * m, h * .3, w * .1, w * .05) + h * .03; font(430, w * .042, tint(INK, PAPER, .22))
+        for (t in lines) { for (l in wrap(t, w - 2 * m, 30)) { if (y > h) return; say(l, m, y + w * .04); y += w * .06 }; y += w * .025 }
+    }
+    /** One slide of a presentation. */
+    fun slide(c: Canvas, s: Slide, w: Double, h: Double, base: String, pictures: Map<String, Bitmap>) {
+        val p = Pen(c); val ink = colour(base, Color.BLACK); p.box(0.0, 0.0, w, h, colour(s.bg, WHITE))
+        for (o in s.items) { val x = o.x * w; val y = o.y * h; val wide = o.w * w; val high = o.h * h; if (o.fill.isNotEmpty()) p.box(x, y, wide, high, colour(o.fill, WHITE))
+            if (o.src.isNotEmpty()) { pictures[o.src]?.let { p.put(it, x, y, wide, high) }; continue }
+            val cells = o.cells; if (cells != null) { val n = max(1, cells.maxOfOrNull { it.size } ?: 1); val rh = high / max(1, cells.size); cells.forEachIndexed { k, r -> p.box(x, y + k * rh, wide, rh, if (k == 0) 0xD110211F.toInt() else if (k % 2 == 1) 0x0D10211F else 0x1A10211F); r.forEachIndexed { q, t -> p.font(if (k > 0) 430 else 640, min(rh * .5, h * .045), if (k > 0) ink else PAPER); p.say(t, x + wide / n * q + w * .012, y + (k + .66) * rh, wide / n - w * .02) } }; continue }
+            class L(val l: String, val y: Double, val z: Double, val p: Para, val dent: Double, val first: Boolean)
+            var k = 1.0; var lines = ArrayList<L>(); fun lay(): Double { var d = 0.0; lines = ArrayList(); for (q in o.ps.orEmpty()) { val z = q.z * h * k; val dent = q.d * h * .05 + if (q.bu) z * .9 else 0.0; p.font(if (q.b) 700 else 430, z, ink); p.wrap(q.t, wide - dent - w * .02).forEachIndexed { n, l -> lines += L(l, d + z * .92, z, q, dent, n == 0); d += z * 1.18 }; d += z * .16 }; return d }
+            var tall = lay(); if (tall > high && high > h * .05) { k = max(.45, high / tall); tall = lay(); k = max(.4, k * min(1.0, high / tall)); tall = lay() }
+            val top = y + when (o.v) { "c" -> max(0.0, (high - tall) / 2); "b" -> max(0.0, high - tall); else -> 0.0 }
+            for (l in lines) { p.font(if (l.p.b) 700 else 430, l.z, colour(l.p.ink, ink)); val ww = p.wide(l.l); p.say(l.l, when (l.p.al) { "c" -> x + (wide - ww) / 2; "r" -> x + wide - w * .01 - ww; else -> x + l.dent + w * .01 }, top + l.y); if (l.p.bu && l.first && l.p.al.isEmpty()) p.box(x + l.dent - l.z * .62 + w * .01, top + l.y - l.z * .4, l.z * .2, l.z * .2, colour(l.p.ink, ink)) }
+        }
+    }
+    private val NUMBER = Regex("^[^a-zA-Z]*\\d[^a-zA-Z]*$")
+    /** The first corner of a table, with the letters and numbers around it. */
+    private fun Pen.grid(w: Double, h: Double, rows: List<List<String>>, dye: Int) {
+        val rh = h / 9.4; val first = w * .11; val cw = w * .30; box(0.0, 0.0, w, h, PAPER); box(0.0, 0.0, w, rh, tint(PAPER, INK, .07)); box(0.0, 0.0, first, h, tint(PAPER, INK, .07)); box(first, rh, w, rh, dye)
+        for (r in 0 until 9) for (q in 0 until 4) { val t = rows.getOrNull(r)?.getOrNull(q); if (t.isNullOrEmpty()) continue; font(if (r > 0) 440 else 660, rh * .43, INK); val x = first + q * cw; within { c.clipRect(x.toFloat(), 0f, (x + cw - 3).toFloat(), h.toFloat()); say(t, if (r > 0 && NUMBER.matches(t)) x + cw * .92 - wide(t) else x + cw * .07, rh * (r + 1.66)) } }
+        font(520, rh * .36, tint(INK, PAPER, .38)); for (q in 0 until 4) { val t = Unpack.colName(q); say(t, first + (q + .5) * cw - wide(t) / 2, rh * .64) }; for (r in 0 until 9) { val t = "${r + 1}"; say(t, first / 2 - wide(t) / 2, rh * (r + 1.63)) }
+        val thin = max(1.0, w / 500); for (r in 1 until 10) box(0.0, r * rh, w, thin, 0x2110211F); for (q in 0 until 4) box(first + q * cw, 0.0, thin, h, 0x2110211F)
+    }
+    /** A recording: paper folded as deep as the sound. at: how much has been heard (0 to 1). */
+    fun pleats(p: Pen, w: Double, h: Double, wave: List<Int>, dye: Int, at: Double = -1.0, night: Boolean = false) {
+        val n = wave.size.takeIf { it > 0 } ?: 48; val s = w / n; val mid = h / 2
+        for (k in 0 until n) { val a = max(.05, if (wave.isNotEmpty()) wave[k] / 255.0 else .18 + .62 * abs(sin(k * .55) * cos(k * .23))) * h * .48; val x = k * s; val on = at < 0 || (k + .5) / n <= at
+            val light = if (on) tint(dye, WHITE, .22) else if (night) 0xFF35565E.toInt() else 0xFFD9E1DC.toInt(); val dark = if (on) tint(dye, INK, .26) else if (night) 0xFF27454C.toInt() else 0xFFC3CFC9.toInt()
+            p.poly(light, x, mid - a * .62, x + s / 2, mid - a, x + s / 2, mid + a, x, mid + a * .62); p.poly(dark, x + s / 2, mid - a, x + s, mid - a * .62, x + s, mid + a * .62, x + s / 2, mid + a) }
+    }
+    private val HOLE = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+    /** Holes along both edges, as in a film. through: the light of the sky falls in. */
+    private fun Pen.holes(s: Double, through: Boolean, ink: Int) { if (through) area.xfermode = HOLE; for (k in 0 until 8) for (x in doubleArrayOf(s * .022, s * .918)) box(x, s * (.034 + k * .125), s * .06, s * .058, ink); area.xfermode = null }
+
+    /** Paints the cover of thing [i] into a square of [s]. [known]: what is known about it, [img]: its picture, [paper]: 0 to 7, [through]: real holes. */
+    fun paint(c: Canvas, s: Double, i: Item, known: Known?, img: Bitmap?, paper: Int, through: Boolean = false) = with(Pen(c)) { within {
+        val L = known ?: Known.NONE; val kind = Kinds.sort(i).let { if (L.pages > 0 && it == "page") "pdf" else it }; val dye = SHEET[paper and 7]; val deep = tint(dye, INK, .16); val pale = tint(dye, WHITE, .24); val title = i.title.ifBlank { i.note.ifBlank { L.title.ifBlank { Words.site(i.url).ifBlank { i.file } } } }.trim(); val m = s * .085
+        c.clipRect(0f, 0f, s.toFloat(), s.toFloat()); box(0.0, 0.0, s, s, dye)
+        fun giant(t: String, z: Double) { font(760, s * z, deep); say(t, s * 1.04 - wide(t), s * 1.03) }; fun foot(t: String) { font(600, s * .052, INK); say(t, m, s - m, s - 2 * m) }
+        when {
+            kind == "thought" -> { box(0.0, 0.0, s, s, PAPER); fit(title, m, m, s - 2 * m, s * .76, s * .19, s * .062); poly(dye, s, s * .80, s, s, s * .80, s); poly(pale, s, s * .80, s * .80, s, s * .81, s * .81) }
+            kind == "video" -> { if (img != null) { box(0.0, 0.0, s, s, INK); within { c.clipRect((s * .1).toFloat(), 0f, (s * .9).toFloat(), s.toFloat()); fill(img, s * .1, 0.0, s * .8, s) } } else { box(0.0, 0.0, s * .1, s, deep); box(s * .9, 0.0, s * .1, s, deep); poly(deep, s * .56, s * .56, s * .86, s * .74, s * .56, s * .92); fit(title, s * .15, m, s * .7, s * .52, s * .13, s * .055) }
+                holes(s, through, if (img != null) PAPER else pale); if (L.secs > 0) { val t = Kinds.clockOf(L.secs); font(640, s * .06, PAPER); val w = wide(t); box(s * .9 - w - s * .06, s * .9, w + s * .06, s * .1, INK); say(t, s * .87 - w, s * .97) } }
+            kind == "audio" -> { if (img != null) { fill(img, 0.0, 0.0, s, s); box(0.0, 0.0, s, s, 0x5910211F) } else fit(title, m, m, s - 2 * m, s * .34, s * .11, s * .055); within { c.translate(0f, (s * .5).toFloat()); pleats(this, s, s * .46, L.wave, if (img != null) PAPER else tint(dye, INK, .24)) }; if (L.secs > 0) { val t = Kinds.clockOf(L.secs); font(640, s * .055, if (img != null) PAPER else INK); say(t, s - m - wide(t), s * .5) } }
+            kind == "table" -> if (L.grid.isNotEmpty()) grid(s, s, L.grid, dye) else { grid(s, s, emptyList(), dye); fit(title, s * .15, s * .28, s * .76, s * .5, s * .12, s * .06) }
+            kind == "pdf" || kind == "words" || kind == "text" -> { val w = s * .74; val h = if (img != null) w * min(1.5, img.height.toDouble() / img.width) else w * 1.3; pile(s, s * .12, s * .1, w, h) { a, b -> if (img != null) put(img, 0.0, 0.0, a, b) else page(a, b, L.lines.ifEmpty { listOf(". . .") }, if (L.lines.firstOrNull()?.startsWith(title.take(12)) == true) "" else title) } }
+            kind == "slides" -> { val w = s * .8; val h = w / (if (L.ratio > 0) L.ratio else 4 / 3.0); pile(s, s * .08, (s - h) * .42, w, h) { a, b -> if (img != null) put(img, 0.0, 0.0, a, b) else fit(title, a * .08, b * .2, a * .84, b * .6, a * .1, a * .05) } }
+            kind == "book" -> { box(0.0, 0.0, s, s, deep); val h = s * .86; val w = if (img != null) min(s * .8, h * img.width / img.height) else h * .66; val x = (s - w) / 2; val y = s * .07; shadow(x, y, w, h, s * .06, s * .02, 0.0, dye, 0x73081818)
+                if (img != null) put(img, x, y, w, h) else { fit(title, x + w * .16, y + h * .08, w * .74, h * .6, w * .17, w * .08); val by = i.by.ifEmpty { L.by }; if (by.isNotEmpty()) fit(by, x + w * .16, y + h * .78, w * .74, h * .14, w * .075, w * .05, 480) }; box(x, y, w * .07, h, 0x2910211F) }
+            img != null -> fill(img, 0.0, 0.0, s, s, if (kind == "picture") .5 else .3)
+            kind == "picture" -> { poly(deep, 0.0, s * .82, s * .3, s * .5, s * .52, s * .74, s * .7, s * .58, s, s * .84, s, s, 0.0, s); area.color = pale; c.drawCircle((s * .72).toFloat(), (s * .3).toFloat(), (s * .1).toFloat(), area); foot(title) }
+            kind == "file" -> { fit("." + Kinds.endOf(i.file).ifEmpty { "file" }, m, s * .3, s - 2 * m, s * .4, s * .36, s * .1); foot(title) }
+            else -> { val who = Kinds.placeOf(i.url).ifEmpty { Words.site(i.url) }; if (kind == "post") giant("“", 1.9) else giant((who.firstOrNull { it.isLetterOrDigit() } ?: 'R').uppercase(), 1.14); fit(title, m, m, s - 2 * m, s * .62, s * .135, s * .055); foot(who) }
+        }
+        creases(s, i)
+    } }
+    /** Every visit leaves a crease that stays: paper remembers. */
+    private fun Pen.creases(s: Double, i: Item) { i.log.filter { it.answer > 0 }.takeLast(14).forEachIndexed { k, _ -> val h = Schedule.hash(i.id + k); val a = (h % 628) / 100.0; val d = ((h ushr 10) % 100 / 100.0 - .5) * s * .7; val co = cos(a); val si = sin(a); val x = s / 2 + co * d; val y = s / 2 + si * d
+        for ((o, ink) in listOf(0.0 to 0x29081818, s * .006 to 0x4DFFFFFF)) { area.color = ink; area.strokeWidth = max(1.0, s * .006).toFloat(); c.drawLine((x + co * o - si * s * 2).toFloat(), (y + si * o + co * s * 2).toFloat(), (x + co * o + si * s * 2).toFloat(), (y + si * o - co * s * 2).toFloat(), area) } } }
+    /** What stands under the cover on a page that is longer than wide. */
+    fun under(c: Canvas, w: Double, top: Double, h: Double, i: Item, night: Boolean) = with(Pen(c)) { box(0.0, top, w, h - top, if (night) 0xFF0F252A.toInt() else PAPER); val ink = if (night) 0xFFEDF5F2.toInt() else INK; val m = w * .064; val y = fit(i.title.ifEmpty { i.note }, m, top + w * .06, w - 2 * m, w * .3, w * .082, w * .05, ink = ink); val t = i.ask.ifEmpty { i.note.ifEmpty { i.gist } }; if (t.isNotEmpty() && t != i.title) fit(Unpack.bare(t), m, y + w * .03, w - 2 * m, h - y - w * .1, w * .046, w * .044, 430, 1.4, ink) }
+}

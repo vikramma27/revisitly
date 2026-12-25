@@ -65,7 +65,7 @@ class Store(private val c: Context, val scope: CoroutineScope) {
         set(Library(lib.topics + (id to t.change(now) { copy(del = now) }), lib.items.mapValues { (k, i) -> if (k in mine) i.change(now) { if (moveTo != null) copy(topic = moveTo) else copy(del = now) } else i }))
         return { val l = lib; set(Library(l.topics.mapValues { (k, x) -> if (k == id) x.change { copy(del = 0) } else x }, l.items.mapValues { (k, i) -> if (k in mine) i.change { copy(topic = id, del = 0) } else i })) }
     }
-    suspend fun wipe() { later?.cancel(); lib = Library(); dirty = false; one.withLock { withContext(Dispatchers.IO) { c.filesDir.listFiles()?.filter { it.name.startsWith("library") || it.name == "things" || it.name == "pages" }?.forEach { it.deleteRecursively() }; c.cacheDir.resolve("share").deleteRecursively() } }; sp.edit { clear() }; prefs = Prefs(); onChange() }
+    suspend fun wipe() { later?.cancel(); lib = Library(); dirty = false; one.withLock { withContext(Dispatchers.IO) { c.filesDir.listFiles()?.filter { it.name.startsWith("library") || it.name == "things" || it.name == "pages" || it.name == "looks" }?.forEach { it.deleteRecursively() }; c.cacheDir.resolve("share").deleteRecursively() } }; sp.edit { clear() }; prefs = Prefs(); onChange() }
 
     // ---------- files and kept copies of pages: only on this phone
     private fun safe(id: String) = id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(80).ifEmpty { "x" }
@@ -74,6 +74,6 @@ class Store(private val c: Context, val scope: CoroutineScope) {
     fun nameOf(u: Uri): String = runCatching { c.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull() ?: u.lastPathSegment?.substringAfterLast('/') ?: "File"
     suspend fun take(u: Uri, id: String): Boolean = withContext(Dispatchers.IO) { runCatching { val f = thing(id); val o = File(f.path + ".new"); c.contentResolver.openInputStream(u)!!.use { i -> o.outputStream().use { i.copyTo(it) } }; o.renameTo(f) }.getOrDefault(false) }
     /** What belongs to nothing any more is removed. */
-    suspend fun sweep() = withContext(Dispatchers.IO) { val l = lib; for (d in listOf("things", "pages")) File(c.filesDir, d).listFiles()?.forEach { f -> val id = f.name.removeSuffix(".txt"); val i = l.items.values.find { safe(it.id) == id }; if (i == null || (i.del > 0 && System.currentTimeMillis() - i.del > 31 * Schedule.DAY)) f.delete() } }
+    suspend fun sweep() = withContext(Dispatchers.IO) { val l = lib; for (d in listOf("things", "pages", "looks")) File(c.filesDir, d).listFiles()?.forEach { f -> val id = f.name.substringBeforeLast('.'); val i = l.items.values.find { safe(it.id) == id }; if (i == null || (i.del > 0 && System.currentTimeMillis() - i.del > 31 * Schedule.DAY)) f.delete() } }
     companion object { val zone get() = -TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000 }
 }

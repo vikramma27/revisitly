@@ -1,0 +1,109 @@
+package com.revisitly.app.ui
+
+import android.view.HapticFeedbackConstants
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.*
+import com.revisitly.app.Revisitly
+import com.revisitly.app.core.Item
+import com.revisitly.app.world.Card
+import com.revisitly.app.world.World
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+class Sheet(val title: String, val onClose: () -> Unit, val body: @Composable ColumnScope.(close: () -> Unit) -> Unit) { var going by mutableStateOf(false); var folding by mutableStateOf(false); var card = Card(0.0, 0.0, 1.0, 1.0) }
+class Said(val text: String, val way: String?, val undo: (() -> Unit)?) { val at = System.currentTimeMillis() }
+class Option<T>(val label: String, val value: T, val sign: String = "next", val text: String = "", val bird: Int? = null, val on: Boolean = false, val bad: Boolean = false)
+
+/** What every window of the app can do: show a sheet of paper, ask, say something, make a sound, let a bird fly. */
+open class Desk(val app: Revisitly, val activity: ComponentActivity, val world: World) {
+    val store get() = app.store; val scope get() = app.scope; val looks get() = app.looks
+    val sheets = mutableStateListOf<Sheet>(); var said by mutableStateOf<Said?>(null); var reading by mutableStateOf<Reading?>(null)
+    val still get() = store.prefs.still || app.calm
+    fun sheet(title: String, onClose: () -> Unit = {}, body: @Composable ColumnScope.(close: () -> Unit) -> Unit) = Sheet(title, onClose, body).also { sheets += it }
+    fun say(text: String, way: String = "Undo", undo: (() -> Unit)? = null) { said = Said(text, way.takeIf { undo != null }, undo) }
+    /** A message goes when the page changes, unless it was said just now. */
+    fun hush() { said?.let { if (System.currentTimeMillis() - it.at > 700) said = null } }
+    fun play(name: String) = app.sound.play(name)
+    fun feel(kind: Int = HapticFeedbackConstants.CLOCK_TICK) { activity.window.decorView.performHapticFeedback(kind) }
+    fun open(i: Item, where: String = "") { hush(); if (i.kind == "link" && i.opened == 0L) store.edit(i.id) { copy(opened = System.currentTimeMillis()) }; reading = Reading(i.id, where) }
+    open fun covered(on: Boolean) {}
+    /** Asks for one of several things. null: closed without an answer. */
+    suspend fun <T> choose(title: String, options: List<Option<T>>, text: String = ""): T? {
+        val got = CompletableDeferred<T?>()
+        sheet(title, { got.complete(null) }) { close -> if (text.isNotEmpty()) Quiet(text); Column(Modifier.wide()) { options.forEachIndexed { k, o -> Line(o.label, o.text, k, lead = { if (o.bird != null) BirdSign(o.bird, Pose.SIT, 30.dp) else Sign(o.sign, color = if (o.bad) look.bad else look.ink2) }, tail = if (o.on) ({ Sign("check") }) else null, weight = 600, ink = if (o.bad) look.bad else look.ink) { got.complete(o.value); close() } } } }
+        return got.await()
+    }
+}
+/** Reaches out to both edges of the paper, over the margin of 24 dp. */
+fun Modifier.wide(side: Dp = 24.dp) = layout { m, c -> val s = side.roundToPx(); val p = m.measure(c.copy(minWidth = 0, maxWidth = if (c.hasBoundedWidth) c.maxWidth + 2 * s else c.maxWidth)); layout(p.width - 2 * s, p.height) { p.place(-s, 0) } }
+
+/** The cover of a thing. It is drawn beside the screen and again when more is known. */
+@Composable fun Cover(desk: Desk, i: Item, size: Dp, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop, align: Alignment = Alignment.TopCenter) {
+    val px = with(LocalDensity.current) { min(size.toPx(), size.value * 2.2f).roundToInt() }; val known = desk.looks.known[i.id]; val paper = desk.store.lib.topics[i.topic]?.paper ?: 7
+    val b by produceState(desk.looks.ready(i, px)?.asImageBitmap(), i.id, i.title, i.log.size, known, paper, px) { value = desk.looks.cover(i, px).asImageBitmap() }
+    val sheet = SHEETS[paper and 7]; val got = b; if (got != null) Image(got, null, modifier.clearAndSetSemantics { }, align, scale) else Box(modifier.background(sheet))
+}
+
+/** The folded upper edge of a sheet that comes up. */
+val PEAK = GenericShape { s, _ -> val h = s.width / 412f; moveTo(0f, 18 * h); for ((x, y) in listOf(.16f to 6f, .27f to 15f, .44f to 9f, .66f to 0f, .81f to 12f, 1f to 5f)) lineTo(s.width * x, y * h); lineTo(s.width, s.height); lineTo(0f, s.height); close() }
+/** The sheets that come up over the page. */
+@Composable fun Sheets(desk: Desk) { desk.sheets.forEach { s -> key(s) { OneSheet(desk, s) } } }
+@Composable private fun OneSheet(desk: Desk, s: Sheet) {
+    val up = remember { Animatable(if (desk.still) 1f else 0f) }; var drag by remember { mutableFloatStateOf(0f) }; val l = look; val scope = rememberCoroutineScope()
+    val close = { if (!s.going) s.going = true }
+    LaunchedEffect(s.going) { if (!s.going) up.animateTo(1f, tween(if (desk.still) 1 else 400, easing = OUT)) else { if (!s.folding) up.animateTo(0f, tween(if (desk.still) 1 else 220, easing = FastOutLinearInEasing)); desk.sheets -= s; s.onClose() } }
+    BackHandler(enabled = desk.sheets.lastOrNull() === s) { close() }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 840.dp
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (s.folding) 0f else up.value }.background(Color(0xFF10211F).copy(alpha = .46f)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close", onClick = close).clearAndSetSemantics { })
+        if (s.folding) return@BoxWithConstraints
+        Column(Modifier.align(if (wide) Alignment.Center else Alignment.BottomCenter).statusBarsPadding().padding(top = 20.dp).imePadding().widthIn(max = 620.dp).fillMaxWidth()
+            .onGloballyPositioned { val b = it.boundsInRoot(); s.card = Card(b.left.toDouble(), b.top.toDouble(), b.width.toDouble(), b.height.toDouble()) }
+            .graphicsLayer { translationY = (1 - up.value) * size.height * .7f + drag; rotationX = (1 - up.value) * -24f; cameraDistance = 14f; transformOrigin = TransformOrigin(.5f, 1f) }
+            .clip(PEAK).background(l.paper).drawBehind { drawRect(Brush.verticalGradient(listOf((if (l.lamp) Color(0xFF96CDCD) else Color(0xFF143438)).copy(alpha = .08f), Color.Transparent), 0f, 90.dp.toPx())) }.clickable(remember { MutableInteractionSource() }, null, enabled = false) { }
+            .pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { if (drag > 90.dp.toPx()) close() else scope.launch { animate(drag, 0f) { v, _ -> drag = v } } }, onDragCancel = { drag = 0f }) { _, d -> drag = maxOf(0f, drag + d) } }.semantics { paneTitle = s.title }) {
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 14.dp, top = 22.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { H(s.title, Modifier.weight(1f), 31f); Round("close", "Close", onClick = close) }
+            Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 22.dp).navigationBarsPadding(), Arrangement.spacedBy(20.dp)) { s.body(this, close) }
+        }
+    }
+}
+val OUT = CubicBezierEasing(.2f, .8f, .2f, 1f)
+
+/** A message at the bottom, with a way back. */
+@Composable fun BoxScope.Saying(desk: Desk, above: Boolean) {
+    val m = desk.said ?: return; val l = look; val a = remember(m) { Animatable(0f) }
+    LaunchedEffect(m) { a.animateTo(1f, tween(if (desk.still) 1 else 260, easing = LinearOutSlowInEasing)); delay(if (m.undo != null) 6500 else 3600); a.animateTo(0f, tween(220)); if (desk.said === m) desk.said = null }
+    Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(horizontal = 16.dp).padding(bottom = if (above) 84.dp else 24.dp).graphicsLayer { alpha = a.value; translationY = (1 - a.value) * 20.dp.toPx() }.widthIn(max = 560.dp).clip(CutShape(12.dp)).background(l.over).heightIn(min = 52.dp).padding(start = 18.dp, end = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        T(m.text, Modifier.weight(1f, false).padding(vertical = 14.dp), weight = 540, color = l.onOver, height = 1.3f)
+        if (m.undo != null && m.way != null) Box(Modifier.tap { m.undo.invoke(); desk.feel(); if (desk.said === m) desk.said = null }.heightIn(min = 48.dp).padding(horizontal = 8.dp), Alignment.Center) { T(m.way, weight = 680, color = l.onOver, under = true) } else Spacer(Modifier.width(8.dp))
+    }
+}
