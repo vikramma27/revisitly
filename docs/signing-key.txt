@@ -1,0 +1,4 @@
+The public fingerprints of the key that signs Revisitly for Android. They are not secret.
+Package: com.revisitly.app
+SHA-1:   77:E9:41:20:19:10:07:AA:E8:56:95:E2:61:D6:7A:28:65:97:00:49
+SHA-256: 42:71:4E:73:46:40:A1:BF:DB:EC:11:AF:11:C4:C5:6F:E4:06:54:D1:B3:54:3F:A8:FE:25:E6:02:48:37:55:17
