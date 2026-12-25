@@ -134,6 +134,6 @@ val OUT = CubicBezierEasing(.2f, .8f, .2f, 1f)
     val a = remember { Animatable(if (desk.still) 1f else 0f) }; val ink = Color(0xFF10211F); LaunchedEffect(Unit) { a.animateTo(1f, tween(300, easing = OUT)) }
     Column(Modifier.fillMaxWidth().graphicsLayer { scaleY = a.value; transformOrigin = TransformOrigin(.5f, 1f) }.clip(CutShape(12.dp)).background(VERMILION).tap(sink = 1.dp) { desk.makeRoom() }.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive }.padding(18.dp, 11.dp)) { T("Not kept yet", weight = 700, color = ink, height = 1.25f); T("The phone has no room left. What to do?", size = 15.5f, weight = 520, color = ink, height = 1.3f) }
 }
-private fun Desk.makeRoom() = sheet("What to do") { close -> T("Your newest changes are here as long as the app is open, but the phone has no room to keep them. Take everything with you as one archive, or make room.")
+private fun Desk.makeRoom() { hush(); sheet("What to do") { close -> T("Your newest changes are here as long as the app is open, but the phone has no room to keep them. Take everything with you as one archive, or make room.")
     Btn("Take everything with you", Modifier.fillMaxWidth(), Kind.MAIN) { close(); (this@makeRoom as? Nav)?.go("you") }; Btn("Try again", Modifier.fillMaxWidth()) { close(); scope.launch { store.flush(); if (store.broken) say("There is still no room.") } }
-    Quiet("Large videos and recordings take the most room. Deleted things leave it after 30 days, or at once with “Empty it now” under You, Recently deleted.") }
+    Quiet("Large videos and recordings take the most room. Deleted things leave it after 30 days, or at once with “Empty it now” under You, Recently deleted.") } } // no message lies over its buttons

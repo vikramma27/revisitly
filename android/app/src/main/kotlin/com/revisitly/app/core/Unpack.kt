@@ -190,10 +190,10 @@ object Unpack {
         }
         code?.let { if (it.isNotEmpty()) out += Block("code", it.joinToString("\n")) }; flush(); return out
     }
-    private const val LONG = 1800; private const val SHORT = 600
-    /** What the reader lays out: a very long block (a text without empty lines is one) comes in pieces, because a phone stands still while it measures a million letters at once. Where lines end the pieces are short: the reader opens again at the piece where somebody stopped. The blocks keep their numbers, for the marks count them. */
-    fun pieces(all: List<Block>): List<Slip> { val out = ArrayList<Slip>(all.size); all.forEachIndexed { k, one -> val t = one.t; if (t.length <= LONG || one.k == "row" || one.k == "img") { out += Slip(k, one); return@forEachIndexed }
-        var a = 0; var bold = false; var slant = false; while (a < t.length) { var z = min(t.length, a + LONG); if (z < t.length) { val back = z - 1 downTo a + LONG / 2; z = ((a + SHORT downTo a + SHORT / 3).firstOrNull { t[it] == '\n' } ?: back.firstOrNull { t[it] == '\n' } ?: back.firstOrNull { t[it].white })?.plus(1) ?: if (t[z - 1].isHighSurrogate()) z - 1 else z }
+    private const val WHOLE = 3900; private const val LONG = 1800; private const val SHORT = 600
+    /** What the reader lays out: a very long block (a text without empty lines is one) comes in pieces, because a phone stands still while it measures a million letters at once. Where lines end the pieces are short: the reader opens again at the piece where somebody stopped. A long paragraph of a book stays whole, as much as the voice of the phone reads in one go; what is longer is cut behind a sentence, if there is one. The blocks keep their numbers, for the marks count them. */
+    fun pieces(all: List<Block>): List<Slip> { val out = ArrayList<Slip>(all.size); all.forEachIndexed { k, one -> val t = one.t; if (t.length <= WHOLE || one.k == "row" || one.k == "img") { out += Slip(k, one); return@forEachIndexed }
+        var a = 0; var bold = false; var slant = false; while (a < t.length) { var z = min(t.length, a + LONG); if (z < t.length) { val back = z - 1 downTo a + LONG / 2; z = ((a + SHORT downTo a + SHORT / 3).firstOrNull { t[it] == '\n' } ?: back.firstOrNull { t[it] == '\n' } ?: back.firstOrNull { t[it].white && t[it - 1] in ".!?" } ?: back.firstOrNull { t[it].white })?.plus(1) ?: if (t[z - 1].isHighSurrogate()) z - 1 else z }
             val s = StringBuilder(z - a + 4); if (bold) s.append(B); if (slant) s.append(I); for (j in a until z) { when (t[j]) { B -> bold = true; Unpack.b -> bold = false; I -> slant = true; Unpack.i -> slant = false }; if (j < z - 1 || z == t.length || t[j] != '\n') s.append(t[j]) }
             out += Slip(k, one.copy(t = s.toString(), n = if (a > 0 && one.k == "li") -1 else one.n), a > 0, z < t.length); a = z } }; return out }
     private val TIMES = Regex("^[0-9]+$|-->|^WEBVTT"); private val TAGS = Regex("<[^>]+>")
