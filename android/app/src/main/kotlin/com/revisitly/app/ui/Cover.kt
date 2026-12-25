@@ -103,7 +103,7 @@ object Cover {
             p.poly(light, x, mid - a * .62, x + s / 2, mid - a, x + s / 2, mid + a, x, mid + a * .62); p.poly(dark, x + s / 2, mid - a, x + s, mid - a * .62, x + s, mid + a * .62, x + s / 2, mid + a) }
     }
     /** How the bare paper was folded once: pleats, slanted pleats, a fan, or nested roofs. So the things of one place are siblings, not copies. */
-    private fun Pen.pleated(s: Double, n: Int, dye: Int) { val lit = tint(dye, WHITE, .13); val dark = tint(dye, INK, .07); fun ink(k: Int) = if (k and 1 == 1) lit else dark; within { c.clipRect(0f, 0f, s.toFloat(), s.toFloat())
+    private fun Pen.pleated(s: Double, n: Int, dye: Int) { val lit = tint(dye, WHITE, .13); val dark = tint(dye, INK, .07); fun ink(k: Int): Int { return if (k and 1 == 1) lit else dark }; within { c.clipRect(0f, 0f, s.toFloat(), s.toFloat())
         if (n < 2) { c.translate((s / 2).toFloat(), (s / 2).toFloat()); c.rotate(n * 20f); for (k in -6 until 6) box(k * s / 7, -s, s / 7 + .5, 2 * s, ink(k)) }
         else if (n == 2) for (k in 0 until 10) { val a = -k * PI / 20; val b = -(k + 1) * PI / 20; poly(ink(k), 0.0, s, cos(a) * 2 * s, s + sin(a) * 2 * s, cos(b) * 2 * s, s + sin(b) * 2 * s) }
         else for (k in 9 downTo 0) { val y = (k - 2) * s / 6; for (q in 0..1) poly(ink(k + q), s / 2, y, q * s, y + s * .3, q * s, y + s * .3 + s / 6, s / 2, y + s / 6) } } }

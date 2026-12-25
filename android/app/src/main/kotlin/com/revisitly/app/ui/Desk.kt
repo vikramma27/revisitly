@@ -31,6 +31,8 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import com.revisitly.app.Revisitly
 import com.revisitly.app.core.Item
+import com.revisitly.app.core.Kinds
+import com.revisitly.app.core.Words
 import com.revisitly.app.world.Card
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -68,6 +70,9 @@ open class Desk(val app: Revisitly, val activity: ComponentActivity) {
 }
 /** Reaches out to both edges of the paper, over the margin of 24 dp. */
 fun Modifier.wide(side: Dp = 24.dp) = layout { m, c -> val s = side.roundToPx(); val p = m.measure(c.copy(minWidth = if (c.hasFixedWidth) c.maxWidth + 2 * s else 0, maxWidth = if (c.hasBoundedWidth) c.maxWidth + 2 * s else c.maxWidth)); layout(p.width - 2 * s, p.height) { p.place(-s, 0) } }
+
+/** In one line what kind of thing it is, from whom, and how long. */
+fun Desk.factsOf(i: Item): String { val known = looks.known[i.id]; return listOfNotNull(if (i.kind == "note") null else if (i.url.isNotEmpty()) Kinds.placeOf(i.url).ifEmpty { Words.site(i.url) } else Kinds.NAMES[Kinds.sort(i)]!!.first.replaceFirstChar { it.uppercase() }, i.by.ifEmpty { null }, known?.pages?.takeIf { it > 0 }?.let { count(it, "page") }, known?.secs?.takeIf { it > 0 }?.let { Kinds.clockOf(it) }, known?.rows?.takeIf { it > 0 }?.let { count(it, "row") }, if ((known?.secs ?: 0.0) == 0.0 && (known?.pages ?: 0) == 0 && i.mins > 1) "about ${i.mins} minutes" else null).joinToString(" · ") }
 
 /** How many pixels a cover of this size is drawn with. */
 @Composable fun coverSize(size: Dp) = with(LocalDensity.current) { min(size.toPx(), size.value * 2.2f).roundToInt() }
