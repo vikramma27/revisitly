@@ -136,18 +136,21 @@ function build() {
     one.thirds = [0, 1, 2].map(k => { const n = div('third t' + k), f = div('face'), b = div('face behind over'), l = [layer(0), layer(1), layer(2)], m = layer(1); n.dark = document.createElement('i'); n.dark2 = document.createElement('i'); f.append(...l, n.dark); b.append(m, n.dark2); n.b = b; n.append(f, b); one.fronts.push(l); one.backs.push(m); return n; }); turn.append(one.thirds[1], one.thirds[0], one.thirds[2]); node.append(under, turn); node.setAttribute('aria-hidden', 'true'); $('#sheet .hold').append(node); Object.assign(one, { node, under, turn });
   }
 }
-const one = {};
+const one = {}, ahead = new Map();
 async function main() {
   for (const b of beats) b.at = b.dataset.at.split(' ').map(Number); if (!still) root.classList.add('moving'); build(); fetch('config.json').then(r => r.json()).then(c => { if (c.googleOrigins?.includes(location.origin)) all('[data-google]').forEach(n => n.hidden = false); }).catch(() => {});
   if (/Android/.test(navigator.userAgent)) { const a = $('.hero [data-apk]'); a.href = $('.get [data-apk]').href; }
   try {
-    files = await loadWorld('world/'); const PLACE = { today: { eye: [0, 3.8, 2], yaw: 0, horizon: innerWidth >= 900 ? .8 : .74 } }; world = new World($('#world'), files, { still, places: PLACE, front: $('#front'), density: 2 }); world.printer = (id, size, long) => { const d = byId.get(id); return d ? drawn(d, size, !long) : null; }; world.size(); world.hourNow.speed = 5; sky(18.15, true);
+    files = await loadWorld('world/'); const PLACE = { today: { eye: [0, 3.8, 2], yaw: 0, horizon: innerWidth >= 900 ? .8 : .74 } }; world = new World($('#world'), files, { still, places: PLACE, front: $('#front'), density: 2 }); world.printer = (id, size, long) => { const d = byId.get(id), key = id + size + !long, had = ahead.get(key); if (had) { ahead.delete(key); return had; } return d ? drawn(d, size, !long) : null; }; world.size(); world.hourNow.speed = 5; sky(18.15, true);
     world.setBirds(BIRDS);
   } catch (e) { console.warn('Without the moving world:', e.message); world = null; root.classList.remove('moving'); $('#world').remove(); $('#front').remove(); }
   /** Without movement each part of the story is a picture of its own. */
   const PICTURE = [[18.15, 2, 3.8, .74, .8], [23, 0, 3.6, .56, .62], [2.5, 0, 3.5, .54, .6], [6.8, 1, 4.2, .58, .62], [11.5, -9, 6.6, .5, .5]]; let picture = -1;
   const look = () => { where(); if (!still) pages(); else if (world && phase === 'film') { const k = Math.max(0, beats.findIndex(b => box(b).bottom > innerHeight * .5)); if (k !== picture) { picture = k; const [h, z, y, a, b] = PICTURE[k], c = world.cam; sky(h, true); c.z.to = z; c.y.to = y; c.horizon.to = innerWidth >= 900 ? b : a; world.dirty = true; } } else { picture = -1; if (world && phase) sky(hour(), true); } if (still && world) world.dirty = true; world?.stir(); }; addEventListener('scroll', look, { passive: true }); addEventListener('resize', () => { if (world) { world.size(); world.gather(); world.dirty = true; } look(); });
   if (world) { const step = dt => { if (phase === 'film') { S.to = now(); S.step(dt); } if (phase) sky(hour()); scene(dt); if (phase === 'film' && !S.resting) world.wake(.5); }; if (!still) { S.jump(now()); world.actor = step; world.onframe = () => { if (Math.abs(world.hourNow.x - inkAt) > .12) ink(inkAt = world.hourNow.x); if (phase === 'film') words(); }; words(); } world.start(); document.addEventListener('visibilitychange', () => document.hidden ? world.stop() : where()); addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { world.stir(); world.tilt(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); } }, { passive: true }); }
+  if (world && !still) { // what will be needed soon is drawn while somebody reads the first words
+    const list = [[SWIFT, world.frontBirds?.size], [SWIFT, world.birds.size], ...KINDS.map(d => [d, world.birds.size])].filter(x => x[1]), idle = self.requestIdleCallback ?? (f => setTimeout(f, 60)), next = () => { const x = list.shift(); if (!x || asked) return; ahead.set(x[0].id + x[1] + true, drawn(x[0], x[1], true)); idle(next); }; idle(next);
+  }
   look(); new IntersectionObserver((l, o) => { if (l.some(e => e.isIntersecting)) { o.disconnect(); wake(); } }, { threshold: .85 }).observe($('#ask')); root.classList.add('ready');
 }
 main();
