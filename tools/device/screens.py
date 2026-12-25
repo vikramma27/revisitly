@@ -508,6 +508,7 @@ def probe():
     outside('after')
 def mind(large=False):
     """The model in a file of its own, as a person uses it: fetched in the app from where it lives, stopped on the way and picked up again, then without any connection a question for each of several notes."""
+    sh('date @' + str(int(time.time())), ok=False) # the true time: a clock that is hours behind does not trust the certificates of the place where the AI comes from ("Chain validation failed")
     now = int(sh('date +%s')) * 1000; lib = library(False); lib['items'] = {f'm{k}': dict(id=f'm{k}', at=now - 3 * D, topic='t0', kind='note', title=t, url='', note=n, tags=[], log=[]) for k, (t, n, w, b) in enumerate(NOTES) if large or not b}
     size, name = (2481831936, 'gemma-4-e2b') if large else (977184032, 'qwen3-1.7b'); files = f'/sdcard/Android/data/{APP}/files/brain/'; note('the phone has ' + sh("grep MemTotal /proc/meminfo")); seed(lib=lib); start(8); line = 'Ask an AI on this phone'
     held = lambda what: int((re.search(r'TOTAL PSS:\s+(\d+)', sh('dumpsys meminfo ' + APP, ok=False)) or [0, 0])[1]) // 1024
