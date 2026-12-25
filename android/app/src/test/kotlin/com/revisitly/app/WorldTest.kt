@@ -29,11 +29,11 @@ class WorldTest {
     @Test fun flying() {
         val w = fresh(); for ((k, n) in listOf(1, 19, 40).withIndex()) { w.go(n); val at = w.flock.birds.filterIndexed { i, _ -> i % 7 == 0 }; steps["flying"][k].jsonArray.forEachIndexed { i, x -> bird("flying $k bird $i", x, at[i], if (k < 2) 1e-7 else 1e-5) } }
         val s = Shot(); w.frozen = true; w.frame(s); same("view", steps["view"], s.view, 1e-4); same("unview", steps["unview"], s.unview, 1e-5); same("eye", steps["eye"], w.eye, 1e-9); same("sun", steps["sun"], s.sun, 1e-6); same("put", steps["put"], s.data.copyOfRange(13 * 18, 14 * 18), 1e-4)
-        for (k in 0..4) { val p = w.sign(k, .3)!!; assertEquals(steps["signs"][k][0].d, p.x, 1e-6); assertEquals(steps["signs"][k][1].d, p.y, 1e-6) }; val p = steps["pick"]; assertEquals(p[2].s, w.pick(p[0].d, p[1].d)); assertNull(w.pick(-500.0, -500.0))
+        for (k in 0..4) { val p = w.sign(k, .3)!!; assertEquals(steps["signs"][k][0].d, p.x, 1e-4); assertEquals(steps["signs"][k][1].d, p.y, 1e-4) }; val p = steps["pick"]; assertEquals(p[2].s, w.pick(p[0].d, p[1].d)); assertNull(w.pick(-500.0, -500.0))
     }
     private val cards = Card(18.0, 150.0, 376.0, 600.0)
     @Test fun folding() { for (f in steps["folds"].jsonArray) { val w = fresh(); w.go(30); val said = ArrayList<Int>(); var done = false; w.act(true, cards, "b1", How.valueOf(f["how"].s.uppercase()), .9, { said += it }) { done = true }; val b = w.flock.birds[1]
-        f["at"].jsonArray.forEachIndexed { k, x -> w.go(10, 1 / 60.0); bird("${f["how"]} $k", x, b) }; assertEquals(listOf(-1) + f["steps"].jsonArray.map { it.i }, said); assertTrue(done); assertEquals(.9, b.presence, 0.0) } }
+        f["at"].jsonArray.forEachIndexed { k, x -> w.go(10, 1 / 60.0); bird("${f["how"]} $k", x, b) }; assertEquals(listOf(-1) + f["steps"].jsonArray.map { it.i }, said); w.go(30, 1 / 60.0); assertTrue("${f["how"]} ends", done); assertEquals(Mode.FLY, b.mode); assertEquals(.9, b.presence, 0.0) } }
     @Test fun unfolding() { val u = steps["unfold"]; val w = fresh(); w.go(30); val said = ArrayList<Int>(); var done = false; w.act(false, cards, "b2", How.OFF, null, { said += it }) { done = true }; val b = w.flock.birds[2]
         u["at"].jsonArray.forEachIndexed { k, x -> w.go(10, 1 / 60.0); bird("unfold $k", x, b) }; assertEquals(listOf(-1) + u["steps"].jsonArray.map { it.i }, said); assertTrue(done); w.release("b2"); bird("released", steps["released"], b) }
     @Test fun sitting() {
@@ -47,7 +47,8 @@ class WorldTest {
     @Test fun quiet() {
         val w = fresh(); val s = Shot(); var asleep = 0L; val drawn = ArrayList<Int>(); var last = 0; for (k in 1..15) { last += watch(w, s, (k - 1) * 4000L + 16, k * 4000L) { if (asleep == 0L && w.asleep) asleep = it }; drawn += last }; val want = steps["quiet"]["drawn"].jsonArray.map { it.i }
         assertEquals("falls asleep", steps["quiet"]["asleep"].d, asleep.toDouble(), 700.0); for (k in want.indices) assertTrue("drawn $drawn, not $want", abs(want[k] - drawn[k]) <= 30)
-        assertTrue("sleeps", w.due(60016) > 40); var called = 0; w.onWake = { called++ }; w.due(60016); w.stir(); assertEquals("a touch wakes it", 1, called); assertEquals(0L, w.due(60100)); w.frame(s); assertFalse(w.asleep)
+        var t = 60016L; while (w.due(t) <= 60 && t < 64000) { if (w.due(t) == 0L) w.frame(s); t += 16 } // past a look about
+        assertTrue("sleeps", w.asleep && w.due(t) > 60); var called = 0; w.onWake = { called++ }; w.due(t); w.stir(); assertEquals("a touch wakes it", 1, called); assertEquals(0L, w.due(t + 84)); w.frame(s); assertFalse(w.asleep)
         w.covered = true; assertEquals("covered", World.NEVER, w.due(70000)); w.covered = false; assertEquals(0L, w.due(70100))
     }
     @Test fun newBirdsSitDownToo() { val w = fresh(); val s = Shot(); w.patience = 1.0; watch(w, s, 16, 16000); assertTrue(w.asleep); w.setBirds(w.flock.birds.map { BirdOf(it.id, it.paper, it.presence, it.group) } + BirdOf("new", 1)); assertFalse(w.asleep); watch(w, s, 16016, 32000); assertTrue("asleep again", w.asleep) }

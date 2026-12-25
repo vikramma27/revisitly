@@ -23,8 +23,8 @@ import java.time.LocalTime
 class MainActivity : ComponentActivity() {
     private lateinit var world: World; private lateinit var view: WorldView; private lateinit var page: View; private var job: Job? = null; private val app get() = application as Revisitly
 
-    override fun onCreate(saved: Bundle?) {
-        installSplashScreen(); super.onCreate(saved); enableEdgeToEdge()
+    override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen(); super.onCreate(savedInstanceState); enableEdgeToEdge()
         val files = loadWorld(this); world = World(files.sky); world.frozen = true; val front = FrontView(this); view = WorldView(this, world, files, front); page = Sample(this).apply { visibility = View.INVISIBLE }
         setContentView(FrameLayout(this).apply { addView(view); addView(page, FrameLayout.LayoutParams(0, 0)); addView(front) }); view.printer = Printer { id, size, long, ready -> app.scope.launch { ready(withContext(Dispatchers.Default) { sample(id, size, long) }) } }
         play(intent)
