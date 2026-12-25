@@ -14,24 +14,28 @@ export const recall = (days, s) => Math.pow(1 + 19 / 81 * Math.max(0, days) / s,
 /** The same small number for the same text, on every device. */
 export function hash(text) { let h = 2166136261; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
+/** How strong and how hard the memory is after one more answer. */
+function after(s, d, visits, days, g) {
+  if (!visits) return [W[g - 1], clamp(firstHard(g), 1, 10)];
+  const r = recall(days, s); let n;
+  if (days < .5) n = s * Math.exp(W[17] * (g - 3 + W[18]));
+  else if (g === GONE) n = Math.min(s, W[11] * Math.pow(d, -W[12]) * (Math.pow(s + 1, W[13]) - 1) * Math.exp(W[14] * (1 - r)));
+  else n = s * (1 + Math.exp(W[8]) * (11 - d) * Math.pow(s, -W[9]) * (Math.exp(W[10] * (1 - r)) - 1) * (g === HAZY ? W[15] : 1));
+  return [clamp(n, .1, 3650), clamp(W[7] * firstHard(4) + (1 - W[7]) * (d - W[6] * (g - 3) * (10 - d) / 9), 1, 10)];
+}
+/** Whole days for a memory of that strength; not everything on the same day. */
+function rest(id, visits, s) { const n = clamp(Math.round(s), 1, 365); return n > 3 ? n + Math.round(n * .08 * ((hash(id + visits) % 201) / 100 - 1)) : n; }
+
 /** log: [[time, answer], ...] in any order. Gives { visits, slips, s, d, last, due, laters }. */
 export function memory(id, saved, log) {
   let s = 0, d = 0, last = 0, visits = 0, slips = 0, laters = 0, due = saved + DAY;
   for (const [t, g] of [...log].sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
     if (g === LATER) { due = t + WAITS[Math.min(laters++, WAITS.length - 1)] * DAY; continue; }
-    if (!visits) { s = W[g - 1]; d = clamp(firstHard(g), 1, 10); }
-    else {
-      const days = (t - last) / DAY, r = recall(days, s);
-      if (days < .5) s *= Math.exp(W[17] * (g - 3 + W[18]));
-      else if (g === GONE) s = Math.min(s, W[11] * Math.pow(d, -W[12]) * (Math.pow(s + 1, W[13]) - 1) * Math.exp(W[14] * (1 - r)));
-      else s *= 1 + Math.exp(W[8]) * (11 - d) * Math.pow(s, -W[9]) * (Math.exp(W[10] * (1 - r)) - 1) * (g === HAZY ? W[15] : 1);
-      d = clamp(W[7] * firstHard(4) + (1 - W[7]) * (d - W[6] * (g - 3) * (10 - d) / 9), 1, 10);
-      if (g === GONE) slips++;
-    }
-    s = clamp(s, .1, 3650); visits++; laters = 0; last = t;
-    let days = clamp(Math.round(s), 1, 365);
-    if (days > 3) days += Math.round(days * .08 * ((hash(id + visits) % 201) / 100 - 1));   // not everything on the same day
-    due = t + days * DAY;
+    // A better answer always flies at least a day farther than the one below it.
+    const gap = (t - last) / DAY; let days = 0, now;
+    for (let k = GONE; k <= g; k++) { now = after(s, d, visits, gap, k); days = Math.max(rest(id, visits + 1, now[0]), days + 1); }
+    if (visits && g === GONE) slips++;
+    [s, d] = now; visits++; laters = 0; last = t; due = t + days * DAY;
   }
   return { visits, slips, s, d, last, due, laters };
 }

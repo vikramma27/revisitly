@@ -27,22 +27,27 @@ object Schedule {
     /** The same small number for the same text, on every device. */
     fun hash(text: String): Long { var h = 0x811C9DC5.toInt(); for (c in text) { h = h xor c.code; h *= 16777619 }; return h.toLong() and 0xFFFFFFFFL }
 
+    /** How strong and how hard the memory is after one more answer. */
+    private fun after(s: Double, d: Double, visits: Int, days: Double, g: Int): Pair<Double, Double> {
+        if (visits == 0) return W[g - 1] to firstHard(g).coerceIn(1.0, 10.0)
+        val r = recall(days, s)
+        val n = if (days < .5) s * exp(W[17] * (g - 3 + W[18]))
+            else if (g == GONE) min(s, W[11] * d.pow(-W[12]) * ((s + 1).pow(W[13]) - 1) * exp(W[14] * (1 - r)))
+            else s * (1 + exp(W[8]) * (11 - d) * s.pow(-W[9]) * (exp(W[10] * (1 - r)) - 1) * (if (g == HAZY) W[15] else 1.0))
+        return n.coerceIn(.1, 3650.0) to (W[7] * firstHard(4) + (1 - W[7]) * (d - W[6] * (g - 3) * (10 - d) / 9)).coerceIn(1.0, 10.0)
+    }
+    /** Whole days for a memory of that strength; not everything on the same day. */
+    private fun rest(id: String, visits: Int, s: Double): Long { val n = Math.round(s).coerceIn(1, 365); return if (n > 3) n + Math.round(n * .08 * ((hash(id + visits) % 201) / 100.0 - 1)) else n }
+
     fun memory(id: String, saved: Long, log: List<Visit>): Memory {
         var s = 0.0; var d = 0.0; var last = 0L; var visits = 0; var slips = 0; var laters = 0; var due = saved + DAY
         for ((t, g) in log.sortedWith(ORDER)) {
             if (g == LATER) { due = t + WAITS[min(laters++, WAITS.size - 1)] * DAY; continue }
-            if (visits == 0) { s = W[g - 1]; d = firstHard(g).coerceIn(1.0, 10.0) } else {
-                val days = (t - last).toDouble() / DAY; val r = recall(days, s)
-                if (days < .5) s *= exp(W[17] * (g - 3 + W[18]))
-                else if (g == GONE) s = min(s, W[11] * d.pow(-W[12]) * ((s + 1).pow(W[13]) - 1) * exp(W[14] * (1 - r)))
-                else s *= 1 + exp(W[8]) * (11 - d) * s.pow(-W[9]) * (exp(W[10] * (1 - r)) - 1) * (if (g == HAZY) W[15] else 1.0)
-                d = (W[7] * firstHard(4) + (1 - W[7]) * (d - W[6] * (g - 3) * (10 - d) / 9)).coerceIn(1.0, 10.0)
-                if (g == GONE) slips++
-            }
-            s = s.coerceIn(.1, 3650.0); visits++; laters = 0; last = t
-            var days = Math.round(s).coerceIn(1, 365)
-            if (days > 3) days += Math.round(days * .08 * ((hash(id + visits) % 201) / 100.0 - 1)) // not everything on the same day
-            due = t + days * DAY
+            // A better answer always flies at least a day farther than the one below it.
+            val gap = (t - last).toDouble() / DAY; var days = 0L; var now = s to d
+            for (k in GONE..g) { now = after(s, d, visits, gap, k); days = max(rest(id, visits + 1, now.first), days + 1) }
+            if (visits > 0 && g == GONE) slips++
+            s = now.first; d = now.second; visits++; laters = 0; last = t; due = t + days * DAY
         }
         return Memory(visits, slips, s, d, last, due, laters)
     }
