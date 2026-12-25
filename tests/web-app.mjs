@@ -14,7 +14,7 @@ async function scene(name, opt, f) {
     press: async t => { await p.until(`(${FIND})(${JSON.stringify(t)})`, 'button ' + t); await b.js(`(${FIND})(${JSON.stringify(t)})?.click()`); await b.wait(60); },
     lib: () => b.js(`import('./store.js').then(m => m.store.lib)`), set: (q, v) => b.js(`{ const e = document.querySelector(${JSON.stringify(q)}); e.focus(); e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }`),
     /** Turns the page of a visit, whichever button it has. */
-    show: () => p.until(`(b => b && (b.click(), true))((${FIND})('I know it already') ?? (${FIND})('Show'))`, 'a way to see the thing').then(() => b.wait(60)),
+    show: () => p.until(`(b => b && (b.click(), true))((${FIND})('I know it already') ?? (${FIND})('Show') ?? (${FIND})('Unfold it')) || !!document.querySelector('.card.here .answers')`, 'a way to see the thing').then(() => b.wait(60)),
     back: (w, ms) => p.until(`document.querySelector('.today h1')?.getAttribute('aria-label') === ${JSON.stringify(w)}`, w, ms),
     pic: k => out && b.shot(`${out}/${name}-${k}.png`),
   };

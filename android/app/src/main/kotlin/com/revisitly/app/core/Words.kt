@@ -95,6 +95,19 @@ object Words {
         val s = bs ?: return null; val found = WORD.findAll(s).map { it.value }.firstOrNull { fold(it) == bw } ?: return null; return Question(s.replaceFirst(found, "_____"), found)
     }
 
+    private val DULL = "behind under over without within stay stays stayed keep keeps kept goes come comes take takes took put puts use used uses using need needs want wants very really always never often sometimes every different same thing things way ways until while also into onto upon there their they them these those which where whose".split(' ').toSet()
+    /** The word of a thought that is folded away when it comes back, another one each time: from, to. null: there is too little to ask about. */
+    fun gap(text: String, turn: Int = 0): Pair<Int, Int>? {
+        class One(val a: Int, val b: Int, val w: String, val k: Int) { var v = 0.0 }
+        val all = WORD.findAll(text).mapIndexed { k, m -> One(m.range.first, m.range.last + 1, fold(m.value), k) }.toList(); if (all.size < 3) return null; val count = all.groupingBy { it.w }.eachCount()
+        for (x in all) x.v = (if (DIGITS.matches(x.w)) 1.6 else if (x.w.length > 2 && x.w !in STOP && x.w !in DULL) min(x.w.length, 12) / 12.0 + .25 * x.k / all.size else 0.0) * (if (count.getValue(x.w) > 1) .3 else 1.0)
+        val good = all.filter { it.v > 0 }.sortedWith(compareByDescending<One> { it.v }.thenBy { it.k }); if (good.isEmpty()) return null; val g = good[turn % min(3, good.size)]; return g.a to g.b
+    }
+    /** A thought does not come back whole. Its question stands there, or one word of it is folded away. [title]: what the sheet says, the folded word between two signs. */
+    class Veil(val title: String, val cue: String)
+    fun veil(i: Item): Veil? { if (i.kind != "note") return null; if (i.ask.isNotEmpty()) return Veil(i.ask, "Say it to yourself first."); val (a, b) = gap(i.title, i.log.size) ?: return null; return Veil(i.title.substring(0, a) + HIDE + i.title.substring(a, b) + SHOW + i.title.substring(b), "One word is folded away.") }
+    const val HIDE = '\u0001'; const val SHOW = '\u0002'
+
     private fun near(a: String, b: String, max: Int): Boolean { // letters wrong, missing, too many or swapped
         if (kotlin.math.abs(a.length - b.length) > max) return false; var p2 = IntArray(0); var p = IntArray(b.length + 1) { it }
         for (i in 1..a.length) { val c = IntArray(b.length + 1); c[0] = i; var low = i; for (j in 1..b.length) { c[j] = minOf(p[j] + 1, c[j - 1] + 1, p[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1); if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) c[j] = min(c[j], p2[j - 2] + 1); if (c[j] < low) low = c[j] }; if (low > max) return false; p2 = p; p = c }

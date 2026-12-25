@@ -128,6 +128,7 @@ def hands():
         nodes = tree()
         if find('Back to today', nodes): break
         if find('Show the answer', nodes): tap('Show the answer')
+        elif find('Unfold it', nodes): tap('Unfold it'); shot(f'visit-{n}-flap')
         elif find('Show it', nodes): tap('Show it')
         time.sleep(1.2); shot(f'visit-{n}-turned')
         if not tap(('Clear', 'Hazy', 'Forgotten')[n % 3], 8): break

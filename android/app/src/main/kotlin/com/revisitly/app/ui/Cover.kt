@@ -27,7 +27,12 @@ object Cover {
     class Pen(val c: Canvas) {
         val word = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG); val area = Paint(Paint.ANTI_ALIAS_FLAG); val photo = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
         fun font(weight: Int, z: Double, ink: Int, spread: Double = 0.0) { word.typeface = face(weight); word.textSize = z.toFloat(); word.color = ink; word.letterSpacing = spread.toFloat(); word.textAlign = Paint.Align.LEFT }
-        fun wide(s: String) = word.measureText(s).toDouble()
+        fun wide(s: String) = word.measureText(plain(s)).toDouble()
+        /** A word between two signs is folded away: a flap of the topic's paper lies on it. [flap]: where. [open]: the word is shown instead, in that colour. */
+        var flap: DoubleArray? = null; var open = false; var dye = INK; private fun plain(s: String) = if (Words.HIDE in s || Words.SHOW in s) s.filter { it != Words.HIDE && it != Words.SHOW } else s
+        private fun part(l: String, x: Double, y: Double, z: Double, ink: Int) { val a = l.indexOf(Words.HIDE); val b = l.indexOf(Words.SHOW); if (a < 0 || b < a) return say(plain(l), x, y); val at = x + wide(l.take(a)); val it = l.substring(a + 1, b); val w = wide(it); say(l.take(a), x, y); say(l.drop(b + 1), at + w, y); val f = doubleArrayOf(at - z * .06, y - z * .84, w + z * .12, z * 1.12); flap = f; if (open) { word.color = tint(dye, INK, .3); say(it, at, y); word.color = ink } else lid(f[0], f[1], f[2], f[3]) }
+        /** A small piece of paper folded down over a word, its corner cut. */
+        fun lid(x: Double, y: Double, w: Double, h: Double) { val k = h * .28; val r = x + w; val b = y + h; area.setShadowLayer((h * .08).toFloat(), 0f, (h * .05).toFloat(), 0x66081818); poly(dye, x, y, r, y, r, b - k, r - k, b, x, b); area.clearShadowLayer(); poly(0x21FFFFFF, x, y, x + w * .56, y, x + w * .4, b, x, b); poly(tint(dye, WHITE, .45), r, b - k, r - k, b, r - k, b - k); box(x, y, w, max(1.0, h * .025), 0x80FFFFFF.toInt()) }
         fun say(s: String, x: Double, y: Double, most: Double = 0.0) { val t = if (most > 0 && wide(s) > most) s.take(word.breakText(s, true, most.toFloat(), null)) else s; c.drawText(t, x.toFloat(), y.toFloat(), word) }
         fun box(x: Double, y: Double, w: Double, h: Double, ink: Int) { area.color = ink; c.drawRect(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat(), area) }
         fun poly(ink: Int, vararg p: Double) { area.color = ink; val q = Path(); for (k in p.indices step 2) if (k == 0) q.moveTo(p[0].toFloat(), p[1].toFloat()) else q.lineTo(p[k].toFloat(), p[k + 1].toFloat()); q.close(); c.drawPath(q, area) }
@@ -53,7 +58,7 @@ object Cover {
             var z = big; var lines: List<String>
             while (true) { font(weight, z, ink, if (weight > 560) -.022 else -.004); lines = wrap(text, w); if (z <= small || lines.size * z * lead <= h && !(z > small * 1.2 && lines.withIndex().any { (k, l) -> k > 0 && l.length < 4 && " $l" !in text && "\n$l" !in text })) break; z = max(small, z * .93) }
             val room = max(1, floor(h / (z * lead)).toInt()); if (lines.size > room) lines = lines.take(room).mapIndexed { k, l -> if (k == room - 1) l.trimEnd(' ', ',', '.', ';', ':') + " …" else l }
-            lines.forEachIndexed { k, l -> say(l, left, top + z * (.8 + k * lead)) }; return top + lines.size * z * lead
+            lines.forEachIndexed { k, l -> part(l, left, top + z * (.8 + k * lead), z, ink) }; return top + lines.size * z * lead
         }
     }
     private val SPACE = Regex("\\s+")
@@ -103,7 +108,7 @@ object Cover {
     private fun Pen.strokes(left: Double, top: Double, w: Double, h: Double, text: String, ink: Int, most: Int = 5) { val z = h / most; font(600, z * .8, ink); val l = wrap(text.ifBlank { "nothing yet" }.replace('\n', ' '), w, most).take(most); val long = l.map { wide(it) }; for (k in l.indices) box(left, top + k * z, max(z, min(w, long[k])), z * .42, ink) }
 
     /** Paints the cover of thing [i] into a square of [s]. [known]: what is known about it, [img]: its picture, [paper]: 0 to 7, [through]: real holes. [bare]: its title stands beside it, so the cover does not say it again. [least]: how small letters may get (part of the size). */
-    fun paint(c: Canvas, s: Double, i: Item, known: Known?, img: Bitmap?, paper: Int, through: Boolean = false, bare: Boolean = false, least: Double = 0.0) = with(Pen(c)) { within {
+    fun paint(c: Canvas, s: Double, i: Item, known: Known?, img: Bitmap?, paper: Int, through: Boolean = false, bare: Boolean = false, least: Double = 0.0, open: Boolean = false): DoubleArray? = with(Pen(c)) { within { this.open = open; this.dye = SHEET[paper and 7]
         val L = known ?: Known.NONE; val kind = Kinds.sort(i).let { if (L.pages > 0 && it == "page") "pdf" else it }; val dye = SHEET[paper and 7]; val deep = tint(dye, INK, .16); val pale = tint(dye, WHITE, .24); val title = i.title.ifBlank { i.note.ifBlank { L.title.ifBlank { Words.site(i.url).ifBlank { i.file } } } }.trim(); val m = s * .085
         c.clipRect(0f, 0f, s.toFloat(), s.toFloat()); box(0.0, 0.0, s, s, dye); fun low(z: Double): Double { return max(z, least) * s }; if (img == null && kind != "thought") creases(s, i)
         fun giant(t: String, z: Double) { if (bare) { font(760, s * (if (t == "“") 1.5 else .86), deep); say(t, (s - wide(t)) / 2, s * (if (t == "“") 1.24 else .8)) } else { font(760, s * z, deep); say(t, s * 1.04 - wide(t), s * 1.03) } }
@@ -123,10 +128,10 @@ object Cover {
             kind == "file" -> { fit("." + Kinds.endOf(i.file).ifEmpty { "file" }, m, s * .3, s - 2 * m, s * .4, s * .36, s * .1); if (!bare) foot(title) }
             else -> { val who = Kinds.placeOf(i.url).ifEmpty { Words.site(i.url) }; if (kind == "post") giant("“", 1.9) else giant((who.firstOrNull { it.isLetterOrDigit() } ?: 'R').uppercase(), 1.14); if (!bare) fit(title, m, m, s - 2 * m, s * .62, s * .135, low(.055)); foot(who) }
         }
-    } }
+    }; flap }
     /** Every visit leaves a crease that stays: paper remembers. It lies in the bare paper, under the words, never across a picture. */
     private fun Pen.creases(s: Double, i: Item) { i.log.filter { it.answer > 0 }.takeLast(14).forEachIndexed { k, _ -> val h = Schedule.hash(i.id + k); val a = (h % 628) / 100.0; val d = ((h ushr 10) % 100 / 100.0 - .5) * s * .7; val co = cos(a); val si = sin(a); val x = s / 2 + co * d; val y = s / 2 + si * d
         for ((o, ink) in listOf(0.0 to 0x1A081818, s * .006 to 0x33FFFFFF)) { area.color = ink; area.strokeWidth = max(1.0, s * .006).toFloat(); c.drawLine((x + co * o - si * s * 2).toFloat(), (y + si * o + co * s * 2).toFloat(), (x + co * o + si * s * 2).toFloat(), (y + si * o - co * s * 2).toFloat(), area) } } }
     /** What stands under the cover on a page that is longer than wide. */
-    fun under(c: Canvas, w: Double, top: Double, h: Double, i: Item, night: Boolean) = with(Pen(c)) { box(0.0, top, w, h - top, if (night) 0xFF0F252A.toInt() else PAPER); val ink = if (night) 0xFFEDF5F2.toInt() else INK; val m = w * .064; val y = fit(i.title.ifEmpty { i.note }, m, top + w * .06, w - 2 * m, w * .3, w * .082, w * .05, ink = ink); val t = i.ask.ifEmpty { if (i.kind == "note" || i.log.any { it.answer > 0 }) "" else i.note }; if (t.isNotEmpty() && t != i.title) fit(Unpack.bare(t), m, y + w * .03, w - 2 * m, h - y - w * .1, w * .046, w * .044, 430, 1.4, ink) }
+    fun under(c: Canvas, w: Double, top: Double, h: Double, i: Item, night: Boolean, cue: String = "") = with(Pen(c)) { box(0.0, top, w, h - top, if (night) 0xFF0F252A.toInt() else PAPER); val ink = if (night) 0xFFEDF5F2.toInt() else INK; val m = w * .064; if (cue.isNotEmpty()) { fit(cue, m, top + w * .145, w - 2 * m, h - top - w * .2, w * .049, w * .044, 430, 1.4, ink); return@with }; val y = fit(i.title.ifEmpty { i.note }, m, top + w * .06, w - 2 * m, w * .3, w * .082, w * .05, ink = ink); val t = i.ask.ifEmpty { if (i.kind == "note" || i.log.any { it.answer > 0 }) "" else i.note }; if (t.isNotEmpty() && t != i.title) fit(Unpack.bare(t), m, y + w * .03, w - 2 * m, h - y - w * .1, w * .046, w * .044, 430, 1.4, ink) }
 }

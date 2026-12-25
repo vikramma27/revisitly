@@ -5,11 +5,12 @@ import { world, sitOn, sameBirds, wide, daysTo, onPicture } from './scene.js';
 import { play } from './sound.js';
 import { stateOf, untilOf, skips, ridgeOf } from '../core/library.js';
 import { sort, placeOf, NAMES } from '../core/kinds.js';
-import { site } from '../core/text.js';
+import { site, gap } from '../core/text.js';
 import { ahead, DAY, LATER, GONE, HAZY, CLEAR } from '../core/schedule.js';
 import { dye, why, nameOf, ridges } from './today.js';
 import { open, outside, openLabel, player, marksList, reading } from './viewer.js';
-import { cover, look } from './looks.js';
+import { cover, look, veil } from './looks.js';
+import { SHEET } from './cover.js';
 
 let active = null; export const visiting = () => !!active;
 const wait = ms => new Promise(r => setTimeout(r, quiet() ? Math.min(ms, 40) : ms));
@@ -23,10 +24,10 @@ export async function visit(ids, nav, { extra } = {}) {
   // The ones that wait sit on the page that is open. When it folds away they fly up, and come down on the next one.
   sitOn(() => { const c = place.querySelector('.card.here:not(.done)'); if (!c) return []; const r = c.getBoundingClientRect(); return queue.slice(at + 1, at + 5).map((id, k) => ({ id, x: r.x + r.width - 40 - k * 54, y: r.y + 2, size: 54 })); });
   const onkey = e => { if (topSheet()) return; if (reading()) return; if (e.key === 'Escape') { e.preventDefault(); leave(); } else if (!e.target.closest('textarea,input') && !e.ctrlKey && !e.metaKey) key?.(e); }; document.addEventListener('keydown', onkey);
-  function leave() { if (over) return; over = true; key?.stop?.(); document.removeEventListener('keydown', onkey); active = null; root.classList.remove('on'); root.classList.add('off'); setTimeout(() => root.remove(), 260); stage.inert = bar.inert = false; stage.classList.remove('aside'); bar.classList.remove('aside'); for (const id of queue) world.release(id); before?.isConnected && before.focus({ preventScroll: true }); onPicture(null); sameBirds(); store.tell('visited'); dispatchEvent(new PopStateEvent('popstate', { state: history.state })); }
+  function leave() { if (over) return; over = true; key?.stop?.(); document.removeEventListener('keydown', onkey); active = null; root.classList.remove('on'); root.classList.add('off'); setTimeout(() => root.remove(), 260); stage.inert = bar.inert = false; stage.classList.remove('aside'); bar.classList.remove('aside'); for (const id of queue) world.release(id); before?.isConnected && before.focus({ preventScroll: true }); onPicture(null); sameBirds(); veil.clear(); store.tell('visited'); dispatchEvent(new PopStateEvent('popstate', { state: history.state })); }
 
   while (at < queue.length && !over) {
-    const i = store.item(queue[at]); if (!i) { at++; continue; }
+    const i = store.item(queue[at]); if (!i) { at++; continue; } veil.clear(); const as = veiled(i); if (as) veil.set(i.id, as);
     left.textContent = queue.length - at === 1 ? 'The last one' : `${queue.length - at} to go`;
     const done = new Promise(ok => { const c = card(i, ok, extra); key = c.key; key.stop = c.stop; place.replaceChildren(c.node); c.node.style.visibility = 'hidden'; const r = c.node.getBoundingClientRect(), rect = { x: r.x, y: r.y, w: r.width, h: r.height };
       world.unfold(i.id, rect, { onstep: k => { if (k === 0) play('open'); } }).then(() => { if (over) return; c.node.style.visibility = ''; c.node.classList.add('here'); (c.node.querySelector('[data-first]') ?? c.node).focus({ preventScroll: true }); }); });
@@ -48,20 +49,27 @@ export async function visit(ids, nav, { extra } = {}) {
 }
 
 const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+/** A thought does not come back whole. Its question stands there, or one word of it is folded away. */
+const veiled = i => { if (i.kind !== 'note') return null; if (i.ask) return { ...i, title: i.ask, cue: 'Say it to yourself first.' }; const g = gap(i.title, i.log.length); return g && { ...i, title: i.title.slice(0, g[0]) + '\u0001' + i.title.slice(...g) + '\u0002' + i.title.slice(g[1]), cue: 'One word is folded away.' }; };
 /** One page. First what it is and why it was kept, and the question; then the thing itself, and how well it was remembered. */
 function card(i, ok, extra) {
   const t = store.lib.topics[i.topic], m = stateOf(i, untilOf(store.lib, i)), kind = sort(i), fresh = i.kind !== 'note' && !i.opened && !m.visits, tired = skips(i) >= 3; let answered = false, turned = false, play1 = null; const end = g => { if (!answered) { answered = true; ok(g); } };
   const days = ahead(i.id, i.at, i.log, Date.now()); if (days[1] <= days[0]) days[1] = days[0] + 1; if (days[2] <= days[1]) days[2] = days[1] + 1;
   const more = round('more', 'More', async () => { const g = await choose('This page', [{ label: 'Not now', text: 'It comes back another day.', sign: 'clock', value: LATER }, { label: 'Keep it, but do not send it back', text: 'It stays in the library and never returns by itself.', sign: 'still', value: 'still' }, { label: 'Let it go', text: 'It moves to Recently deleted.', sign: 'trash', value: 'drop', bad: true }]); if (g !== undefined) end(g); });
   const answers = () => el('div.answers', { role: 'group', 'aria-label': 'How well did you remember it?' }, [[GONE, 'Forgotten', 'gone'], [HAZY, 'Hazy', 'hazy'], [CLEAR, 'Clear', 'clear']].map(([g, n, sign], k) => el('button.answer.a' + g, { type: 'button', onclick: () => end(g) }, icon(sign, 26), el('b', null, n), el('small', null, span(days[k])))));
-  const art = el('div.art', null, cover(i, Math.min(innerWidth - 36, 560))), text = el('div.words'), foot = el('div.foot'), node = el('article.card', { class: dye(i) + ' k-' + kind, tabindex: -1 }, art, el('div.top', null, el('span.topic', null, t?.name ?? 'No topic'), el('span', null, why(i)), more), text, foot);
+  const as = veiled(i), thought = i.kind === 'note', side = Math.min(innerWidth - 36, 560), art = el('div.art', null, cover(i, side, { as })), text = el('div.words'), foot = el('div.foot'), node = el('article.card', { class: dye(i) + ' k-' + kind + (thought ? ' sheet' : ''), tabindex: -1 }, art, el('div.top', null, el('span.topic', null, t?.name ?? 'No topic'), el('span', null, why(i)), more), text, foot);
   const openIt = () => { open(i).then(() => {}); if (fresh && !turned) turn(); };
   const drawn = i.kind === 'note' || (['page', 'text', 'post'].includes(kind) && !look(i.id)?.cover); // the cover already says the title
-  const front = () => { text.replaceChildren(...[el('h2.cut', { class: drawn ? 'sr' : '' }, nameOf(i)), el('p.ask', null, tired ? 'You have sent this away three times. It is fine to let it rest or go.' : fresh ? (i.note ? '“' + i.note.slice(0, 160) + '”' : 'You saved this and have not opened it yet.') : i.ask || 'What do you still remember about it?')].filter(Boolean));
-    foot.replaceChildren(...(tired ? [el('div.two', null, button('Just keep it', () => end('still')), button('Let it go', () => end('drop'))), button('Show me once more', () => turn(), { kind: 'main', 'data-first': true })] : fresh ? [button(openLabel(i), openIt, { kind: 'main', 'data-first': true }), el('div.two', null, button('Not now', () => end(LATER)), button('I know it already', () => turn()))] : [button(i.ask ? 'Show the answer' : 'Show it', () => turn(), { kind: 'main', 'data-first': true })])); };
+  const front = () => { text.replaceChildren(...[el('h2.cut', { class: drawn ? 'sr' : '' }, as ? as.title.replace(/\u0001.*\u0002/, '(folded away)') : nameOf(i)), el('p.ask', null, tired ? 'You have sent this away three times. It is fine to let it rest or go.' : fresh ? (i.note ? '“' + i.note.slice(0, 160) + '”' : 'You saved this and have not opened it yet.') : as?.cue ?? (i.ask || 'What do you still remember about it?'))].filter(Boolean));
+    foot.replaceChildren(...(tired ? [el('div.two', null, button('Just keep it', () => end('still')), button('Let it go', () => end('drop'))), button('Show me once more', () => turn(), { kind: 'main', 'data-first': true })] : fresh ? [button(openLabel(i), openIt, { kind: 'main', 'data-first': true }), el('div.two', null, button('Not now', () => end(LATER)), button('I know it already', () => turn()))] : [button(i.ask ? 'Show the answer' : as ? 'Unfold it' : 'Show it', () => turn(), { kind: 'main', 'data-first': true })])); };
   function turn() { if (turned) return; turned = true; play('open'); const n = store.item(i.id) ?? i, area = el('textarea.keep', { placeholder: 'What is worth keeping? One line is enough.', rows: 1, value: n.note, 'aria-label': 'Why you keep it', oninput: e => { grow(e.target); store.edit(i.id, { note: e.target.value }); } });
-    if (drawn) node.classList.add('plain'); // its cover was the title in large letters: that stands in the text now
+    if (thought) { if (as && !i.ask) reveal(); } else if (drawn) node.classList.add('plain'); // its cover was the title in large letters: that stands in the text now
     if (kind === 'video' || kind === 'audio') { play1 = player(i); art.replaceChildren(play1.node); } else if (i.kind !== 'note') { const c = art.firstChild; art.replaceChildren(el('button.face-of', { type: 'button', 'aria-label': openLabel(i), onclick: () => open(store.item(i.id) ?? i) }, c, el('span.go.small', null, icon('out', 22)))); }
-    text.replaceChildren(...[i.ask ? el('p.asked', null, i.ask) : el('h2.cut.low', null, nameOf(i)), n.answer && el('p.answer-text', null, n.answer), n.gist && el('p.gist', null, n.gist.length > 230 ? n.gist.slice(0, 230).replace(/\s\S*$/, '') + ' …' : n.gist), i.kind === 'note' && n.note ? el('p.note', null, n.note) : null, drawn && i.kind !== 'note' && el('div.row-of', null, button(openLabel(i), () => open(store.item(i.id) ?? i))), marksList(i, w => play1 ? play1.seek(+w.slice(1)) : open(store.item(i.id), w)), i.kind !== 'note' && area].filter(Boolean)); foot.replaceChildren(el('p.quiet', null, fresh ? 'How well do you know it now?' : 'How well did you remember it?'), answers()); node.classList.add('turned'); requestAnimationFrame(() => { grow(area); foot.querySelector('.a2').focus({ preventScroll: true }); }); }
-  front(); return { node, stop: () => play1?.stop(), key: Object.assign(e => { if (!turned && (e.key === ' ' || e.key === 'Enter') && !e.target.closest('button')) { e.preventDefault(); turn(); } else if (turned && '123'.includes(e.key)) { e.preventDefault(); end(+e.key); } }, {}) };
+    text.replaceChildren(...[thought ? i.ask && el('p.answer-text', null, n.answer || n.title) : i.ask ? el('p.asked', null, i.ask) : el('h2.cut.low', null, nameOf(i)), thought ? i.ask && n.answer && el('p.note', null, n.title) : n.answer && el('p.answer-text', null, n.answer), n.gist && el('p.gist', null, n.gist.length > 230 ? n.gist.slice(0, 230).replace(/\s\S*$/, '') + ' …' : n.gist), i.kind === 'note' && n.note ? el('p.note', null, n.note) : null, drawn && i.kind !== 'note' && el('div.row-of', null, button(openLabel(i), () => open(store.item(i.id) ?? i))), marksList(i, w => play1 ? play1.seek(+w.slice(1)) : open(store.item(i.id), w)), i.kind !== 'note' && area].filter(Boolean)); foot.replaceChildren(el('p.quiet', null, fresh ? 'How well do you know it now?' : 'How well did you remember it?'), answers()); node.classList.add('turned'); requestAnimationFrame(() => { grow(area); foot.querySelector('.a2').focus({ preventScroll: true }); }); }
+  /** The flap opens upwards, and the word stands there. */
+  function reveal() {
+    const c = art.firstChild, f = c.flap, r = c.getBoundingClientRect(), k = Math.max(r.width, r.height), now = cover(i, side, { as, open: true }); art.replaceChildren(now); if (!f || quiet()) return;
+    const lid = el('i.lid', { 'aria-hidden': 'true' }); Object.assign(lid.style, { left: f[0] * k - (k - r.width) / 2 + 'px', top: f[1] * k + 'px', width: f[2] * k + 'px', height: f[3] * k + 'px', background: SHEET[(store.lib.topics[i.topic]?.paper ?? 7) & 7] }); art.append(lid); lid.addEventListener('animationend', () => lid.remove());
+  }
+  front(); if (thought && !as && !i.note && !tired) requestAnimationFrame(turn); return { node, stop: () => play1?.stop(), key: Object.assign(e => { if (!turned && (e.key === ' ' || e.key === 'Enter') && !e.target.closest('button')) { e.preventDefault(); turn(); } else if (turned && '123'.includes(e.key)) { e.preventDefault(); end(+e.key); } }, {}) };
 }

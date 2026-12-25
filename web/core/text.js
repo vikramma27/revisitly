@@ -45,6 +45,13 @@ export function questionFrom(note, title = '') {
   return { ask: best.s.replace(found, '_____'), answer: found };
 }
 
+const DULL = new Set('behind under over without within stay stays stayed keep keeps kept goes come comes take takes took put puts use used uses using need needs want wants very really always never often sometimes every different same thing things way ways until while also into onto upon there their they them these those which where whose'.split(' '));
+/** The word of a thought that is folded away when it comes back, another one each time: [from, to]. null: there is too little to ask about. */
+export function gap(text, turn = 0) {
+  const all = [...text.matchAll(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu)].map((m, k) => ({ a: m.index, b: m.index + m[0].length, w: fold(m[0]), k })); if (all.length < 3) return null; const count = new Map(); for (const x of all) count.set(x.w, (count.get(x.w) ?? 0) + 1);
+  for (const x of all) x.v = (/^[0-9]+$/.test(x.w) ? 1.6 : x.w.length > 2 && !STOP.has(x.w) && !DULL.has(x.w) ? Math.min(x.w.length, 12) / 12 + .25 * x.k / all.length : 0) * (count.get(x.w) > 1 ? .3 : 1);
+  const good = all.filter(x => x.v > 0).sort((p, q) => q.v - p.v || p.k - q.k); if (!good.length) return null; const g = good[turn % Math.min(3, good.length)]; return [g.a, g.b];
+}
 function near(a, b, max) { // letters wrong, missing, too many or swapped
   if (Math.abs(a.length - b.length) > max) return false; let p2 = null, p = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) { const c = [i]; let low = i; for (let j = 1; j <= b.length; j++) { c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) c[j] = Math.min(c[j], p2[j - 2] + 1); if (c[j] < low) low = c[j]; } if (low > max) return false; p2 = p; p = c; }

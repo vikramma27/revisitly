@@ -52,7 +52,7 @@ class WorldTest {
         assertEquals("falls asleep", steps["quiet"]["asleep"].d, asleep.toDouble(), 700.0); for (k in want.indices) assertTrue("drawn $drawn, not $want", abs(want[k] - drawn[k]) <= 30)
         var t = 60016L; while (w.due(t) <= 60 && t < 64000) { if (w.due(t) == 0L) w.frame(s); t += 16 } // past a look about
         assertTrue("sleeps", w.asleep && w.due(t) > 60); while (t < 72000) { if (w.due(t) == 0L) w.frame(s); t += 16 }; assertEquals("then nothing at all", World.NEVER, w.due(t)); var called = 0; w.onWake = { called++ }; w.due(t); w.stir(); assertEquals("a touch wakes it", 1, called); assertEquals(0L, w.due(t + 84)); w.frame(s); assertFalse(w.asleep)
-        w.covered = true; assertEquals("covered", World.NEVER, w.due(70000)); w.covered = false; assertEquals(0L, w.due(70100))
+        w.covered = true; assertEquals("covered", World.NEVER, w.due(t + 200)); w.covered = false; assertEquals(0L, w.due(t + 300))
     }
     @Test fun newBirdsSitDownToo() { val w = fresh(); val s = Shot(); w.patience = 1.0; watch(w, s, 16, 16000); assertTrue(w.asleep); w.setBirds(w.flock.birds.map { BirdOf(it.id, it.paper, it.presence, it.group) } + BirdOf("new", 1)); assertFalse(w.asleep); watch(w, s, 16016, 32000); assertTrue("asleep again", w.asleep) }
     @Test fun still() { val w = fresh(); w.still = true; val s = Shot(); w.perch(listOf(Seat("b5", 100.0, 300.0))); assertEquals(0L, w.due(16)); w.frame(s); assertEquals(World.NEVER, w.due(32)); assertEquals(Mode.REST, w.flock.birds[5].mode); w.perch(listOf(Seat("b5", 100.0, 300.0))); assertEquals("nothing new", World.NEVER, w.due(48)); var done = false; w.act(true, cards, "b5", How.SOAR, null, {}) { done = true }; assertTrue(done); assertEquals(0L, w.due(64)) }
