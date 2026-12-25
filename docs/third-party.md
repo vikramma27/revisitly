@@ -10,6 +10,7 @@ All of it is free to use. The texts of the licences are at the links.
 | [jsoup](https://jsoup.org/license) | Android, reads web pages | MIT |
 | [LiteRT-LM and LiteRT](https://github.com/google-ai-edge/LiteRT-LM) | Android, runs the AI on the phone | [Apache 2.0](../android/app/src/main/assets/licences/litert-lm.txt), with [notices for its own parts](https://github.com/google-ai-edge/LiteRT-LM) |
 | ML Kit, Google Play services | Android, words in photos, Google sign-in, the AI some phones bring | [Google's terms](https://developers.google.com/ml-kit/terms) |
+| [Kokoro 82M](https://huggingface.co/hexgrad/Kokoro-82M) | only the videos in `promo/`: speaks their lines | Apache 2.0 |
 | [FSRS-5](https://github.com/open-spaced-repetition) | the rule for when something returns, written anew here | MIT |
 
 The app contains no AI model. Whoever wants one fetches it in the app, straight from where it is published:

@@ -1,0 +1,17 @@
+# Listens to the finished videos on the Videos page: can every spoken line be understood through the music? Started by hand.
+name: Listen
+on:
+  workflow_dispatch: {}
+permissions: { contents: read }
+jobs:
+  listen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Listen
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          command -v ffmpeg > /dev/null || (sudo apt-get update -qq && sudo apt-get install -qq -y ffmpeg > /dev/null)
+          py=$(ls -d /opt/hostedtoolcache/Python/3.1[23].*/x64/bin/python3 | sort -V | tail -1); "$py" -m venv "$RUNNER_TEMP/v"; "$RUNNER_TEMP/v/bin/pip" -q install "faster-whisper==1.2.1"
+          gh release download videos -p 'revisitly-[0-9]*.mp4' -D "$RUNNER_TEMP/films"; "$RUNNER_TEMP/v/bin/python" promo/listen.py promo/voice/lines.json "$RUNNER_TEMP/films"
