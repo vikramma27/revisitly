@@ -39,11 +39,11 @@ class Mind(private val c: Context, private val store: Store, scope: CoroutineSco
 
     /** A question that checks whether the main point is still there. null: too little to ask about. */
     suspend fun question(i: Item): Words.Question? {
-        val own = words(i, 5000); if (own.isBlank()) return null
+        val own = words(i, 5000).ifBlank { if (i.kind == "note") i.title else "" }; if (own.isBlank()) return null
         val text = "Title: ${i.title}\nText: "; val said = if (store.prefs.helper && wake()) say("$RULE\n\n$text$own") else { brain.look(); if (brain.reads(own)) brain.ask(RULE, text + own.take(if (own.count { it > '\u024F' } * 4 > own.length) 1100 else 2600)) else null }
         said?.let { r ->
             if (BuildConfig.APPLICATION_ID.endsWith(".bench")) android.util.Log.i("Mind", "said: " + r.take(600).replace("\n", " | ")) // only for the tests, never in the app that is given away
             Words.answered(r)?.let { return it } }
-        return Words.questionFrom(i.note, i.title) ?: Words.questionFrom(own.lines().filter { !it.startsWith("#") && !it.startsWith("`") }.joinToString(" ") { it.removePrefix("- ").removePrefix("> ") }.take(3000), i.title)
+        return Words.questionFrom(i.note, i.title) ?: Words.questionFrom(own.lines().filter { !it.startsWith("#") && !it.startsWith("`") }.joinToString(" ") { it.removePrefix("- ").removePrefix("> ") }.take(3000), i.title) ?: if (i.kind == "note") Words.questionFrom(i.title) else null
     }
 }
