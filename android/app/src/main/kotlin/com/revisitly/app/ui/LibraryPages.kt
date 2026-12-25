@@ -114,6 +114,7 @@ private suspend fun dropTopic(nav: Desk, t: Topic) {
             Quiet(told, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
         if (q.isBlank() && only.isEmpty() && lib.shown.isNotEmpty()) { piece("when", 6.dp, 26.dp) { Months(lib) { q = it } }; piece("last", 0.dp, 10.dp) { Section("Saved last"); Strip(nav, lib.shown, 7) } }
         items(minOf(hits.size, 80), { hits[it].id }) { k -> val i = hits[k]; val place by produceState<String?>(null, i.id, text, inside != null) { value = if (inside?.containsKey(i.id) != true) null else { delay(150); withContext(Dispatchers.IO) { val w = text.lowercase().split(Regex("\\s+")).firstOrNull().orEmpty(); if (w.isEmpty() || w in (i.title + i.note).lowercase()) null else nav.looks.around(i.id, w)?.let { "… " + it.replace(Regex("\\s+"), " ").trim() + " …" } } } }; ThingRow(nav, i, k, place ?: nav.state(i)) { nav.go("item", i.id) } }
+        if (q.isNotBlank() && !low && !wide && hits.size < 9) item("room") { Spacer(Modifier.height(88.dp * (9 - hits.size))) } // also a short list can be pushed up, and does not jump when a letter more leaves fewer
     }
 }
 /** People remember roughly when it was: the months they saved in, as a mountain range. A touch asks for that month. */
