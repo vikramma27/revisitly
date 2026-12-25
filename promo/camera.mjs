@@ -1,0 +1,17 @@
+// Films a page picture by picture and packs the pictures into a video. Several cameras may take one part each at the same time.
+import { browser, serve } from '../tools/shot.mjs'; import { spawn } from 'node:child_process'; import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'; import { dirname, join } from 'node:path'; import { fileURLToPath } from 'node:url';
+const here = dirname(fileURLToPath(import.meta.url)), CLOCK = readFileSync(join(here, 'clock.js'), 'utf8');
+const pack = (args, input) => new Promise((ok, no) => { const p = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { windowsHide: true, stdio: [input ? 'pipe' : 'ignore', 'inherit', 'inherit'] }); p.on('exit', c => c ? no(new Error('ffmpeg ' + c)) : ok()); if (input) input(p.stdin); });
+/** path: the page; size [w, h, dpr]; prepare(b): until it may begin; each(k, fps): the script that sets picture k; frames; fps; out. */
+export async function film({ path, size, prepare, each, frames, fps = 30, out, cameras = 3, crf = 18, audio = null, warm = 0, root = '.', from: first = 0, sub = Math.max(1, Math.round(60 / fps)) }) {
+  mkdirSync(dirname(out), { recursive: true }); const s = await serve(root), cut = Array.from({ length: cameras + 1 }, (_, k) => Math.round(first + (frames - first) * k / cameras)), parts = [], t0 = Date.now(); let done = 0;
+  await Promise.all(cut.slice(0, -1).map(async (from, c) => {
+    const b = await browser({ size, touch: false }), file = `${out}.${c}.mkv`; parts[c] = file; await b.S('Page.addScriptToEvaluateOnNewDocument', { source: CLOCK }); await b.go(s.url + path); await prepare(b); await b.js('__hold()'); await b.wait(120); for (let k = 0; k < warm; k++) await b.js(`__step(${1000 / 60})`);
+    await pack(['-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-qp', '10', '-pix_fmt', 'yuvj420p', file], async pipe => {
+      for (let k = 0; k < cut[c + 1]; k++) { const act = each(k, fps); await b.js(`(async () => { ${act ?? ''}; for (let i = 0; i < ${sub}; i++) await __step(${1000 / fps / sub}); })()`); if (k < from) { if (k > from - 40) await b.S('Page.captureScreenshot', { format: 'jpeg', quality: 20, optimizeForSpeed: true }); continue; } const { data } = await b.S('Page.captureScreenshot', { format: 'jpeg', quality: 96, optimizeForSpeed: true }); if (!pipe.write(Buffer.from(data, 'base64'))) await new Promise(r => pipe.once('drain', r)); if (++done % 300 === 0) console.log(`${done}/${frames - first} pictures, ${Math.round((Date.now() - t0) / 1000)} s`); }
+      pipe.end(); }); if (b.logs.length) console.log('page says:', [...new Set(b.logs)].slice(0, 4).join(' | ')); await b.close();
+  })); s.close();
+  writeFileSync(out + '.txt', parts.map(p => `file '${p.replace(/\\/g, '/')}'`).join('\n'));
+  await pack(['-f', 'concat', '-safe', '0', '-i', out + '.txt', ...(audio ? ['-i', audio] : []), '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-vf', 'scale=in_range=pc:out_range=tv:out_color_matrix=bt709', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', ...(audio ? ['-c:a', 'aac', '-b:a', '192k', '-shortest'] : ['-an']), '-movflags', '+faststart', out]);
+  for (const p of [...parts, out + '.txt']) rmSync(p); console.log(out, 'ready after', Math.round((Date.now() - t0) / 1000), 's');
+}
