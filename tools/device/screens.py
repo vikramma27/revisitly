@@ -197,6 +197,7 @@ def things():
     if said() is not None:
         for word, title in (('bellows', 'Notes about pipes'), ('PS-007', 'Loads on the supports'), ('Patience', 'A small book of birds'), ('three pages', 'The manual')):
             write(word); time.sleep(2.2); ok = wait(title, 8) is not None; got = said(); note(f'search "{word}" (the field says "{got}") finds {title}: {ok}')
+            if not ok and 'mInputShown=true' in sh('dumpsys input_method', ok=False): sh('input keyevent BACK'); time.sleep(1.2); ok = wait(title, 6) is not None; note(f'   below the keyboard: {ok}')
             if not ok: shot('search-missing-' + word.split('-')[0].replace(' ', '-'))
             if not ok: wrong.append(f'Searching for "{word}" does not find what is written inside "{title}".')
             if word in ('bellows', 'PS-007'): shot('search-inside-' + word)
