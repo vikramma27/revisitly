@@ -1,7 +1,7 @@
 // Films a page picture by picture and packs the pictures into a video. Several cameras may take one part each at the same time.
-import { browser, serve } from '../tools/shot.mjs'; import { spawn } from 'node:child_process'; import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'; import { dirname, join } from 'node:path'; import { fileURLToPath } from 'node:url';
+import { browser, serve } from '../tools/shot.mjs'; import { spawn } from 'node:child_process'; import { setPriority } from 'node:os'; import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'; import { dirname, join } from 'node:path'; import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url)), CLOCK = readFileSync(join(here, 'clock.js'), 'utf8');
-const pack = (args, input) => new Promise((ok, no) => { const p = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { windowsHide: true, stdio: [input ? 'pipe' : 'ignore', 'inherit', 'inherit'] }); p.on('exit', c => c ? no(new Error('ffmpeg ' + c)) : ok()); if (input) input(p.stdin); });
+const pack = (args, input) => new Promise((ok, no) => { const p = spawn('ffmpeg', ['-hide_banner', '-threads', '5', '-loglevel', 'error', '-y', ...args], { windowsHide: true, stdio: [input ? 'pipe' : 'ignore', 'inherit', 'inherit'] }); try { setPriority(p.pid, 15); } catch {} p.on('exit', c => c ? no(new Error('ffmpeg ' + c)) : ok()); if (input) input(p.stdin); });
 /** path: the page; size [w, h, dpr]; prepare(b): until it may begin; each(k, fps): the script that sets picture k; frames; fps; out. */
 export async function film({ path, size, prepare, each, frames, fps = 30, out, cameras = 3, crf = 18, audio = null, warm = 0, root = '.', from: first = 0, sub = Math.max(1, Math.round(60 / fps)) }) {
   mkdirSync(dirname(out), { recursive: true }); const s = await serve(root), cut = Array.from({ length: cameras + 1 }, (_, k) => Math.round(first + (frames - first) * k / cameras)), parts = [], t0 = Date.now(); let done = 0;
@@ -12,6 +12,6 @@ export async function film({ path, size, prepare, each, frames, fps = 30, out, c
       pipe.end(); }); if (b.logs.length) console.log('page says:', [...new Set(b.logs)].slice(0, 4).join(' | ')); await b.close();
   })); s.close();
   writeFileSync(out + '.txt', parts.map(p => `file '${p.replace(/\\/g, '/')}'`).join('\n'));
-  await pack(['-f', 'concat', '-safe', '0', '-i', out + '.txt', ...(audio ? ['-i', audio] : []), '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-vf', 'scale=in_range=pc:out_range=tv:out_color_matrix=bt709', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', ...(audio ? ['-c:a', 'aac', '-b:a', '192k', '-shortest'] : ['-an']), '-movflags', '+faststart', out]);
+  await pack(['-f', 'concat', '-safe', '0', '-i', out + '.txt', ...(audio ? ['-i', audio] : []), '-c:v', 'libx264', '-preset', 'medium', '-threads', '5', '-crf', String(crf), '-pix_fmt', 'yuv420p', '-vf', 'scale=in_range=pc:out_range=tv:out_color_matrix=bt709', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', ...(audio ? ['-c:a', 'aac', '-b:a', '192k', '-shortest'] : ['-an']), '-movflags', '+faststart', out]);
   for (const p of [...parts, out + '.txt']) rmSync(p); console.log(out, 'ready after', Math.round((Date.now() - t0) / 1000), 's');
 }
