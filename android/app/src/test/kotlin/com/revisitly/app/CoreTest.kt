@@ -78,7 +78,7 @@ class CoreTest {
         val long = (1..9000).joinToString(" ") { "word$it, and" }; assertEquals(Words.words(long).toSet(), Words.bag(long).lines().toSet()); assertEquals(18_000, Words.count(long)); val run = "a".repeat(20_000); assertTrue(Words.bag(run).lines().all { it.all { c -> c == 'a' } })
         val f = File.createTempFile("pour", ".txt"); val p = com.revisitly.app.data.Pour(f, 5000); p.use { for (k in 1..2000) it.add("line $k\n") }; assertEquals(5000, p.letters); assertEquals(5000, f.readText().length); assertTrue(p.full && f.readText().startsWith(p.first.toString()) && p.first.length == 900); f.delete()
         val i = Item("a", 1, title = "x"); assertEquals(0L, dayBefore(i)); assertEquals(500L, dayBefore(i.copy(returnAt = 500, t = mapOf("returnAt" to 9L)))); assertEquals(0L, dayBefore(i.copy(returnAt = 500, t = mapOf("returnAt" to 9L), log = listOf(Visit(10, 3)))))
-        assertEquals("one\ntwo", Importer.page("Title\nhttps://example.com\n\none\ntwo", false)); assertEquals("# Head\nplain words\n- point\n> said\n` a\n` b", Importer.page("""{"title":"T","by":"","blocks":[{"k":"h2","t":"Head"},{"k":"p","t":"plain\\n words"},{"k":"li","t":"point"},{"k":"quote","t":"said"},{"k":"img","t":""},{"k":"code","t":"a\\nb"}]}""", true))
+        assertEquals("one\ntwo", Importer.page("Title\nhttps://example.com\n\none\ntwo", false)); assertEquals("# Head\nplain words\n- point\n> said\n` a\n` b", Importer.page("""{"title":"T","by":"","blocks":[{"k":"h2","t":"Head"},{"k":"p","t":"plain\n words"},{"k":"li","t":"point"},{"k":"quote","t":"said"},{"k":"img","t":""},{"k":"code","t":"a\nb"}]}""", true))
     }
     /** Nothing in a list, a message or on the home screen tells the word before the page is open. */
     @Test fun nothingIsGivenAway() {
