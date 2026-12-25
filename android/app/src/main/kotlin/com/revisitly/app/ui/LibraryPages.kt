@@ -3,6 +3,7 @@ package com.revisitly.app.ui
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -31,6 +32,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.Month
+import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.sqrt
 import kotlin.math.tan
 
 fun unread(i: Item) = i.kind != "note" && i.opened == 0L
@@ -96,7 +104,21 @@ private suspend fun dropTopic(nav: Desk, t: Topic) {
             if (kinds.size > 1) Row(Modifier.wide().horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp), Arrangement.spacedBy(8.dp)) { kinds.forEach { k -> Chip(Kinds.NAMES[k]!!.second.replaceFirstChar { it.uppercase() }, only == k) { only = if (only == k) "" else k } } }
             val odd = wish != null && (wish.kind.isNotEmpty() || wish.to > 0); val told = if (q.isBlank() && only.isEmpty()) "Everything is searched: titles, your notes, and what is written inside PDFs, documents, tables, pictures and kept pages." else (if (hits.isNotEmpty()) count(hits.size, "match", "matches") + "." else if (done != "$only $q") "Looking …" else if (odd) "Nothing found:" else "No match. Try fewer or other words.") + if (odd && wish != null) " " + listOfNotNull(Kinds.NAMES[wish.kind]?.second, if (wish.to > 0) "saved ${dateOf(wish.from)} to ${dateOf(wish.to - 1)}" else null).joinToString(", ").replaceFirstChar { it.uppercase() } + (if (wish.q.isNotEmpty()) ", about “${wish.q}”" else "") + "." else ""
             Quiet(told, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+        if (q.isBlank() && only.isEmpty() && lib.shown.isNotEmpty()) { piece("when", 6.dp, 26.dp) { Months(lib) { q = it } }; piece("last", 0.dp, 10.dp) { Section("Saved last"); Strip(nav, lib.shown, 7) } }
         items(minOf(hits.size, 80), { hits[it].id }) { k -> val i = hits[k]; val place by produceState<String?>(null, i.id, text, inside != null) { value = if (inside?.containsKey(i.id) != true) null else { delay(150); withContext(Dispatchers.IO) { found(i, text, nav.looks.text(i.id)?.let { f -> runCatching { f.readText() }.getOrNull() }) } } }; ThingRow(nav, i, k, place ?: nav.state(i)) { nav.go("item", i.id) } }
+    }
+}
+/** People remember roughly when it was: the months they saved in, as a mountain range. A touch asks for that month. */
+@Composable private fun Months(lib: Library, ask: (String) -> Unit) {
+    class M(val k: Int, val n: Int, val paper: Int); val l = look
+    val all = remember(lib) { val zone = ZoneId.systemDefault(); val by = lib.shown.groupBy { i -> Instant.ofEpochMilli(i.at).atZone(zone).let { it.year * 12 + it.monthValue - 1 } }; val last = LocalDate.now().let { it.year * 12 + it.monthValue - 1 }; val first = maxOf(last - 11, by.keys.min()); (first..last).map { k -> val its = by[k].orEmpty(); M(k, its.size, its.groupingBy { lib.topics[it.topic]?.paper ?: 7 }.eachCount().maxByOrNull { it.value }?.key ?: 7) } }; if (all.size < 2) return
+    val most = all.maxOf { it.n }; val many = all.size > 7; val year = LocalDate.now().year; Section("When was it, roughly?")
+    Box(Modifier.fillMaxWidth().height(138.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(104.dp)) { val step = size.width / all.size; val over = step * if (many) .44f else .07f
+            for (odd in 0..1) all.forEachIndexed { n, m -> if (n % 2 != odd) return@forEachIndexed; val h = (if (m.n > 0) 26 + 74 * sqrt(m.n / most.toFloat()) else 9f).dp.toPx(); val x = (step * n - over).coerceAtLeast(0f); val w = (step * (n + 1) + over).coerceAtMost(size.width) - x; val y = size.height - h; val b = size.height; val sheet = SHEETS[m.paper and 7]
+                fun part(c: Color, vararg p: Float) = drawPath(Path().apply { for (i in p.indices step 2) if (i == 0) moveTo(p[0], p[1]) else lineTo(p[i], p[i + 1]); close() }, c)
+                part(if (m.n > 0) lerp(sheet, Color.White, .2f) else l.press, x, y + h * .64f, x + w * .46f, y, x + w * .46f, b, x, b); part(if (m.n > 0) lerp(sheet, Color(0xFF10211F), .16f) else l.line, x + w * .46f, y, x + w, y + h * .72f, x + w, b, x + w * .46f, b) } }
+        Row(Modifier.fillMaxSize()) { all.forEach { m -> val name = Month.of(m.k % 12 + 1).getDisplayName(TextStyle.FULL, Locale.ENGLISH); val y = m.k / 12; Box(Modifier.weight(1f).fillMaxHeight().tap("Show them", enabled = m.n > 0, sink = 0.dp) { ask("from $name" + if (y != year) " $y" else "") }.semantics(mergeDescendants = true) { contentDescription = "$name, ${count(m.n, "thing")}" }, Alignment.BottomCenter) { T(name.take(if (many) 1 else 3), Modifier.clearAndSetSemantics { }, 15f, 560, l.ink2, lines = 1) } } }
     }
 }
 @Composable private fun rememberSaveableText() = androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }

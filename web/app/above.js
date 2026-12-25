@@ -4,7 +4,7 @@ import { el, round, count, inDays } from './ui.js';
 import { itemsOf, stateOf, untilOf, ridgeOf } from '../core/library.js';
 import { DAY } from '../core/schedule.js';
 import { world, wide, daysTo, onPicture } from './scene.js';
-import { nameOf, ridges } from './today.js';
+import { nameOf, asked, ridges } from './today.js';
 import { play } from './sound.js';
 
 const due = i => stateOf(i, untilOf(store.lib, i)).due, ridge = i => Math.max(0, ridgeOf(daysTo(i)));
@@ -17,7 +17,7 @@ export function seats(from = wide() ? .5 : .3, to = wide() ? .95 : .95) {
 /** The name of the bird under the finger, on a flag beside it. */
 export function flag(nav) {
   const name = el('b'), when = el('small'), node = el('a.flag', { hidden: true, onclick: e => { e.preventDefault(); nav.go('item/' + node.of); } }, name, when); node.of = null;
-  node.show = id => { const i = id && store.item(id); if (!i) { if (node.of) { node.of = null; node.hidden = true; world.point(null); } return; } if (id === node.of) return; node.of = id; const n = daysTo(i); name.textContent = nameOf(i); when.textContent = n <= 0 ? 'back today' : 'returns ' + inDays(n, Date.now() + n * DAY); node.href = '#/item/' + id; node.className = 'flag p' + (store.topic(i.topic)?.paper ?? 7); node.hidden = false; world.point(id); node.place(); };
+  node.show = id => { const i = id && store.item(id); if (!i) { if (node.of) { node.of = null; node.hidden = true; world.point(null); } return; } if (id === node.of) return; node.of = id; const n = daysTo(i); name.replaceChildren(...[n <= 0 ? asked(i) : nameOf(i)].flat()); when.textContent = n <= 0 ? 'back today' : 'returns ' + inDays(n, Date.now() + n * DAY); node.href = '#/item/' + id; node.className = 'flag p' + (store.topic(i.topic)?.paper ?? 7); node.hidden = false; world.point(id); node.place(); };
   node.place = () => { if (node.hidden) return; const p = world.where(node.of); if (!p) return node.show(null); const w = node.offsetWidth, h = node.offsetHeight, x = Math.max(10, Math.min(innerWidth - w - 10, p.x - w * .3)), up = p.y - p.r - h - 14; node.style.transform = `translate(${x.toFixed(1)}px,${Math.max(8, up).toFixed(1)}px)`; node.style.setProperty('--foot-x', (p.x - x).toFixed(1) + 'px'); };
   return node;
 }
