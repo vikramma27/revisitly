@@ -172,11 +172,20 @@ def under(where):
     """No flag may stand under the words of the page above."""
     nodes = tree(); flags = [o for o in nodes if re.match(r'\d+ (later|this|next|tomorrow|in )', o.get('text', ''))]; words = [o for o in nodes if o.get('text', '').startswith(('On their way', 'Nobody')) or 'Touch a bird' in o.get('text', '')]
     hit = [(f['text'], box(f), box(w)) for f in flags for w in words if box(f)[0] < box(w)[2] and box(f)[2] > box(w)[0] and box(f)[1] < box(w)[3] and box(f)[3] > box(w)[1]]; note(f'{where}: {len(flags)} flags, under the words: {hit}'); hit and wrong.append(f'{where}: flags stand under the words: {[h[0] for h in hit]}')
+def clock(where):
+    """The round buttons and the way up stay in the sky or are gone; none of them lies on the clock or the battery."""
+    u = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160; nodes = tree(); hit = [(w, box(e)) for w in ('Back', 'Change this topic', 'More', 'Climb up') for e in [find(w, nodes)] if e is not None and w in (e.get('text'), e.get('content-desc')) and box(e)[1] < 30 * u]; note(f'{where}: on the clock or the battery: {hit}'); hit and wrong.append(f'{where}: {[h[0] for h in hit]} on the clock or the battery.')
+def air(words, where):
+    """The word has some room at both sides of its button."""
+    nodes = tree(); t = find(words, nodes); b = button(words, nodes); u = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160
+    if t is None or b is None: return note(f'NOT LOOKED AT: {where} has no "{words}"')
+    a, c = box(t), box(b); side = min(a[0] - c[0], c[2] - a[2]) / u; note(f'{where}: "{words}" has {side:.0f} dp at its sides'); side < 6 and wrong.append(f'{where}: "{words}" has only {side:.0f} dp at its sides.')
 def climb_here(p):
     """The way up on this window: clear of the date and of the clock, and every sign inside the window."""
     nodes = tree(); e = button('Climb up', nodes)
     if not e: return note(f'NOT LOOKED AT: {p}today has no "Climb up"')
-    x, y, X, Y = box(e); u = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160; day = next((box(o) for o in nodes if re.match(r'(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, ', o.get('text', ''))), None)
+    x, y, X, Y = box(e); u = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160; day = next((box(o) for o in nodes if any(re.match(r'(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, ', o.get(k, '')) for k in ('text', 'content-desc'))), None)
+    near = [o['text'] for o in nodes if day and re.match(r'\d+ (later|this|next|tomorrow|in )', o.get('text', '')) and box(o)[1] < day[3]]; note(f'{p}today: flags too near to the date: {near}'); near and wrong.append(f'{p}today: flags too near to the date: {near}.')
     hit = bool(day and x < day[2] and X > day[0] and y < day[3] and Y > day[1]); clock = y < 24 * u; note(f'{p}today: "Climb up" at {(x, y, X, Y)}, the date at {day}: lies over the date {hit}, over the clock {clock}'); (hit or clock) and wrong.append(f'{p}today: "Climb up" lies over the date or the clock.')
     tap('Climb up'); time.sleep(5); shot(p + 'above'); size = tuple(map(int, re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1])); wide = size[::-1] if aside else size; out = [(o.get('text') or o.get('content-desc'), box(o)) for o in tree() if (o.get('text') or o.get('content-desc')) and (box(o)[0] < 0 or box(o)[2] > wide[0] or box(o)[3] > wide[1] or box(o)[2] - box(o)[0] < 9)]; out and wrong.append(f'{p}above: cut off: {out[:4]}'); under(p + 'above'); sh('input keyevent BACK'); time.sleep(2)
 def flick(name, path, words):
@@ -187,7 +196,7 @@ def flick(name, path, words):
     p = film(name, 16); time.sleep(1.2); sh(f'input motionevent DOWN {x} {y}'); go_on(0, .3); time.sleep(2.2); shot(name + '-held-a-little'); go_on(.3, .46, 3); time.sleep(1.4); shot(name + '-held-half'); go_on(.46, 1); sh(f'input motionevent UP {x + dx} {y + dy}'); cut(name, p); gone = find('How well d') is None or find('Forgotten') is None; note(f'folded with the finger, {words}: {gone}'); return gone
 def rooms():
     seed(); note(f'start with a library: {start(9)} ms'); shot('today'); covered('Today'); memory('today'); tidy('today'); drag(420); shot('today-down'); drag(-420, y=600); time.sleep(18); shot('today-asleep'); busy('while they look about'); memory('asleep'); time.sleep(60); busy('a minute later'); above()
-    go('library'); shot('library'); scroll(); shot('library-down'); go('topic', 't0'); shot('topic'); drag(75); shot('topic-a-little'); scroll(); shot('topic-down'); go('item', 'i3'); shot('item'); e = find('saved '); drag(min(900, box(e)[1] - 190) if e else 700); shot('item-to-the-buttons'); scroll(); shot('item-down'); scroll(2); shot('item-end')
+    go('library'); shot('library'); scroll(); shot('library-down'); go('topic', 't0'); shot('topic'); drag(75); shot('topic-a-little'); scroll(); shot('topic-down'); clock('topic-down'); go('item', 'i3'); shot('item'); e = find('saved '); drag(min(900, box(e)[1] - 190) if e else 700); shot('item-to-the-buttons'); scroll(); shot('item-down'); scroll(2); shot('item-end')
     go('item', 'i4'); shot('thought'); 
     if not find('On the back'): scroll()
     if tap('On the back'): shot('turning'); time.sleep(1.4); shot('item-back'); sh('input keyevent BACK'); time.sleep(1.4); shot('item-front-again')
@@ -277,7 +286,8 @@ def answer(words, act, name, most=8):
         time.sleep(.4)
     shot(name); return False
 def reason(words):
-    """What the lowest field of the sheet says; it lies below the picture, the finger goes there and back."""
+    """Does the sheet still hold these words? If they are not in sight, the finger goes down to the lowest field and back."""
+    if words in fields(): return True
     scroll(); got = fields(); sh('input swipe 360 560 360 1240 420'); time.sleep(.8); note(f'further down the sheet says {got}'); return words in got
 def typed(text):
     """Writes and looks whether every letter arrived. If not, what the phone said meanwhile is kept, for the cause."""
@@ -321,7 +331,7 @@ def kept():
     z.writestr('library.json', json.dumps(dict(app='revisitly', library=dict(v=2, topics={}, items={i['id']: i for i in old})))); z.write(THINGS + 'notes.md', 'files/z1/notes.md'); z.writestr('pages/z2.txt', 'A page about small animals\nhttps://example.com/animals\n\nplain words'); z.writestr('pages/z2.json', json.dumps(dict(title='A page about small animals', by='', blocks=[dict(k='h2', t='The quokka'), dict(k='p', t='It smiles at everybody.')]))); z.close(); adb('push', d + 'revisitly-old.zip', '/sdcard/Download/revisitly-old.zip'); sh('content call --uri content://media --method scan_volume --arg external_primary', ok=False); time.sleep(3)
     go('save'); write('Why I need it'); time.sleep(.8); sh('input keyevent BACK'); time.sleep(1); tap('File')
     if pick('manual.pdf'):
-        shot('picked-one'); check('words typed before a file are its reason', reason('Why I need it')); tap('File')
+        shot('picked-one'); check('words typed before a file are its reason, and stay in sight', 'Why I need it' in fields()); tap('File')
         if pick('hills.jpg'):
             check('a second file is added to the first', find('2 files, each becomes a bird of its own') is not None); shot('picked-two'); tap('Take it out', 5, need=False); time.sleep(1.2); check('one file can be taken out again', find('2 files') is None and find('It stays on this phone') is not None); shot('picked-out')
         leave(); time.sleep(1); go('save'); check('picked files wait with their reason', find('It stays on this phone') is not None and reason('Why I need it')); shot('picked-again'); tap('Take it out', 5, need=False); time.sleep(1); check('without the file its reason stays', reason('Why I need it')); leave()
@@ -473,7 +483,7 @@ def mind(large=False):
 
 def look_around(p, files=True):
     """The pages that matter, on whatever window there is now. [p]: how the pictures are called."""
-    go('today', pause=5); shot(p + 'today'); whole('Unfold', p + 'today'); climb_here(p); go('library'); shot(p + 'library'); go('topic', 't0'); shot(p + 'topic'); scroll(); shot(p + 'topic-down'); go('item', 'i0'); shot(p + 'item'); whole('Read it', p + 'item'); go('item', 'i4'); shot(p + 'thought'); go('you'); shot(p + 'you')
+    go('today', pause=5); shot(p + 'today'); whole('Unfold', p + 'today'); climb_here(p); go('library'); shot(p + 'library'); go('topic', 't0'); shot(p + 'topic'); scroll(); shot(p + 'topic-down'); clock(p + 'topic-down'); go('item', 'i0'); shot(p + 'item'); whole('Read it', p + 'item'); go('item', 'i4'); shot(p + 'thought'); go('you'); shot(p + 'you')
     go('search'); shot(p + 'search'); up = field('The search'); write('pipe'); time.sleep(2.5); shot(p + 'search-pipe')
     if up: sh('input keyevent BACK'); time.sleep(1); shot(p + 'search-found')
     go('save', pause=4); shot(p + 'save'); stays(p); write('Salt slows the yeast'); time.sleep(1.5); shot(p + 'save-thought'); whole('Fold it and let it fly', p + 'save'); tap('back tomorrow'); time.sleep(2.5); shot(p + 'save-line-tapped'); five(p); whole('Fold it and let it fly', p + 'save, without the keyboard'); sh('input keyevent BACK'); time.sleep(1.5)
@@ -483,7 +493,7 @@ def look_around(p, files=True):
     for n in range(3):
         b = next((w for w in ('Show the answer', 'Unfold it', 'I know it', 'Show it') if find(w)), None)
         if not b: wrong.append(p + 'visit has nothing to tap.'); break
-        whole(b, p + 'visit'); tap(b); time.sleep(2); shot(f'{p}visit-{n}-turned'); whole('Clear', p + 'visit, turned')
+        whole(b, p + 'visit'); tap(b); time.sleep(2); shot(f'{p}visit-{n}-turned'); whole('Clear', p + 'visit, turned'); air('Forgotten', p + 'visit, turned')
         if not tap('Clear', 8): break
         time.sleep(6); shot(f'{p}visit-{n}-next')
     sh('input keyevent BACK'); time.sleep(2)

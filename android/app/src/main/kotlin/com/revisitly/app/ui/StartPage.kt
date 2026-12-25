@@ -88,7 +88,7 @@ private fun Modifier.dusk(x: Float, y: Float, across: Float, along: Float) = dra
         CompositionLocalProvider(LocalLook provides lookAt(1f)) { Btn("Later", kind = Kind.TEXT) { nav.store.begun.put(Aside(newId(), if (f == null) text else "", note = if (f != null) text else "", files = listOfNotNull(f?.let { Pick(it.file.name, it.name) }))); later() } }
     } }
 /** The hour of the call: the sun is moved, and the light over the mountains goes with it. */
-@Composable private fun Hour(nav: Nav, done: () -> Unit) { var at by rememberSaveable { mutableIntStateOf(480) }; val call = rememberCall(nav, done); LaunchedEffect(at) { nav.app.held = at / 60.0 }
+@Composable private fun Hour(nav: Nav, done: () -> Unit) { var at by rememberSaveable { mutableIntStateOf(480) }; val call = rememberCall(nav, done); LaunchedEffect(at) { nav.app.held = at / 60.0 }; DisposableEffect(Unit) { nav.world.sunDown = true; onDispose { nav.world.sunDown = false } }
     val words: @Composable () -> Unit = { Say("When may they ", "knock?"); Lead("Move the sun. Once a day, and only when something came back."); Spacer(Modifier.height(2.dp)); Btn("At ${clock(at)}", Modifier.widthIn(min = 220.dp), Kind.MAIN, dye = VERMILION) { call(at) }; Btn("I will look by myself", kind = Kind.TEXT, onClick = done) }
     if (ROOM.current.low) Row(Modifier.fillMaxSize().dusk(.8f, .56f, .5f, .64f).systemBarsPadding().sides(), verticalAlignment = Alignment.CenterVertically) { Dial(nav, at, Modifier.weight(1f).fillMaxHeight(.92f)) { at = it }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 26.dp), Arrangement.spacedBy(10.dp)) { words() } }
