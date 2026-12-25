@@ -76,13 +76,11 @@ export function kin(lib, item, bag, n = 4) {
 export function clarity(item, now) { const m = stateOf(item); return m.visits ? recall((now - m.last) / DAY, m.s) : 1; }
 /** What has taken root: [paper, how deep (0 to 1)] for each thing that was once remembered for a week or longer, in the order they got there. It stays when the thing is forgotten later: paper remembers. */
 export function rooted(lib) {
-  const out = []; for (const i of Object.values(lib.items)) {
-    if (i.del || i.log.length < 2) continue; const log = i.log.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); let at = 0, most = 0;
-    for (let k = 0; k < log.length; k++) { if (log[k][1] < 2) continue; const s = memory(i.id, i.at, log.slice(0, k + 1)).s; if (s >= 7 && !at) at = log[k][0]; most = Math.max(most, s); }
-    if (at) out.push([at, i.id, lib.topics[i.topic]?.paper ?? 7, Math.min(1, .4 + most / 50)]);
-  }
+  const out = []; for (const i of Object.values(lib.items)) { if (i.del || i.log.length < 2) continue; let r = known.get(i.log); if (!r) known.set(i.log, r = root(i)); if (r[0]) out.push([r[0], i.id, lib.topics[i.topic]?.paper ?? 7, Math.min(1, .4 + r[1] / 50)]); }
   return out.sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1)).map(x => [x[2], Math.round(x[3] * 100) / 100]);
 }
+const known = new WeakMap(); // a log never changes, it is replaced: so each is looked through once
+function root(i) { const log = i.log.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]); let at = 0, most = 0; for (let k = 0; k < log.length; k++) { if (log[k][1] < 2) continue; const s = memory(i.id, i.at, log.slice(0, k + 1)).s; if (s >= 7 && !at) at = log[k][0]; most = Math.max(most, s); } return [at, most]; }
 
 /** Who has come back. At most `limit` a day, the ones about to be forgotten first; what was looked at today counts. */
 export function today(lib, now, zone, limit = 7) {
