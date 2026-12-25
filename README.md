@@ -15,6 +15,7 @@ Links, videos, files and thoughts fold into paper birds. They fly off over the m
 - **Fits the time you have**: three minutes are three minutes. Nothing piles up, nothing is overdue, there are no streaks.
 - **Finds every word**: also inside files and saved pages, on Android in photos too, and by wishes such as "PDF from May".
 - **Opens it right there**: every kind has its own calm reader, and you can mark the second, the page, the paragraph or the cell that matters.
+- **Asks for you**: the question comes from your own words. If you like, an AI on the phone writes it: fetched once, free, and from then on without internet.
 - **Lets go**: whoever has skipped something three times is asked whether it may leave.
 - **Is yours**: everything stays on your device and leaves in one file that opens without this app.
 
@@ -37,4 +38,4 @@ node tests/make-vectors.mjs --check   # do both versions still follow the same r
 node tests/web-app.mjs                # uses the web app in a hidden browser
 ```
 
-The Android app is built and tested by [GitHub Actions](.github/workflows/android.yml).
+The Android app is built and tested by [GitHub Actions](.github/workflows/android.yml). What it is made with, and under which licences: [docs/third-party.md](docs/third-party.md).
