@@ -3,7 +3,7 @@ name: Android
 on:
   push: { branches: [android, rebuild], paths: ["android/**", "web/world/**", "tests/**", "tools/device/**", ".github/workflows/android.yml", ".github/workflows/phone.yml"] }
   workflow_dispatch:
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 concurrency: { group: "android-${{ github.ref }}", cancel-in-progress: true }
 
 jobs:
