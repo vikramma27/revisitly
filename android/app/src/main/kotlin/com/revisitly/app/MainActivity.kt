@@ -1,6 +1,9 @@
 package com.revisitly.app
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
@@ -10,6 +13,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
@@ -39,8 +43,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
     /** From the reminder, the widget and the shortcuts. */
     private fun handle(i: Intent) { val to = i.getStringExtra("go") ?: return; i.removeExtra("go"); lifecycleScope.launch { app.store.awaitReady(); if (!app.store.prefs.started) return@launch; when (to) { "visit" -> { nav.go("today"); nav.visit(app.store.lib.today(System.currentTimeMillis(), Store.zone, app.store.prefs.limit).items.map { it.id }) }; "save" -> nav.save(); "item" -> { val id = i.getStringExtra("id").orEmpty(); if (app.store.item(id) != null) nav.go("item", id) }; "read" -> app.store.item(i.getStringExtra("id").orEmpty())?.let { nav.open(it) }; "topic" -> nav.go("topic", i.getStringExtra("id").orEmpty()); in setOf("today", "library", "search", "you") -> nav.go(to) } } }
-    override fun onStart() { super.onStart(); app.tick(); world.patience = if (app.saving) 2.0 else 14.0; clock = lifecycleScope.launch { while (true) { delay(600_000 - System.currentTimeMillis() % 600_000 + 50); app.tick() } } }
-    override fun onStop() { clock?.cancel(); app.scope.launch { app.store.flush() }; super.onStop() }
+    override fun onStart() { super.onStart(); app.tick(); world.patience = if (app.saving) 2.0 else 14.0; run(); ContextCompat.registerReceiver(this, set, IntentFilter(Intent.ACTION_TIME_CHANGED).apply { addAction(Intent.ACTION_TIMEZONE_CHANGED) }, ContextCompat.RECEIVER_NOT_EXPORTED) }
+    private fun run() { clock?.cancel(); clock = lifecycleScope.launch { while (true) { delay(600_000 - System.currentTimeMillis() % 600_000 + 50); app.tick() } } }
+    /** Somebody has set the clock, or has travelled. */
+    private val set = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { app.tick(); run() } }
+    override fun onStop() { clock?.cancel(); unregisterReceiver(set); app.scope.launch { app.store.flush() }; super.onStop() }
     override fun onResume() { super.onResume(); view.onResume() }
     override fun onPause() { view.onPause(); super.onPause() }
     override fun onDestroy() { if (app.looks.onLook != null) app.looks.onLook = null; super.onDestroy() }

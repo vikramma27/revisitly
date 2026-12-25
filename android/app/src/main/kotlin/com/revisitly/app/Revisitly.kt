@@ -36,7 +36,7 @@ class Revisitly : Application() {
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) looks.trim() }
 
     // ---------- the time and its light
-    /** Counts every ten minutes while somebody looks: what depends on the clock is asked again then. */
+    /** Another number every ten minutes while somebody looks, and when the clock or the time zone was changed: what depends on the clock is asked again then. A new day begins at four. */
     var minute by mutableLongStateOf(now()); private set
     /** An hour that is shown whatever the clock says: in the opening scene. */
     var held by mutableStateOf<Double?>(null)
@@ -44,7 +44,7 @@ class Revisitly : Application() {
     var dark by mutableStateOf(false)
     /** The person has turned animations off for the whole phone. */
     var calm by mutableStateOf(false); private set
-    private fun now() = System.currentTimeMillis() / 600_000
+    private fun now() = System.currentTimeMillis() / 600_000 * 10_000 + Store.zone
     fun tick() { minute = now(); dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES; calm = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
     /** The phone saves its battery: birds sit down sooner. */
     val saving get() = getSystemService(PowerManager::class.java).isPowerSaveMode

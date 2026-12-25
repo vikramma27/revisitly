@@ -32,7 +32,7 @@ class Mind(private val c: Context, private val store: Store) {
     internal fun pretend() { asked = true; there = true }
     private val Q = Regex("(?im)^[^\\p{L}\\p{N}]*Q[^\\p{L}\\p{N}:]*:[ \\t*]*(.+)$"); private val A = Regex("(?im)^[^\\p{L}\\p{N}]*A[^\\p{L}\\p{N}:]*:[ \\t*]*(.+)$")
     private suspend fun say(prompt: String): String? { val m = model ?: return null; return withTimeoutOrNull(30_000) { runCatching { var all = ""; m.generateContentStream(prompt).collect { r -> all += r.candidates.firstOrNull()?.text.orEmpty() }; all.trim() }.getOrNull() } }
-    private suspend fun words(i: Item, most: Int) = (i.note + "\n" + i.gist + "\n" + withContext(Dispatchers.IO) { store.page(i.id).takeIf { it.exists() }?.readText().orEmpty() }).trim().take(most)
+    private suspend fun words(i: Item, most: Int) = (i.note + "\n" + i.gist + "\n" + withContext(Dispatchers.IO) { runCatching { store.page(i.id).bufferedReader().use { r -> val b = CharArray(most); var n = 0; while (n < most) { val k = r.read(b, n, most - n); if (k < 0) break; n += k }; String(b, 0, n) } }.getOrDefault("") }).trim().take(most)
 
     /** A question that checks whether the main point is still there. null: too little to ask about. */
     suspend fun question(i: Item): Words.Question? {

@@ -117,6 +117,8 @@ fun stateOf(item: Item, until: Long = 0, now: Long = System.currentTimeMillis())
     val m = memory(item.id, item.at, log); if (item.returnAt > 0 && (item.t["returnAt"] ?: item.at) > (log.maxOfOrNull { it.at } ?: 0)) return m.copy(due = item.returnAt)
     return if (until > 0 && m.visits > 0 && m.last < until) m.copy(due = minOf(m.due, m.last + maxOf(DAY, (until - m.last) / 2))) else m
 }
+/** The day that was chosen for it earlier, so that it can be put back. One that was over by the last look does not count any more: 0. */
+fun dayBefore(i: Item): Long = if (i.returnAt > 0 && (i.t["returnAt"] ?: i.at) > (i.log.maxOfOrNull { it.at } ?: 0)) i.returnAt else 0
 fun Library.untilOf(i: Item): Long = topics[i.topic]?.takeIf { it.del == 0L }?.until ?: 0
 /** What was marked in it and not taken away again. */
 fun marksOf(i: Item): List<Mark> = i.marks.filter { !it.gone }
