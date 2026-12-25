@@ -45,10 +45,10 @@ import kotlin.math.sqrt
     val turn: () -> Unit = { if (!flip.isRunning) { player?.pause(); nav.play("crease"); nav.feel(); scope.launch { val to = if (behind) 90f else -90f; if (!nav.still) flip.animateTo(to, tween(220, easing = FastOutLinearInEasing)); behind = !behind; list.scrollToItem(0); if (!nav.still) { flip.snapTo(-to); flip.animateTo(0f, spring(.74f, 210f)) } } } }
     val low = ROOM.current.low; val high = screenHeight(); val wide = ROOM.current.column
     // A page without a picture: its own title is the picture. A real picture may be so high that the button below it is still seen.
-    val titled = kind in setOf("page", "post") && known?.picture != true && (known?.pages ?: 0) == 0; val most = minOf(wide, high * .5f, maxOf(170.dp, high - 400.dp - with(LocalDensity.current) { 34.sp.toDp() }))
+    val titled = kind in setOf("page", "post") && known?.picture != true && (known?.pages ?: 0) == 0; val most = minOf(wide, high * .5f, maxOf(170.dp, high - 432.dp - with(LocalDensity.current) { 34.sp.toDp() }))
     val ground by produceState<ImageBitmap?>(null, id, i.title, i.url, paper, i.log.size, titled) { value = if (!titled) null else withContext(Dispatchers.Default) { Bitmap.createBitmap(720, 720, Bitmap.Config.ARGB_8888).also { Cover.paint(android.graphics.Canvas(it), 720.0, i, null, null, paper, stage = true) }.asImageBitmap() } }
     BackHandler(behind && here && nav.sheets.isEmpty() && nav.reading == null && nav.visiting == null) { turn() }
-    Dyed(paper) { PaperPage(nav, 74.dp, if (behind) Edge(seed = 31, tone = paper) else Edge(if (kind == "audio") 60.dp else 8.dp, 31), { }, list, words = false, flip = { flip.value }, first = if (behind || thought || low) 2 else 3, tools = { Tools(nav, "library", "More", leave = if (behind) turn else null) { nav.scope.launch { more(nav, i) } } }) {
+    Dyed(paper) { PaperPage(nav, 74.dp, if (behind) Edge(seed = 31, tone = paper) else Edge(if (kind == "audio") 60.dp else 8.dp, 31), { }, list, words = false, flip = { flip.value }, tools = { Tools(nav, "library", "More", leave = if (behind) turn else null) { nav.scope.launch { more(nav, i) } } }) {
         if (behind) {
             piece("of", 0.dp, 14.dp) { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { T(nameOf(i), Modifier.weight(1f), weight = 640, lines = 3, height = 1.3f, own = true); Btn("Turn it back", sign = "undo", onClick = turn) } }
             piece("words", bottom = 40.dp) { val large = type(20.5f, 540, own = true)

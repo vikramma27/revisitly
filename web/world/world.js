@@ -114,6 +114,8 @@ export class World {
   get aspect() { return this.w / this.h || .5; }
   get fov() { return (this.aspect < 1 ? .86 : .66) / this.cam.zoom.x; }
   /** The day runs forward to that hour, not back through the night; only a small step may go back. either: whichever way is shorter. */
+  /** One whole day passes, from this hour to the same hour. */
+  wholeDay() { if (this.still) return; this.hourNow.to += 24; this.hourNow.speed = 1.3; this.dirty = true; }
   setHour(h, now, either) { if (now || this.still) { this.hourNow.jump(h); } else { const d = (((h - this.hourNow.to) % 24) + 24) % 24; this.hourNow.to += d > (either ? 12 : 20) ? d - 24 : d; if (!either) this.hourNow.speed = Math.abs(this.hourNow.to - this.hourNow.x) > 3 ? 2.6 : 1.6; } this.dirty = true; }
   /** clear: down to there (px) words stand in the sky; the mountains begin below them. */
   go(name, { now = false, speed = 2.3, clear = 0 } = {}) {

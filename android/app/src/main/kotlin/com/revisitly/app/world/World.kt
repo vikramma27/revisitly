@@ -128,6 +128,8 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     /** The size of the view in pixels, and how many of them make one dp. */
     @Synchronized fun size(w: Double, h: Double, unit: Double = 1.0) { if (w < 1 || h < 1 || this.w == w && this.h == h && this.unit == unit) return; this.w = w; this.h = h; this.unit = unit; if (clear > 0) go(here, true, clear = clear) else gather(); look(); changed() }
     /** The day runs forward to that hour, not back through the night; only a small step may go back. */
+    /** One whole day passes, from this hour to the same hour. */
+    @Synchronized fun wholeDay() { if (still) return; hourNow.to += 24; hourNow.speed = 1.3; changed() }
     @Synchronized fun setHour(h: Double, now: Boolean = false) { if (now || still) hourNow.jump(h) else { val d = ((h - hourNow.to) % 24 + 24) % 24; hourNow.to += if (d > 20) d - 24 else d; hourNow.speed = if (hourToGo > 3) 2.6 else 1.6 }; changed() }
     /** The hour that is shown at this moment, and how much of the day still has to pass until the one that was asked for. */
     val hourShown: Double @Synchronized get() = hourNow.x

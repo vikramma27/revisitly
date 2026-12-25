@@ -45,7 +45,7 @@ import kotlin.math.roundToInt
 
 /** [whole]: the body scrolls by itself, so that something can stay at its foot. */
 class Sheet(val title: String, val onClose: () -> Unit, val whole: Boolean = false, val body: @Composable ColumnScope.(close: () -> Unit) -> Unit) { var going by mutableStateOf(false); var folding by mutableStateOf(false); var card = Card(0.0, 0.0, 1.0, 1.0) }
-class Said(val text: String, val way: String?, val undo: (() -> Unit)?) { var at = 0L; val held get() = at + (if (undo != null) 2600 else 900) - System.currentTimeMillis() }
+class Said(val text: String, val way: String?, val undo: (() -> Unit)?) { /** [asked]: when it was to be said; [at]: when it was shown, after the one before it. */ val asked = System.currentTimeMillis(); var at = 0L; val held get() = at + (if (undo != null) 2600 else 900) - System.currentTimeMillis() }
 class Option<T>(val label: String, val value: T, val sign: String = "next", val text: String = "", val bird: Int? = null, val on: Boolean = false, val bad: Boolean = false)
 
 /** What every window of the app can do: show a sheet of paper, ask, say something, make a sound, let a bird fly. */
@@ -61,8 +61,8 @@ open class Desk(val app: Revisitly, val activity: ComponentActivity) {
     private fun later(ms: Long) { turn?.cancel(); turn = scope.launch { delay(ms); follow() } }
     /** The way back was taken: what comes after it need not wait. */
     fun took(m: Said) { if (said === m) said = null; feel(); m.undo?.invoke(); if (said == null) { turn?.cancel(); follow() } }
-    /** A message goes when the page changes, unless it was said just now. */
-    fun hush() { said?.let { if (System.currentTimeMillis() - it.at > 700) { said = null; turn?.cancel(); next.clear() } } }
+    /** A message goes when the page changes, unless it was said just now; one that waits its turn since a moment ago comes then. */
+    fun hush() { val now = System.currentTimeMillis(); if (now - (said ?: return).at < 700) return; said = null; turn?.cancel(); next.removeAll { now - it.asked >= 700 }; follow() }
     fun play(name: String) = app.sound.play(name)
     fun feel(kind: Int = HapticFeedbackConstants.CLOCK_TICK) { activity.window.decorView.performHapticFeedback(kind) }
     fun open(i: Item, where: String = "") { hush(); if (i.kind == "link" && i.opened == 0L) store.edit(i.id) { copy(opened = System.currentTimeMillis()) }; reading = Reading(i.id, where) }
