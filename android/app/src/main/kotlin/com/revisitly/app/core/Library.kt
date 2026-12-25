@@ -131,12 +131,14 @@ fun Library.kin(item: Item, n: Int = 4, bag: (Item) -> Collection<String>): List
 /** 0 to 1: how clearly it is probably still remembered. */
 fun Item.clarity(now: Long): Double { val m = stateOf(this, 0, now); return if (m.visits > 0) recall((now - m.last).toDouble() / DAY, m.s) else 1.0 }
 
-/** What has taken root: the paper and how deep (0 to 1) of each thing that was once remembered for a week or longer, in the order they got there. It stays when the thing is forgotten later: paper remembers. */
-fun Library.rooted(): List<Pair<Int, Double>> {
-    class R(val at: Long, val id: String, val paper: Int, val deep: Double); val out = ArrayList<R>()
-    for (i in items.values) { if (i.del > 0 || i.log.size < 2) continue; val known = ROOTS[i.id]?.takeIf { it.log === i.log && it.saved == i.at } ?: root(i).also { ROOTS[i.id] = it }; if (known.at > 0) out += R(known.at, i.id, topics[i.topic]?.paper ?: 7, minOf(1.0, .4 + known.most / 50)) }
-    out.sortWith(compareBy<R>({ it.at }, { it.id })); return out.map { it.paper to Math.round(it.deep * 100) / 100.0 }
+class Grown(val at: Long, val id: String, val paper: Int, val deep: Double)
+/** What has taken root: when, the paper and how deep (0 to 1) of each thing that was once remembered for a week or longer, in the order they got there. It stays when the thing is forgotten later: paper remembers. */
+fun Library.grown(): List<Grown> {
+    val out = ArrayList<Grown>()
+    for (i in items.values) { if (i.del > 0 || i.log.size < 2) continue; val known = ROOTS[i.id]?.takeIf { it.log === i.log && it.saved == i.at } ?: root(i).also { ROOTS[i.id] = it }; if (known.at > 0) out += Grown(known.at, i.id, topics[i.topic]?.paper ?: 7, Math.round(minOf(1.0, .4 + known.most / 50) * 100) / 100.0) }
+    out.sortWith(compareBy<Grown>({ it.at }, { it.id })); return out
 }
+fun Library.rooted(): List<Pair<Int, Double>> = grown().map { it.paper to it.deep }
 private class RootOf(val log: List<Visit>, val saved: Long, val at: Long, val most: Double)
 private val ROOTS = java.util.concurrent.ConcurrentHashMap<String, RootOf>() // a log never changes, it is replaced: so each is looked through once
 private fun root(i: Item): RootOf { val log = i.log.sortedWith(ORDER); var at = 0L; var most = 0.0; for (k in log.indices) { if (log[k].answer < Schedule.HAZY) continue; val s = memory(i.id, i.at, log.subList(0, k + 1)).s; if (s >= 7 && at == 0L) at = log[k].at; most = maxOf(most, s) }; return RootOf(i.log, i.at, at, most) }

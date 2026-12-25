@@ -58,6 +58,8 @@ class Nav(app: Revisitly, activity: ComponentActivity, val world: World) : Desk(
     fun hide(on: Boolean) { byPage = on; world.covered = byReader || byPage }
     private val seen = HashMap<String, Int>()
     /** One bird for each thing that returns, above the ridge of its day. */
+    /** While the day runs on for hours, the paper and the words go with the hour it has reached. */
+    suspend fun dayRuns() { try { if (!still && world.hourToGo > 1.5) { val until = System.nanoTime() + 6_000_000_000; while (world.hourToGo > .1 && System.nanoTime() < until) { app.passing = world.hourShown; delay(90) } } } finally { app.passing = null } }
     fun birds() { val now = System.currentTimeMillis(); val lib = store.lib; world.setBirds(lib.shown.filter { !it.still || it.id == friend }.map { i -> val p = paperOf(i); val stamp = listOf(i.title, p, i.log.size).hashCode(); if (seen.put(i.id, stamp).let { it != null && it != stamp }) world.forget(i.id); BirdOf(i.id, p, i.clarity(now), maxOf(0, ridgeOf(daysTo(i).toDouble()))) }); world.order = seats(.3, .95).at; scope.launch(Dispatchers.Default) { world.roots = lib.rooted().map { (p, deep) -> Root(p, deep) } } }
     /** Somebody who came by today without being called. */
     var friend: String? = null
@@ -93,7 +95,7 @@ val ROOM = compositionLocalOf { Room() }
         val density = LocalDensity.current; val safe = WindowInsets.displayCutout.union(WindowInsets.navigationBars); val away = with(density) { safe.getLeft(density, LayoutDirection.Ltr).toDp() to safe.getRight(density, LayoutDirection.Ltr).toDp() }; val across = maxWidth; val along = maxHeight
         val room = remember(across, along, away) { val low = across > along && along < 480.dp; val wide = low || across >= 600.dp; val left = if (wide) 96.dp + away.first else 0.dp; val rest = across - left - away.second; val column = if (!wide) across else if (low) min(rest, (rest * .74f).coerceIn(340.dp, 560.dp)) else min(rest, 560.dp); Room(wide, low, left, column, wide && across > along && rest - column >= 130.dp) }; val wide = room.wide
         SideEffect { nav.world.offset = if (room.free) .2 else 0.0; nav.world.places = if (room.free) LOW else PLACES; nav.world.still = nav.still }
-        LaunchedEffect(nav.app.hour) { val w = nav.world; w.setHour(nav.app.hour); if (!nav.still && w.hourToGo > 1.5) { val until = System.nanoTime() + 6_000_000_000; while (w.hourToGo > .1 && System.nanoTime() < until) { nav.app.passing = w.hourShown; delay(90) } }; nav.app.passing = null }; LaunchedEffect(nav.store.lib, nav.app.minute, p.started) { if (nav.store.ready && p.started) nav.birds() }; LaunchedEffect(nav.store.trouble) { nav.store.trouble?.let { nav.say(it); nav.store.trouble = null } }
+        LaunchedEffect(nav.app.hour) { val w = nav.world; w.setHour(nav.app.hour); nav.dayRuns() }; LaunchedEffect(nav.store.lib, nav.app.minute, p.started) { if (nav.store.ready && p.started) nav.birds() }; LaunchedEffect(nav.store.trouble) { nav.store.trouble?.let { nav.say(it); nav.store.trouble = null } }
         CompositionLocalProvider(ROOM provides room) {
             if (!nav.store.ready) return@CompositionLocalProvider
             if (!p.started) Start(nav) else {
