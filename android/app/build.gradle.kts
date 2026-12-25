@@ -19,10 +19,13 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17; isCoreLibraryDesugaringEnabled = true }
     dependenciesInfo { includeInApk = false; includeInBundle = false }
-    packaging { resources { excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/*.version", "/META-INF/LICENSE*", "/META-INF/NOTICE*", "/META-INF/DEPENDENCIES", "DebugProbesKt.bin", "/kotlin/**", "/kotlin-tooling-metadata.json") } }
+    // Packed small inside the APK. Android takes out what the phone needs; the part for old 32-bit processors would never be used.
+    packaging { jniLibs { useLegacyPackaging = true; excludes += "**/armeabi-v7a/libLiteRt*.so" }; resources { excludes += listOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/*.version", "/META-INF/LICENSE*", "/META-INF/NOTICE*", "/META-INF/DEPENDENCIES", "DebugProbesKt.bin", "/kotlin/**", "/kotlin-tooling-metadata.json") } }
     lint { checkReleaseBuilds = false }
     testOptions { unitTests.all { it.systemProperty("repo", rootDir.parent); it.testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL } } }
 }
+// GitHub's phone has a computer's processor. Only the build made for it carries the model's engine for that; the code is the same.
+androidComponents { onVariants(selector().withBuildType("release")) { it.packaging.jniLibs.excludes.addAll("**/x86_64/liblitertlm*.so", "**/x86_64/libLiteRt*.so") } }
 kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
 
 dependencies {
@@ -30,6 +33,7 @@ dependencies {
     implementation(platform(libs.compose.bom)); implementation(libs.compose.ui); implementation(libs.compose.foundation); implementation(libs.compose.animation)
     implementation(libs.activity); implementation(libs.core); implementation(libs.splash)
     implementation(libs.serialization); implementation(libs.coroutines); implementation(libs.jsoup)
+    implementation(libs.litertlm) { exclude(group = "com.google.ai.edge.litert", module = "litert-gpu") } // the model calculates on the processor, see Brain.kt
     implementation(libs.genai.prompt); implementation(libs.ocr); implementation(libs.play.auth)
     testImplementation(libs.junit)
 }

@@ -26,7 +26,7 @@ class Revisitly : Application() {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val store by lazy { Store(this, scope).also { s -> s.onChange = { if (sync.on) sync.soon(); Widget.soon(this) } } }
     val sound by lazy { Sound(this, store) }
-    val mind by lazy { Mind(this, store) }
+    val mind by lazy { Mind(this, store, scope) }
     val reader by lazy { Reader() }
     val looks by lazy { Looks(this, store, reader) }
     val sync: Sync by lazy { Sync(this, store) }

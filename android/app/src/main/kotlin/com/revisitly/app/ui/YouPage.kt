@@ -1,5 +1,6 @@
 package com.revisitly.app.ui
 
+import com.revisitly.app.data.Brain
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -63,7 +64,8 @@ private val SKY = listOf("clock" to "Follows your clock", "system" to "Follows y
             Set("page", "Keep the text of pages", "So they can be read without a connection, or when they are gone", 5, p.copies) { nav.store.pref { copy(copies = !copies) } }
             // Only where the phone has such a model. It is looked for when this page opens.
             val mind by produceState(nav.app.mind.there) { value = nav.app.mind.wake() }
-            if (mind) Set("note", "Ask the phone's own AI for questions", "A small model from Google. It runs on this phone and sends nothing.", 6, p.helper) { if (p.helper) nav.store.pref { copy(helper = false) } else nav.sheet("AI on this phone") { close -> T("It writes a suggestion for a question from your own words. It may be wrong, and you can change it."); T("Google allows it only from the age of 18."); Btn("I am 18 or older, switch it on", Modifier.fillMaxWidth(), Kind.MAIN) { nav.store.pref { copy(helper = true) }; nav.feel(); close() }; Btn("Leave it off", kind = Kind.TEXT) { close() } } } } }
+            if (mind) Set("note", "Ask the phone's own AI for questions", "A small model from Google. It runs on this phone and sends nothing.", 6, p.helper) { if (p.helper) nav.store.pref { copy(helper = false) } else nav.sheet("AI on this phone") { close -> T("It writes a suggestion for a question from your own words. It may be wrong, and you can change it."); T("Google allows it only from the age of 18."); Btn("I am 18 or older, switch it on", Modifier.fillMaxWidth(), Kind.MAIN) { nav.store.pref { copy(helper = true) }; nav.feel(); close() }; Btn("Leave it off", kind = Kind.TEXT) { close() } } }
+            else if (nav.app.mind.brain.fits.isNotEmpty()) Helper(nav, nav.app.mind.brain) } }
         piece("lib", 22.dp, 8.dp) { Section("Your library") }
         item("libs") { Column { val gone = lib.trash.size
             Set("down", "Bring things along", "Bookmarks, Pocket, Raindrop, a list of links or a Revisitly file", 0) { runCatching { bring.launch(arrayOf("*/*")) } }
@@ -72,7 +74,19 @@ private val SKY = listOf("clock" to "Follows your clock", "system" to "Follows y
         piece("about", 22.dp, 8.dp) { Section("About") }
         item("abouts") { Column { fun web(u: String) = nav.activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
             Set("star", "What Revisitly is", "And the same library in a browser", 0) { web(HOME) }; Set("eye", "Privacy", "No server, no ads, no counting", 1) { web(HOME + "privacy.html") }
-            Set("close", "Remove everything", "From this phone" + if (sync.on) " and from your Drive" else "", 2, bad = true) { scope.launch { if (nav.choose("Remove everything?", listOf(Option("Yes, remove it all", 1, "trash", "This cannot be undone. Take everything with you first if you may want it.", bad = true))) == null) return@launch; if (sync.on && !sync.forget(nav.activity)) { nav.say("Google was not reached, so nothing was removed. Try again."); return@launch }; nav.store.wipe(); nav.go("today") } } } }
+            Set("close", "Remove everything", "From this phone" + if (sync.on) " and from your Drive" else "", 2, bad = true) { scope.launch { if (nav.choose("Remove everything?", listOf(Option("Yes, remove it all", 1, "trash", "This cannot be undone. Take everything with you first if you may want it.", bad = true))) == null) return@launch; if (sync.on && !sync.forget(nav.activity)) { nav.say("Google was not reached, so nothing was removed. Try again."); return@launch }; nav.store.wipe(); nav.app.mind.brain.drop(); nav.go("today") } } } }
+    }
+}
+/** The model somebody can fetch where the phone has none: not there, on its way, here and on, here and off. */
+@Composable private fun Helper(nav: Nav, b: Brain) {
+    LaunchedEffect(b.busy) { b.look(); while (b.busy) { delay(1000); b.look() } }; val name = "Ask an AI on this phone for questions"; val m = b.model; val far = "${(b.share * 100).toInt()} %"
+    when (b.state) {
+        Brain.State.HERE -> Set("note", name, "It works without internet and sends nothing. ${m?.name}", 6, b.on) { if (!b.on) b.turn(true) else nav.scope.launch { when (nav.choose("AI on this phone", listOf(Option("Switch it off", 1, "eye", "It stays on the phone."), Option("Delete it", 2, "trash", "${m?.large} are free again.", bad = true)))) { 1 -> b.turn(false); 2 -> { b.drop(); nav.say("The AI is gone from this phone.") } } } }
+        Brain.State.COMING, Brain.State.WAITING, Brain.State.CHECKING -> Set("note", name, if (b.state == Brain.State.CHECKING) "Checking every byte …" else if (b.state == Brain.State.WAITING) "Waits for Wi-Fi, $far of ${m?.large} are here" else "On its way, $far of ${m?.large}. It goes on when you leave.", 6) { if (m != null && b.state != Brain.State.CHECKING) nav.scope.launch { when (nav.choose("The AI is on its way", listOfNotNull(if (b.state == Brain.State.WAITING) Option("Use mobile data", 1, "down", "It begins again, and ${m.large} may cost you money with your phone company.") else null, Option("Stop", 2, "close", "What has arrived is deleted.")))) { 1 -> b.fetch(m, true); 2 -> b.drop() } } }
+        else -> Set("note", name, b.why.ifEmpty { "Free. It is fetched once and then needs no internet." }, 6) { nav.sheet("AI on this phone") { close ->
+            T("It reads what you kept and writes a question for you, with its answer. It may be wrong, and you can change it."); T("It is free and needs no account. It is fetched once from huggingface.co, over Wi-Fi. After that nothing leaves this phone.")
+            b.fits.forEachIndexed { k, x -> Btn((if (b.fits.size == 1) "Fetch it, " else if (k == 0) "Fetch the better one, " else "Fetch the smaller one, ") + x.large, Modifier.fillMaxWidth(), if (k == 0) Kind.MAIN else Kind.PLAIN) { b.fetch(x); nav.feel(); close() } }
+            if (b.fits.any { !it.every }) Quiet(if (b.fits.size == 1) "It writes English. For other languages the question comes from your words, as before." else "The smaller one writes only English."); Btn("Not now", kind = Kind.TEXT) { close() } } }
     }
 }
 const val HOME = "https://vikramma27.github.io/revisitly/"
