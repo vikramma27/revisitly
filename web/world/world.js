@@ -245,12 +245,12 @@ export class World {
   tick(now) {
     if (this.lost) return; const ms = this.last ? now - this.last : 34;
     if (this.still) { this.last = now; this.size(); this.onframe?.(this); if (this.dirty) { this.settle(); this.draw(); this.dirty = false; } return; }
-    if (this.asleep) { if (this.nap < 6.5) { this.nap += ms / 1000; this.last = now; return; } if (ms >= 48) this.nap += ms / 1000; if (this.nap > 8) this.nap = 0; }    // everybody sits: a still picture. Now and then somebody looks about.
+    if (this.asleep) { if (this.looks > 4 && !this.dirty) { this.last = now; return; } if (this.nap < 6.5) { this.nap += ms / 1000; this.last = now; return; } if (ms >= 48) this.nap += ms / 1000; if (this.nap > 8) { this.nap = 0; this.looks++; } }    // everybody sits: a still picture. Five times somebody looks about, then nothing is drawn any more.
     if (!this.busy && ms < (this.asleep ? 48 : 30)) return;                       // quiet: thirty pictures a second are enough
     this.last = now; this.size();
     if (ms < 200) { this.slow = mix(this.slow, ms > 26 && this.busy ? 1 : 0, .03); if (this.slow > .7 && this.sharp > .5) { this.sharp = Math.max(.5, this.sharp - .17); this.slow = .2; } }
     this.step(Math.min(ms / 1000, .05)); this.draw(); this.dirty = false; this.onframe?.(this); this.drawn = (this.drawn ?? 0) + 1;
-    if (!this.busy && this.time - (this.lastTouch ?? 0) > this.patience) { if (!this.roosting) this.roost(); else if (!this.asleep && this.flock.birds.every(b => b.hidden || b.mode === REST)) { this.asleep = true; this.nap = 0; } }
+    if (!this.busy && this.time - (this.lastTouch ?? 0) > this.patience) { if (!this.roosting) this.roost(); else if (!this.asleep && this.flock.birds.every(b => b.hidden || b.mode === REST)) { this.asleep = true; this.nap = this.looks = 0; } }
   }
   /** Without movement: everything is simply in its place. */
   settle() {

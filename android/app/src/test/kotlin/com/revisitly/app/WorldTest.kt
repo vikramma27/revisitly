@@ -51,7 +51,7 @@ class WorldTest {
         val w = fresh(); val s = Shot(); var asleep = 0L; val drawn = ArrayList<Int>(); var last = 0; for (k in 1..15) { last += watch(w, s, (k - 1) * 4000L + 16, k * 4000L) { if (asleep == 0L && w.asleep) asleep = it }; drawn += last }; val want = steps["quiet"]["drawn"].jsonArray.map { it.i }
         assertEquals("falls asleep", steps["quiet"]["asleep"].d, asleep.toDouble(), 700.0); for (k in want.indices) assertTrue("drawn $drawn, not $want", abs(want[k] - drawn[k]) <= 30)
         var t = 60016L; while (w.due(t) <= 60 && t < 64000) { if (w.due(t) == 0L) w.frame(s); t += 16 } // past a look about
-        assertTrue("sleeps", w.asleep && w.due(t) > 60); var called = 0; w.onWake = { called++ }; w.due(t); w.stir(); assertEquals("a touch wakes it", 1, called); assertEquals(0L, w.due(t + 84)); w.frame(s); assertFalse(w.asleep)
+        assertTrue("sleeps", w.asleep && w.due(t) > 60); while (t < 72000) { if (w.due(t) == 0L) w.frame(s); t += 16 }; assertEquals("then nothing at all", World.NEVER, w.due(t)); var called = 0; w.onWake = { called++ }; w.due(t); w.stir(); assertEquals("a touch wakes it", 1, called); assertEquals(0L, w.due(t + 84)); w.frame(s); assertFalse(w.asleep)
         w.covered = true; assertEquals("covered", World.NEVER, w.due(70000)); w.covered = false; assertEquals(0L, w.due(70100))
     }
     @Test fun newBirdsSitDownToo() { val w = fresh(); val s = Shot(); w.patience = 1.0; watch(w, s, 16, 16000); assertTrue(w.asleep); w.setBirds(w.flock.birds.map { BirdOf(it.id, it.paper, it.presence, it.group) } + BirdOf("new", 1)); assertFalse(w.asleep); watch(w, s, 16016, 32000); assertTrue("asleep again", w.asleep) }

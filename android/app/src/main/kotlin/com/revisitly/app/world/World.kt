@@ -76,7 +76,7 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     var post: (() -> Unit) -> Unit = { it() }
 
     // ---- when the next picture is due
-    private var asked = 0L; private var last = 0L; private var napAt = 0L; private var idle = false; private var dirty = true
+    private var asked = 0L; private var last = 0L; private var napAt = 0L; private var looks = 0; private var idle = false; private var dirty = true
     @get:Synchronized var asleep = false; private set
     @get:Synchronized val busy: Boolean get() = heroes.isNotEmpty() || time < awake || !cx.resting || !cHorizon.resting || !slide.resting
     @get:Synchronized val wantsFront: Boolean get() = heroes.isNotEmpty() || time < linger
@@ -86,7 +86,7 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     /** How many ms until the next picture is wanted: 0 now, [NEVER] only when something changes. Sixty pictures a second while something happens, thirty while they only fly, none while everybody sits. */
     @Synchronized fun due(now: Long): Long {
         val d = if (covered && !wantsFront) NEVER else if (still) (if (dirty) 0 else NEVER) else if (frozen) (if (dirty || waiting()) 0 else NEVER)
-            else if (asleep) { if (lookNow) { lookNow = false; napAt = now - NAP }; val n = now - napAt; if (n > NAP + 1500) { napAt = now; NAP } else if (n < NAP) NAP - n else max(0, 48 - (now - asked)) } // everybody sits: a still picture. Now and then somebody looks about.
+            else if (asleep) { if (lookNow) { lookNow = false; napAt = now - NAP; looks = min(looks, 4) }; val n = now - napAt; if (looks > 4) NEVER else if (n > NAP + 1500) { napAt = now; if (++looks > 4) NEVER else NAP } else if (n < NAP) NAP - n else max(0, 48 - (now - asked)) } // everybody sits: a still picture. Five times somebody looks about, then nothing is drawn any more.
             else max(0, (if (busy) 10 else 30) - (now - asked))
         if (d == 0L) asked = now; idle = d > 60; return d
     }
@@ -99,7 +99,7 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
             if (ms <= 0) { look(); spots() } else {
                 if (ms < 200 && adaptive) { slow = mix(slow, if (ms > 26 && busy) 1.0 else 0.0, .03); if (slow > .7 && sharp > .5) { sharp = max(.5, sharp - .17); slow = .2 } }
                 step(min(ms / 1000.0, .05))
-                if (!busy && time - lastTouch > patience) { if (!roosting || anyFree()) roost() else if (!asleep && allSit()) { asleep = true; napAt = asked } }
+                if (!busy && time - lastTouch > patience) { if (!roosting || anyFree()) roost() else if (!asleep && allSit()) { asleep = true; napAt = asked; looks = 0 } }
             }
         }
         dirty = false; fill(s)
