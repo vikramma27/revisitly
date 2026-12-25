@@ -10,6 +10,7 @@ import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig as Egl10Config
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * What is printed on the paper of a thing. Called on the screen's thread; [ready] may be called at once or later, from any thread, with a square picture of [size] pixels (null: it has none).
@@ -24,7 +25,7 @@ class Painter(private val world: World, private val files: WorldFiles, private v
     @Volatile private var anew = false
     /** Pictures drawn since the start, and what the graphics chip says it is. */
     @Volatile var drawn = 0; private set; @Volatile var chip = ""; private set
-    private class Prog(val id: Int) { private val at = HashMap<String, Int>(); init { val n = IntArray(1); glGetProgramiv(id, GL_ACTIVE_UNIFORMS, n, 0); val a = IntArray(1); val b = IntArray(1); for (i in 0 until n[0]) { val name = glGetActiveUniform(id, i, a, 0, b, 0); at[name] = glGetUniformLocation(id, name) } }; operator fun get(n: String): Int = at[n] ?: -1 }
+    private class Prog(val id: Int) { private val at = HashMap<String, Int>(); init { val n = IntArray(1); glGetProgramiv(id, GL_ACTIVE_UNIFORMS, n, 0); val a = IntArray(1); val b = IntArray(1); for (i in 0 until n[0]) { val name = glGetActiveUniform(id, i, a, 0, b, 0); at[name.removeSuffix("[0]")] = glGetUniformLocation(id, name) } }; operator fun get(n: String): Int = at[n] ?: -1 }
     private val shot = Shot(); private lateinit var sky: Prog; private lateinit var ridge: Prog; private lateinit var bird: Prog; private var empty = 0; private var land = 0; private var landCount = 0; private var birds = 0; private var birdCount = 0; private var buffer = 0
     private val numbers: FloatBuffer = ByteBuffer.allocateDirect((World.MOST + 48) * Shot.STRIDE * 4).order(ByteOrder.nativeOrder()).asFloatBuffer(); private val depth = intArrayOf(GL_DEPTH); private var w = 1; private var h = 1; private var frame = 0; private var asks = 0; private var lost = true
     private var prints: Prints? = null; private var sheets: Prints? = null; private val old = ArrayList<Prints>()
@@ -97,7 +98,7 @@ class Painter(private val world: World, private val files: WorldFiles, private v
         glActiveTexture(GL_TEXTURE0); drawFront()
 
         glViewport(0, 0, w, h); glClearColor(s.colours[9], s.colours[10], s.colours[11], 1f); glDepthMask(true); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT); glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND)
-        use(ridge); glUniform1f(ridge["uCall"], s.call); glBindVertexArray(land); glDrawArrays(GL_TRIANGLES, 0, landCount)
+        use(ridge); glUniform1fv(ridge["uLit"], 5, s.lit, 0); glBindVertexArray(land); glDrawArrays(GL_TRIANGLES, 0, landCount)
         useBird(); glBindTexture(GL_TEXTURE_2D_ARRAY, p.tex); glBindVertexArray(birds); if (s.count > 0) { from(0); glUniform4f(bird["uFlap"], 0f, 0f, 0f, 0f); glDrawArraysInstanced(GL_TRIANGLES, 0, birdCount, s.count) }
         for (i in 0 until s.pageCount) { val x = s.pages[i]; if (!x.front) page(x, s.count + i * 2) }
         use(sky); glUniformMatrix4fv(sky["uUnview"], 1, false, s.unview, 0); glBindVertexArray(empty); glDepthMask(false); glDrawArrays(GL_TRIANGLES, 0, 3); glDepthMask(true) // last: only where nothing hides it
@@ -120,12 +121,13 @@ class Painter(private val world: World, private val files: WorldFiles, private v
         val f = front ?: return; val s = shot; if (s.frontCount == 0 && (!frontFull || s.linger)) return
         val c = EGL14.eglGetCurrentContext(); val draw = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW); val read = EGL14.eglGetCurrentSurface(EGL14.EGL_READ); if (!EGL14.eglMakeCurrent(display, f, f, c)) { frontLost(); return }
         EGL14.eglSwapInterval(display, 0); glViewport(0, 0, frontW, frontH); glClearColor(0f, 0f, 0f, 0f); glDepthMask(true); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT); frontFull = s.frontCount > 0
-        if (frontFull) {
+        if (frontFull) { val on = world.under
             useBird(); val t = sheets; if (t != null) glBindTexture(GL_TEXTURE_2D_ARRAY, t.tex)
             // The shadow a page and its bird throw on the page behind them.
+            if (on != null) { val k = frontW / world.w; glEnable(GL_SCISSOR_TEST); glScissor((on.x * k).roundToInt(), ((world.h - on.y - on.h) * k).roundToInt(), max(0, (on.w * k).roundToInt()), max(0, (on.h * k).roundToInt()))
             glDisable(GL_DEPTH_TEST); glEnable(GL_BLEND); glBlendFuncSeparate(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
             for (i in 0 until s.pageCount) { val x = s.pages[i]; if (!x.front || !x.begun || x.shade <= .01f) continue; for (k in 0..6) { glUniform4f(bird["uPlane"], 9f * 1.012f, .05f + k * .03f + (k % 2) * .02f, -.24f - k * .035f + (k % 3) * .02f, .028f); page(x, s.count + i * 2 + 1) } }
-            glDisable(GL_BLEND); glEnable(GL_DEPTH_TEST); glUniform4f(bird["uPlane"], 0f, 0f, 0f, 0f); for (i in 0 until s.pageCount) { val x = s.pages[i]; if (x.front && x.begun) page(x, s.count + i * 2) }
+            glDisable(GL_SCISSOR_TEST) }; glDisable(GL_BLEND); glEnable(GL_DEPTH_TEST); glUniform4f(bird["uPlane"], 0f, 0f, 0f, 0f); for (i in 0 until s.pageCount) { val x = s.pages[i]; if (x.front && x.begun) page(x, s.count + i * 2) }
         }
         glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, depth, 0); if (EGL14.eglSwapBuffers(display, f)) world.shown() else frontLost(); EGL14.eglMakeCurrent(display, draw, read, c)
     }

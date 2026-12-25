@@ -103,8 +103,8 @@ fun skips(i: Item): Int = i.log.sortedByDescending { it.at }.takeWhile { it.answ
 /** Things that speak about the same: the nearest first. [bag]: the strong words of a thing. */
 fun Library.kin(item: Item, n: Int = 4, bag: (Item) -> Collection<String>): List<Item> {
     val all = items.values.filter { it.del == 0L }; val bags = all.associate { it.id to LinkedHashSet(bag(it)) }; val known = HashMap<String, Int>(); for (b in bags.values) for (w in b) known[w] = (known[w] ?: 0) + 1; val mine: Set<String> = bags[item.id] ?: emptySet()
-    return all.filter { it.id != item.id }.map { i -> val b = bags.getValue(i.id); var s = 0.0; for (w in b) if (w in mine) s += ln(1 + all.size.toDouble() / known.getValue(w)); i to s / sqrt(maxOf(1, b.size).toDouble() * maxOf(1, mine.size)) }
-        .filter { it.second >= .3 }.sortedWith(compareByDescending<Pair<Item, Double>> { it.second }.thenBy { it.first.id }).take(n).map { it.first }
+    return all.filter { it.id != item.id }.map { i -> val b = bags.getValue(i.id); var s = 0.0; var k = 0; for (w in b) if (w in mine) { k += if (w.startsWith("#")) 2 else 1; s += ln(1 + all.size.toDouble() / known.getValue(w)) }; Triple(i, s / sqrt(maxOf(1, b.size).toDouble() * maxOf(1, mine.size)), k) }
+        .filter { it.second >= if (it.third > 1) .3 else 1.2 }.sortedWith(compareByDescending<Triple<Item, Double, Int>> { it.second }.thenBy { it.first.id }).take(n).map { it.first }
 }
 /** 0 to 1: how clearly it is probably still remembered. */
 fun Item.clarity(now: Long): Double { val m = stateOf(this); return if (m.visits > 0) recall((now - m.last).toDouble() / DAY, m.s) else 1.0 }

@@ -4,7 +4,7 @@ import android.Manifest
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.Canvas
+import android.graphics.Canvas as Drawing
 import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
@@ -12,10 +12,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
@@ -24,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
@@ -57,7 +62,7 @@ suspend fun Desk.keep(raw: String, d: Draft?, title: String, note: String, topic
 }
 
 /** Saving in seconds: paste, write, choose, photograph or record it. The topic is guessed, the cover forms while you look, the page folds and flies. */
-fun Desk.save(text: String = "", title: String = "", note: String = "", topic: String = "", uris: List<Uri> = emptyList(), onClose: () -> Unit = {}) { if (sheets.any { it.title == "Save" }) return; lateinit var s: Sheet; s = sheet("Save", onClose) { Catch(this@save, s, text, title, note, topic, uris) } }
+fun Desk.save(text: String = "", title: String = "", note: String = "", topic: String = "", uris: List<Uri> = emptyList(), onClose: () -> Unit = {}) { if (sheets.any { it.title == "Save" }) return; lateinit var s: Sheet; s = sheet("Save", onClose, true) { Catch(this@save, s, text, title, note, topic, uris) } }
 
 @Composable private fun ColumnScope.Catch(desk: Desk, sheet: Sheet, text0: String, title0: String, note0: String, topic0: String, uris: List<Uri>) {
     val store = desk.store; val scope = rememberCoroutineScope(); val ctx = desk.activity
@@ -88,12 +93,13 @@ fun Desk.save(text: String = "", title: String = "", note: String = "", topic: S
             desk.fly(sheet, ids[0], away) { desk.say(words) { if (was != null) store.edit(was.id) { copy(returnAt = was.returnAt, still = was.still, note = was.note) } else ids.forEach { store.edit(it) { copy(del = System.currentTimeMillis()) } } } } }
     }
     val paper = store.topic(topic)?.paper ?: 0
-    Dyed(paper) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            val face by produceState<ImageBitmap?>(null, draft.title, draft.kind, draft.url, draft.file, paper, found) { value = withContext(Dispatchers.Default) { Bitmap.createBitmap(280, 280, Bitmap.Config.ARGB_8888).also { Cover.paint(Canvas(it), 280.0, draft, found?.known, found?.picture, paper) }.asImageBitmap() } }; val turn = remember { Animatable(1f) }; LaunchedEffect(found) { if (found != null && !desk.still) { turn.snapTo(0f); turn.animateTo(1f, tween(480, easing = OUT)) } }
-            Box(Modifier.size(112.dp).graphicsLayer { rotationY = -80 * (1 - turn.value); cameraDistance = 10f; transformOrigin = TransformOrigin(0f, .5f); alpha = if (text.isBlank() && one == null) .55f else 1f }.shadow(5.dp)) { face?.let { Image(it, null, Modifier.fillMaxSize()) } }
-            Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
-                if (one == null) Field(text, { text = it }, "Link or thought", "Paste a link or write a thought", show = false, most = 8, focus = focus, keys = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (s.url.isNotEmpty()) ImeAction.Done else ImeAction.Default), done = KeyboardActions(onDone = { keep() }))
+    val thing = one != null || s.url.isNotEmpty()
+    Dyed(paper) { Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 10.dp, bottom = 14.dp), Arrangement.spacedBy(20.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { // a thought is written on a white card; a link or a file shows its face
+            val face by produceState<ImageBitmap?>(null, draft.title, draft.kind, draft.url, draft.file, paper, found) { value = withContext(Dispatchers.Default) { Bitmap.createBitmap(280, 280, Bitmap.Config.ARGB_8888).also { Cover.paint(Drawing(it), 280.0, draft, found?.known, found?.picture, paper) }.asImageBitmap() } }; val turn = remember { Animatable(1f) }; LaunchedEffect(found) { if (found != null && !desk.still) { turn.snapTo(0f); turn.animateTo(1f, tween(480, easing = OUT)) } }
+            if (thing) Box(Modifier.size(124.dp).graphicsLayer { rotationZ = -1.6f; rotationY = -80 * (1 - turn.value); cameraDistance = 10f; transformOrigin = TransformOrigin(0f, .5f); }.shadow(5.dp)) { face?.let { Image(it, null, Modifier.fillMaxSize()) } }
+            Column(Modifier.weight(1f).then(if (thing) Modifier else Modifier.graphicsLayer { rotationZ = -.5f }.shadow(9.dp).background(Color(0xFFFCFCFA)).drawBehind { corner(SHEETS[paper and 7], 46.dp.toPx()) }.heightIn(min = 176.dp).padding(22.dp, 16.dp, 22.dp, 40.dp)), Arrangement.spacedBy(8.dp)) {
+                if (one == null) CompositionLocalProvider(LocalLook provides if (thing) look else lookAt(0f)) { Field(text, { text = it }, "Link or thought", "Paste a link or write a thought", show = false, style = if (thing) type() else type(27f, 600, cut = true, height = 1.16f), bare = !thing, most = 8, focus = focus, keys = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (s.url.isNotEmpty()) ImeAction.Done else ImeAction.Default), done = KeyboardActions(onDone = { keep() })) }
                 if ((one != null || s.url.isNotEmpty()) && files.size < 2) Field(title, { title = it; mine = true }, "Title", "Title", show = false, most = 3, style = type(18f, 620))
                 val hint = if (doubled != null) "You already have “${doubled.title}”. Saving again brings it back sooner." else if (files.size > 1) "${files.size} files, each becomes a bird of its own." else if (one != null) Kinds.NAMES[Kinds.sort(draft)]!!.first.replaceFirstChar { it.uppercase() } + ", " + Kinds.sizeOf(one.file.length()) + ". It stays on this phone." else ""; if (hint.isNotEmpty()) Small(hint, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
@@ -110,8 +116,22 @@ fun Desk.save(text: String = "", title: String = "", note: String = "", topic: S
             if (n != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { fun add() { if (n.isNotBlank()) { topic = store.addTopic(n).id; byHand = true }; naming = null }; Field(n, { naming = it.take(80) }, "Name of the topic", "Name of the topic", Modifier.weight(1f), show = false, single = true, keys = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done), done = KeyboardActions(onDone = { add() })); Btn("Add") { add() } }
             else Row(Modifier.wide().horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp), Arrangement.spacedBy(8.dp)) { lib.shownTopics.let { l -> l.filter { it.id == topic } + l.filter { it.id != topic } }.forEach { t -> Chip(t.name, t.id == topic, lead = { BirdSign(t.paper, Pose.SIT, 20.dp) }) { topic = t.id; byHand = true } }; Chip("New topic", false, false, { c -> Sign("plus", 18.dp, c) }) { naming = "" } } }
         Field(note, { note = it }, "Why keep it?", "One line helps you later")
-        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) { Section("Comes back"); FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf(1 to "Tomorrow", 3 to "In 3 days", 7 to "In a week").forEach { (n, l) -> Chip(l, back == n) { back = n } }; Chip(if (back < 0) dateOf(on) else "On a day …", back < 0) { desk.pickDay(on) { on = it; back = -1 } }; Chip("Just keep it", back == 0) { back = 0 } } }
-        Btn("Fold it and let it fly", Modifier.fillMaxWidth(), Kind.MAIN, enabled = !busy && (text.isNotBlank() || one != null)) { keep() }
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) { Section("Comes back"); Days(back, on, paper, desk.still) { n -> if (n < 0) desk.pickDay(on) { on = it; back = -1 } else { back = n; desk.play("tap"); desk.feel() } } }
+    }
+        Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 18.dp).navigationBarsPadding()) { Btn("Fold it and let it fly", Modifier.fillMaxWidth(), Kind.MAIN, enabled = !busy && (text.isNotBlank() || one != null)) { keep() } }
+    }
+}
+private class Day(val n: Int, val label: String, val short: String, val y: Float)
+private val DAYS = listOf(Day(1, "Tomorrow", "Tomorrow", 66f), Day(3, "In 3 days", "3 days", 50f), Day(7, "In a week", "A week", 35f), Day(-1, "On a day …", "A day …", 20f), Day(0, "Just keep it", "Stays", 92f))
+/** When it comes back: four folded mountains, each farther away than the one before it, and flat ground. The bird is set down on the ridge of that day. */
+@Composable private fun Days(back: Int, on: Long, paper: Int, still: Boolean, choose: (Int) -> Unit) { val l = look; val dye = DYE.current; val hill = lerp(Color(0xFF1B5A5F), Color(0xFF6FB4B8), l.night); val at = if (back < 0) 3 else maxOf(0, DAYS.indexOfFirst { it.n == back })
+    val x = animateFloatAsState(at.toFloat(), tween(if (still) 1 else 460, easing = FastOutSlowInEasing), label = "to the side"); val y = animateFloatAsState(DAYS[at].y, tween(if (still) 1 else 460, easing = CubicBezierEasing(.3f, -1.1f, .6f, 1f)), label = "up and down")
+    BoxWithConstraints(Modifier.fillMaxWidth().wide().height(162.dp)) { val w = maxWidth
+        Canvas(Modifier.fillMaxWidth().height(128.dp)) { fun part(tone: Float, vararg p: Float) = drawPath(Path().apply { for (k in p.indices step 2) { val a = p[k] * size.width / 500; val b = p[k + 1] * size.height / 128; if (k == 0) moveTo(a, b) else lineTo(a, b) }; close() }, lerp(l.paper, hill, tone))
+            listOf(listOf(34f, .16f, .26f), listOf(49f, .32f, .44f), listOf(64f, .50f, .64f), listOf(80f, .70f, .86f)).forEachIndexed { q, (top, light, dark) -> val k = 3 - q; val m = 50f + 100 * k; val r = 104f - 6 * k; part(light, m - r, 128f, m - r * .45f, top + 22, m, top, m - 14, 128f); part(dark, m - 14, 128f, m, top, m + r * .5f, top + 26, m + r, 128f) } }
+        BirdSign(paper, if (at == 4) Pose.FLAT else Pose.FLY, 40.dp, Modifier.graphicsLayer { translationX = (x.value + .5f) * w.toPx() / 5 - 20.dp.toPx(); translationY = (y.value - 26).dp.toPx() })
+        Row(Modifier.fillMaxSize()) { DAYS.forEachIndexed { k, d -> val mine = k == at; Column(Modifier.weight(1f).fillMaxHeight().tap(role = Role.RadioButton, sink = 0.dp) { choose(d.n) }.semantics(mergeDescendants = true) { selected = mine; contentDescription = if (k == 3 && back < 0) "On " + dateOf(on) else d.label }, Arrangement.Bottom, Alignment.CenterHorizontally) {
+            Box(Modifier.height(34.dp).drawBehind { if (mine) drawRect(dye, Offset(0f, size.height - 3.dp.toPx()), Size(size.width, 3.dp.toPx())) }, Alignment.Center) { T(if (k == 3 && back < 0) dateOf(on) else d.short, Modifier.clearAndSetSemantics { }, 14.7f, if (mine) 680 else 560, if (mine) l.ink else l.ink2, lines = 1, height = 1.2f) } } } }
     }
 }
 /** One panel of a strip that lies across. */

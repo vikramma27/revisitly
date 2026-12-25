@@ -40,6 +40,9 @@ class WorldTest {
         val w = fresh(); w.perch(listOf(Seat("b5", 100.0, 300.0), Seat("b9", 300.0, 320.0, 40.0))); w.go(60); bird("5", steps["perched"][0], w.flock.birds[5]); bird("9", steps["perched"][1], w.flock.birds[9])
         w.go("library"); w.setHour(20.0); w.go(40); same("eye", steps["gone"]["eye"], w.eye, 1e-9); bird("moved", steps["gone"]["bird"], w.flock.birds[5]); val s = Shot(); w.frozen = true; w.frame(s); same("zenith", steps["gone"]["zenith"], s.colours.copyOfRange(0, 3), 1e-6); w.frozen = false; w.perch(emptyList()); w.go(2); bird("away", steps["away"], w.flock.birds[5])
     }
+    @Test fun wordsInTheSky() { val c = steps["clear"]; val w = fresh(); w.go("today", true, clear = 330.0); w.go(40); assertEquals(c["roof"].d, w.flock.roof, 1e-9); for ((k, n) in listOf(1, 5, 30).withIndex()) bird("below the words $n", c["birds"][k], w.flock.birds[n], 1e-5)
+        w.call = 2; w.go(4); val s = Shot(); w.frozen = true; w.frame(s); same("lit", c["lit"], s.lit, 1e-6) }
+    @Test fun lastFlight() { val p = steps["parade"]; val w = fresh(); w.go(30); val land = ArrayList<Int>(); w.parade(listOf("b1", "b4", "b12", "b2"), 206.0, 360.0) { land += it }; p["at"].jsonArray.forEachIndexed { k, x -> w.go(10); listOf(1, 4, 12, 2).forEachIndexed { i, n -> bird("parade $k bird $n", x[i], w.flock.birds[n], 1e-5) } }; assertEquals(p["land"].jsonArray.map { it.i }, land); assertNull(w.actor) }
     @Test fun searching() { val w = fresh(); w.go(1); w.focus(listOf("b3", "b30")); w.startle(200.0, 200.0); w.go(30); val s = Shot(); w.frozen = true; w.frame(s); for ((k, n) in listOf(3, 30, 31).withIndex()) same("bird $n", steps["focus"][k], s.data.copyOfRange(n * 18, n * 18 + 18), 1e-4) }
 
     /** Sixty pictures a second of a pretended screen for so many ms; gives how many were drawn. */

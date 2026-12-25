@@ -4,13 +4,13 @@ import android.graphics.*
 import com.revisitly.app.world.Seeded
 import kotlin.math.*
 
-/** The upper edge of a page is the nearest ridge: the same folded paper as the mountains behind it. Painted once into a picture, so that it costs nothing while it is shown. The same as web/app/rim.js. */
-class Rim(val w: Double, val tall: Double, seed: Int, number: String, back: Int, night: Boolean, unit: Double) {
+/** The upper edge of a page is the nearest ridge: the same folded paper as the mountains behind it. [tone]: the back of a sheet, tinted by the paper of its topic. Painted once into a picture, so that it costs nothing while it is shown. The same as web/app/rim.js. */
+class Rim(val w: Double, val tall: Double, seed: Int, number: String, back: Int, night: Boolean, unit: Double, tone: Int = -1) {
     /** The points of the crest, x and y in dp; y 0 lies at [ABOVE] of the picture. */
     val line: List<DoubleArray> = crest(w, seed, 40.0); var wide = 0.0; private set; val picture: Bitmap
     fun at(x: Double): Double { var k = 1; while (k < line.size - 1 && line[k][0] < x) k++; val a = line[k - 1]; val b = line[k]; return a[1] + (b[1] - a[1]) * ((x - a[0]) / (b[0] - a[0]).let { if (it == 0.0) 1.0 else it }).coerceIn(0.0, 1.0) }
     init {
-        val k = min(unit, 2.0); val paper = if (night) 0xFF0F252A.toInt() else 0xFFFCFCFA.toInt(); picture = Bitmap.createBitmap(max(1, (w * k).roundToInt()), ((tall + ABOVE) * k).roundToInt(), Bitmap.Config.ARGB_8888); val c = Canvas(picture); c.scale(k.toFloat(), k.toFloat()); c.translate(0f, ABOVE.toFloat()); val p = Cover.Pen(c); val a = p.area
+        val k = min(unit, 2.0); val paper = leaf(night, tone); picture = Bitmap.createBitmap(max(1, (w * k).roundToInt()), ((tall + ABOVE) * k).roundToInt(), Bitmap.Config.ARGB_8888); val c = Canvas(picture); c.scale(k.toFloat(), k.toFloat()); c.translate(0f, ABOVE.toFloat()); val p = Cover.Pen(c); val a = p.area
         fun shape(l: List<DoubleArray>, dy: Double, ink: Int, blur: Float) { val q = Path(); q.moveTo(-9f, tall.toFloat() + 9); l.forEachIndexed { n, (x, y) -> q.lineTo((if (n == 0) -9.0 else if (n == l.lastIndex) w + 9 else x).toFloat(), (y + dy).toFloat()) }; q.lineTo(w.toFloat() + 9, tall.toFloat() + 9); q.close(); a.color = ink; a.setShadowLayer(blur, 0f, 4f, 0x6B041418); c.drawPath(q, a); a.clearShadowLayer() }
         if (back >= 0) shape(crest(w, seed + 3, 34.0), -13.0, Cover.SHEET[back and 7], 11f); shape(line, 0.0, paper, if (back >= 0) 5f else 11f)
         val deep = min(150.0, tall - 8); fun lean(x: Double) = x + (x / w - .5) * deep * .3
@@ -30,6 +30,7 @@ class Rim(val w: Double, val tall: Double, seed: Int, number: String, back: Int,
     }
     companion object {
         const val ABOVE = 24.0
+        fun leaf(night: Boolean, tone: Int): Int { val plain = if (night) 0xFF0F252A.toInt() else 0xFFFCFCFA.toInt(); return if (tone < 0) plain else Cover.tint(plain, Cover.SHEET[tone and 7], .16) }
         fun crest(w: Double, seed: Int, high: Double): List<DoubleArray> { val rnd = Seeded(seed * 977 + 13); val n = max(2, (w / 190).roundToInt()); class Top(val c: Double, val a: Double, val r: Double); val tops = List(n) { k -> Top((k + .25 + rnd.next() * .5) / n * w, .55 + rnd.next() * .45, w / n * (.62 + rnd.next() * .3)) }
             fun h(x: Double) = tops.maxOf { it.a * max(0.0, 1 - abs(x - it.c) / it.r).pow(1.25) }
             val xs = arrayListOf(0.0, w); for (t in tops) for (q in -4..4) xs += t.c + t.r * q / 4.6 + if (q != 0) (rnd.next() - .5) * t.r * .06 else 0.0

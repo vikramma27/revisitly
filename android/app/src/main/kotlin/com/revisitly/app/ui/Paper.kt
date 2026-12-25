@@ -65,6 +65,9 @@ private val Flared = FontFamily(listOf(300, 560, 620).map { face(it, 100f) })
 class CutShape(private val corner: Dp) : Shape { override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density) = Outline.Generic(cutPath(size, with(density) { corner.toPx() })) }
 fun cutPath(size: Size, c: Float, top: Float = 0f) = Path().apply { moveTo(0f, top); lineTo(size.width - c, top); lineTo(size.width, top + c); lineTo(size.width, size.height); lineTo(0f, size.height); close() }
 
+/** The corner of a white card is folded over; its back is the paper of the topic. */
+fun DrawScope.corner(sheet: Color, s: Float) { val w = size.width; val h = size.height; drawPath(Path().apply { moveTo(w, h - s); lineTo(w, h); lineTo(w - s, h); close() }, sheet); drawPath(Path().apply { moveTo(w, h - s); lineTo(w - s, h); lineTo(w - s * .9f, h - s * .92f); close() }, lerp(sheet, Color.White, .36f)) }
+
 /** Something that can be pressed: it sinks a little, like a stack of paper. */
 @Composable fun Modifier.tap(label: String? = null, role: Role = Role.Button, enabled: Boolean = true, sink: Dp = 2.dp, onClick: () -> Unit): Modifier {
     val s = remember { MutableInteractionSource() }; val down by s.collectIsPressedAsState(); val focus by s.collectIsFocusedAsState(); val y by animateFloatAsState(if (down) 1f else 0f, tween(90), label = "press"); val ring = look.ink

@@ -38,7 +38,8 @@ import kotlinx.coroutines.launch
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-class Sheet(val title: String, val onClose: () -> Unit, val body: @Composable ColumnScope.(close: () -> Unit) -> Unit) { var going by mutableStateOf(false); var folding by mutableStateOf(false); var card = Card(0.0, 0.0, 1.0, 1.0) }
+/** [whole]: the body scrolls by itself, so that something can stay at its foot. */
+class Sheet(val title: String, val onClose: () -> Unit, val whole: Boolean = false, val body: @Composable ColumnScope.(close: () -> Unit) -> Unit) { var going by mutableStateOf(false); var folding by mutableStateOf(false); var card = Card(0.0, 0.0, 1.0, 1.0) }
 class Said(val text: String, val way: String?, val undo: (() -> Unit)?) { val at = System.currentTimeMillis() }
 class Option<T>(val label: String, val value: T, val sign: String = "next", val text: String = "", val bird: Int? = null, val on: Boolean = false, val bad: Boolean = false)
 
@@ -47,7 +48,7 @@ open class Desk(val app: Revisitly, val activity: ComponentActivity) {
     val store get() = app.store; val scope get() = app.scope; val looks get() = app.looks
     val sheets = mutableStateListOf<Sheet>(); var said by mutableStateOf<Said?>(null); var reading by mutableStateOf<Reading?>(null)
     val still get() = store.prefs.still || app.calm
-    fun sheet(title: String, onClose: () -> Unit = {}, body: @Composable ColumnScope.(close: () -> Unit) -> Unit) = Sheet(title, onClose, body).also { sheets += it }
+    fun sheet(title: String, onClose: () -> Unit = {}, whole: Boolean = false, body: @Composable ColumnScope.(close: () -> Unit) -> Unit) = Sheet(title, onClose, whole, body).also { sheets += it }
     fun say(text: String, way: String = "Undo", undo: (() -> Unit)? = null) { said = Said(text, way.takeIf { undo != null }, undo) }
     /** A message goes when the page changes, unless it was said just now. */
     fun hush() { said?.let { if (System.currentTimeMillis() - it.at > 700) said = null } }
@@ -68,10 +69,10 @@ open class Desk(val app: Revisitly, val activity: ComponentActivity) {
 /** Reaches out to both edges of the paper, over the margin of 24 dp. */
 fun Modifier.wide(side: Dp = 24.dp) = layout { m, c -> val s = side.roundToPx(); val p = m.measure(c.copy(minWidth = 0, maxWidth = if (c.hasBoundedWidth) c.maxWidth + 2 * s else c.maxWidth)); layout(p.width - 2 * s, p.height) { p.place(-s, 0) } }
 
-/** The cover of a thing. It is drawn beside the screen and again when more is known. */
-@Composable fun Cover(desk: Desk, i: Item, size: Dp, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop, align: Alignment = Alignment.TopCenter) {
+/** The cover of a thing. It is drawn beside the screen and again when more is known. [bare]: its title stands beside it. */
+@Composable fun Cover(desk: Desk, i: Item, size: Dp, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop, align: Alignment = Alignment.TopCenter, bare: Boolean = false, least: Double = 0.0) {
     val px = with(LocalDensity.current) { min(size.toPx(), size.value * 2.2f).roundToInt() }; val known = desk.looks.known[i.id]; val paper = desk.store.lib.topics[i.topic]?.paper ?: 7
-    val b by produceState(desk.looks.ready(i, px)?.asImageBitmap(), i.id, i.title, i.log.size, known, paper, px) { value = desk.looks.cover(i, px).asImageBitmap() }
+    val b by produceState(desk.looks.ready(i, px, bare, least)?.asImageBitmap(), i.id, i.title, i.log.size, known, paper, px) { value = desk.looks.cover(i, px, bare, least).asImageBitmap() }
     val sheet = SHEETS[paper and 7]; val got = b; if (got != null) Image(got, null, modifier.clearAndSetSemantics { }, align, scale) else Box(modifier.background(sheet))
 }
 
@@ -94,7 +95,7 @@ val PEAK = GenericShape { s, _ -> val h = s.width / 412f; moveTo(0f, 18 * h); fo
             .clip(PEAK).background(l.paper).drawBehind { drawRect(Brush.verticalGradient(listOf((if (l.lamp) Color(0xFF96CDCD) else Color(0xFF143438)).copy(alpha = .08f), Color.Transparent), 0f, 90.dp.toPx())) }.clickable(remember { MutableInteractionSource() }, null, enabled = false) { }
             .pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { if (drag > 90.dp.toPx()) close() else scope.launch { animate(drag, 0f) { v, _ -> drag = v } } }, onDragCancel = { drag = 0f }) { _, d -> drag = maxOf(0f, drag + d) } }.semantics { paneTitle = s.title }) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 14.dp, top = 22.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { H(s.title, Modifier.weight(1f), 31f); Round("close", "Close", onClick = close) }
-            Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 22.dp).navigationBarsPadding(), Arrangement.spacedBy(20.dp)) { s.body(this, close) }
+            if (s.whole) s.body(this, close) else Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 22.dp).navigationBarsPadding(), Arrangement.spacedBy(20.dp)) { s.body(this, close) }
         }
     }
 }

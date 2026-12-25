@@ -24,6 +24,8 @@ class Bird(val id: String, var paper: Int, rnd: Seeded) {
 /** How the birds move: neighbours keep apart and look where the others look, slow air turns them, and some come down to sit. The same rules as web/world/flock.js. Nothing is made anew while they fly. */
 class Flock(private val rnd: Seeded) {
     val birds = ArrayList<Bird>(); var time = 0.0; var centres: Array<DoubleArray> = arrayOf(doubleArrayOf(0.0, 9.0, -30.0)); var spreads = doubleArrayOf(5.0); val pace = 5.0
+    /** Where words stand no bird flies: [roof] is the steepest look up from the [eye]. */
+    val eye = doubleArrayOf(0.0, 3.9, 0.0); var roof = 9.0
     private val scareP = DoubleArray(3); private var scareR = 0.0; private var scareLeft = 0.0; private val heads = IntArray(1024); private val q = DoubleArray(4); private val q2 = DoubleArray(4)
     fun scare(p: DoubleArray, r: Double) { set(scareP, p); scareR = r; scareLeft = .8 }
     fun centre(b: Bird) = centres[b.group % centres.size]
@@ -53,7 +55,7 @@ class Flock(private val rnd: Seeded) {
         if (n > 0) { ax += (vx / n - v[0]) * 1.1; ay += (vy / n - v[1]) * 1.1; az += (vz / n - v[2]) * 1.1 }
         // Slow turning air, the same for everyone near.
         ax += (sin(p[1] * .31 + t * .37) + cos(p[2] * .23 - t * .29) * .8) * 1.5; ay += (sin(p[2] * .27 + t * .33) + cos(p[0] * .35 + t * .41)) * .55 * 1.3; az += (sin(p[0] * .29 - t * .31) + cos(p[1] * .25 + t * .23) * .8) * 1.5
-        val low = c[1] - s * .3 - .5; if (p[1] < low) ay += (low - p[1]) * 5; val scared = scareLeft > 0
+        val low = c[1] - s * .3 - .5; if (p[1] < low) ay += (low - p[1]) * 5; val top = eye[1] + roof * (eye[2] - p[2]); if (p[1] > top) ay -= (p[1] - top) * 9; val scared = scareLeft > 0
         if (scared) { val x = p[0] - scareP[0]; val y = p[1] - scareP[1]; val z = (p[2] - scareP[2]) * .4; val r = len(x, y, z).let { if (it == 0.0) 1.0 else it }; if (r < scareR) { val f = (1 - r / scareR) * 46 * scareLeft; ax += x / r * f; ay += y / r * f; az += z / r * f } }
         v[0] += ax * dt; v[1] += ay * dt; v[2] += az * dt
         val sp = len(v[0], v[1], v[2]).let { if (it == 0.0) 1.0 else it }; val want = pace * (1 + .18 * sin(b.mood)); val f = mix(1.0, clamp(sp, want * .7, want * (if (scared) 2.1 else 1.35)) / sp, 1 - exp(-dt * 5))
