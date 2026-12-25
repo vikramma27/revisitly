@@ -93,6 +93,14 @@ object Words {
         return if (top >= .55) best else ""
     }
     data class Question(val ask: String, val answer: String)
+    private val ASKS = Regex("(^|\\s)(Q|q|Question)\\s?[:：]\\s*"); private val SAYS = Regex("(^|[\\s?.!…।？。])(A|a|Answer)\\s?[:：]\\s*")
+    /** Reads what a small language model wrote. It was asked for two lines, "Q: …" and "A: …", but it also writes both in one line, leaves the first sign out, or adds stars and quotes. */
+    fun answered(said: String): Question? {
+        val t = said.replace("*", "").trim().take(1500); val q = ASKS.find(t); val from = if (q == null) 0 else q.range.last + 1; val a = SAYS.find(t, from) ?: return null
+        val end = a.range.first + if (a.groupValues[1].isBlank()) 0 else 1; val asked = t.substring(from, end).trim(); val ask = (if (q == null) asked.lines().last() else asked).replace(Regex("\\s+"), " ").trim('"', '“', '”', ' ')
+        val rest = t.substring(a.range.last + 1); val told = rest.substring(0, ASKS.find(rest)?.range?.first ?: rest.length).trim().lines().first().trim('"', '“', '”', ' ')
+        return if (ask.length !in 5..399 || told.isEmpty() || told.length > 399 || q == null && ask.last() !in "?？") null else Question(ask, told)
+    }
     /** A question from the person's own words: the key word of the best sentence is left out. null when there is too little. */
     fun questionFrom(note: String, title: String = ""): Question? {
         val parts = Regex("[^.!?。]+[.!?。]?").findAll(note.replace(GAPS, " ")).map { it.value.strip() }.filter { it.split(' ').size in 5..40 }.toList(); if (parts.isEmpty()) return null

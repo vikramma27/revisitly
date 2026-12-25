@@ -117,6 +117,12 @@ class CoreTest {
                     near(at, p.num("x"), q.x); near(at, p.num("y"), q.y); near(at, p.num("w"), q.w); near(at, p.num("h"), q.h); assertEquals(at, listOf(p.str("src"), p.str("fill"), p.str("v")), listOf(q.src, q.fill, q.v)); assertEquals(at, p.opt("cells")?.let { cells(it) }, q.cells); if (q.src.isNotEmpty()) assertTrue(got.box!!.has(q.src))
                     assertEquals(at, p.opt("ps")?.jsonArray?.map { Para(it["t"].s, it["z"].d, it.yes("b"), it.num("d").toInt(), it.str("al"), it.str("ink"), it.yes("bu")) }, q.ps) } } }
         } } }
+    @Test fun answered() {
+        val q = "Which loan first?"; val a = "The one with the highest interest."; val good = Words.Question(q, a)
+        for (s in listOf("Q: $q\nA: $a", "Q: $q A: $a", "**Q:** $q\n**A:** $a", "Question: $q\n\nAnswer: $a", "$q\nA: $a", "Here it is:\n\nQ: $q\nA: $a\n\nQ: Another?\nA: No.", "Q: \"$q\"\nA: \"$a\"", "Q:$q\nA:$a", "q: $q\na: $a", "Q: $q\nA: $a Q: More? A: No.")) assertEquals(s, good, Words.answered(s))
+        for (s in listOf("BANANA", "", "Q: $q", "I cannot do that.\nA: no", "A: $a", "Q:\nA: $a", "Q: $q\nA:")) assertNull(s, Words.answered(s))
+        assertEquals(Words.Question("கொக்கு எப்படி வேட்டையாடும்?", "அசையாமல் நின்று"), Words.answered("Q: கொக்கு எப்படி வேட்டையாடும்?\nA: அசையாமல் நின்று"))
+    }
     @Test fun broken() { for ((bytes, name) in listOf(byteArrayOf(1, 2, 3) to "a.docx", byteArrayOf(0x50, 0x4b, 3, 4, 0, 0) to "a.xlsx", File(REPO, "tests/things/loads.xlsx").readBytes().let { it.copyOf(it.size / 2) } to "half.xlsx", byteArrayOf(0xd0.toByte(), 0xcf.toByte()) to "locked.xlsx")) try { Unpack.open(bytes, name); fail(name) } catch (e: Closed) { assertTrue(e.message!!.startsWith("This file")) } }
     @Test fun text() { assertEquals("héllo", Unpack.readText(java.nio.ByteBuffer.wrap(byteArrayOf('h'.code.toByte(), 0xe9.toByte(), 'l'.code.toByte(), 'l'.code.toByte(), 'o'.code.toByte())))); assertEquals("hé", Unpack.readText(java.nio.ByteBuffer.wrap("\ufeffhé".toByteArray(Charsets.UTF_16LE)))); assertEquals("हिन्दी", Unpack.readText(java.nio.ByteBuffer.wrap("हिन्दी".toByteArray()))) }
     @Test fun html() { for (x in vector("html").jsonArray) { val t = Unpack.fromHtml(x[0].s, "a/b/"); assertEquals(x[1].str("title"), t.title); blocks("html", x[1]["blocks"], t.blocks) } }
