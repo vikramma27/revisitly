@@ -191,7 +191,7 @@ export class World {
     const b = this.flock.birds.find(b => b.id === id); if (!b || this.lost) return Promise.resolve(); this.heroes.find(h => h.bird === b)?.done();
     if (this.still) { if (kind === 'fold') { b.mode = FLY; b.spot = null; b.hidden = false; b.fold = 1; } this.dirty = true; return Promise.resolve(); }
     this.frontBirds?.forget(id); const from = { p: [...b.p], q: [...b.q], s: b.scale, rest: b.rest }; b.mode = HELD; b.spot = b.roost = null; const f = this.cardPose(rect).flap; b.long = this.front ? f[1] || -f[0] : 0; b.hidden = false;
-    return new Promise(ok => { const h = { kind, rect, bird: b, t: 0, from, rate: 1, crease: -1, ...o, done: () => { if (!this.heroes.includes(h)) return; this.heroes = this.heroes.filter(x => x !== h); b.shade = 0; b.flap4 = null; b.long = 0; if (kind === 'fold') { b.fold = 1; b.mode = FLY; b.presence = h.presence ?? b.presence; } else { b.fold = 0; b.scale = this.cardPose(rect).s; b.hidden = true; } ok(); } }; this.heroes.push(h); this.wake(); });
+    return new Promise(ok => { const h = { kind, rect, bird: b, t: 0, from, rate: 1, crease: -1, ...o, done: () => { if (!this.heroes.includes(h)) return; this.heroes = this.heroes.filter(x => x !== h); b.shade = 0; b.flap4 = null; b.long = 0; if (h.kind === 'fold') { b.fold = 1; b.mode = FLY; b.presence = h.presence ?? b.presence; } else { b.fold = 0; b.scale = this.cardPose(rect).s; b.hidden = true; } ok(); } }; this.heroes.push(h); this.wake(); });
   }
   /** The end of a visit: these birds rise, cross the sky side by side, and come down on the ridges of their days. x, y: where they cross (px). onland(ridge): the first one is there. */
   parade(ids, x, y, onland) {
