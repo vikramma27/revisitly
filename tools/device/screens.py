@@ -115,8 +115,25 @@ def minute():
     for k in range(6): shot(f'first-fold-{k}')
     if not wait('Good', 25): wrong.append('It never said that the bird is back tomorrow.')
     shot('tomorrow'); tap('Good'); wait('At ', 10); time.sleep(.8); shot('hour'); sh('input swipe 360 640 560 560 700'); time.sleep(.8); shot('hour-moved'); tap('At ', need=False) ; time.sleep(1.5); shot('hour-asked'); tap('Allow', 6, need=False); time.sleep(3); shot('today-first'); memory('after the first minute')
+def above():
+    """Today's sky leads up to the page above the ridges. A bird under the finger says its name; a swipe from the edge leads back."""
+    go('today', pause=5)
+    if not find('Climb up'): return note('NOT LOOKED AT: Today has no "Climb up" yet')
+    p = film('above', 12); time.sleep(1.2); tap('Climb up'); cut('above', p); shot('above'); find('On their way') or wrong.append('"Climb up" does not lead above the ridges.'); hit = None
+    for y in (980, 860, 760, 680, 620):
+        for x in (260, 380, 500, 620):
+            sh(f'input tap {x} {y}'); hit = hit or next((e.get('text') or e.get('content-desc') for e in tree() if re.search('returns |back today', (e.get('text', '') + e.get('content-desc', '')))), None)
+            if hit: break
+        if hit: break
+    note(f'above: a bird under the finger says: {hit}'); shot('above-bird'); hit or wrong.append('Above the ridges no bird says its name.')
+    sh('input swipe 3 800 460 800 260'); time.sleep(2.5); back = find('On their way') is None; note(f'above: a swipe from the edge leads back: {back}'); shot('above-back')
+    if not back: sh('input keyevent BACK'); time.sleep(2)
+    p = film('sky-pulled', 8); time.sleep(1.2); sh('input swipe 360 180 360 900 1500'); cut('sky-pulled', p); shot('sky-pulled'); find('On their way') or wrong.append('The sky of Today cannot be pulled down.'); sh('input keyevent BACK'); time.sleep(2)
+def flick(name, path, words):
+    """Folds the turned page with the finger. False: the page stayed where it was."""
+    p = film(name, 9); time.sleep(1.2); sh(f'input swipe {path}'); cut(name, p); gone = find('How well d') is None or find('Forgotten') is None; note(f'folded with the finger, {words}: {gone}'); return gone
 def rooms():
-    seed(); note(f'start with a library: {start(9)} ms'); shot('today'); covered('Today'); memory('today'); tidy('today'); time.sleep(18); shot('today-asleep'); busy('while everybody sits'); memory('asleep')
+    seed(); note(f'start with a library: {start(9)} ms'); shot('today'); covered('Today'); memory('today'); tidy('today'); time.sleep(18); shot('today-asleep'); busy('while everybody sits'); memory('asleep'); above()
     go('library'); shot('library'); scroll(); shot('library-down'); go('topic', 't0'); shot('topic'); scroll(); shot('topic-down'); go('item', 'i3'); shot('item'); scroll(); shot('item-down'); scroll(2); shot('item-end')
     go('item', 'i4'); shot('thought'); 
     if not find('On the back'): scroll()
@@ -171,6 +188,7 @@ def hands():
         elif find('Show it', nodes): tap('Show it')
         time.sleep(1.2); shot(f'visit-{n}-turned')
         if not find(('Clear', 'Hazy', 'Forgotten')[n % 3]): scroll()
+        if n in (2, 4) and flick(f'visit-{n}-finger', *(('360 520 360 110 1500', 'up, clear') if n == 2 else ('170 420 600 420 1500', 'sideways, hazy'))): time.sleep(2); n += 1; continue
         if n in (0, 1, 3): reel = film(f'visit-{n}', 9); time.sleep(1.2)
         if not tap(('Clear', 'Hazy', 'Forgotten')[n % 3], 8): break
         if reel: cut(f'visit-{n}', reel); reel = None
