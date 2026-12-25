@@ -6,9 +6,9 @@ let db; const open = () => db ??= new Promise((ok, no) => { const r = indexedDB.
 const run = async (store, mode, f) => { const d = await open(); return new Promise((ok, no) => { const t = d.transaction(store, mode), r = f(t.objectStore(store)); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); }); };
 const shelf = name => ({ put: (id, x) => run(name, 'readwrite', s => s.put(x, id)), get: id => run(name, 'readonly', s => s.get(id)), drop: id => run(name, 'readwrite', s => s.delete(id)), ids: () => run(name, 'readonly', s => s.getAllKeys()), all: async () => { const [k, v] = await Promise.all([run(name, 'readonly', s => s.getAllKeys()), run(name, 'readonly', s => s.getAll())]); return new Map(k.map((id, n) => [id, v[n]])); } });
 /** files: what was attached. looks: covers and facts. copies: pages kept as they were. words: everything that can be searched. */
-export const files = shelf('files'), looks = shelf('looks'), copies = shelf('copies'), words = shelf('words');
+export const files = shelf('files'), looks = shelf('looks'), copies = shelf('copies'), words = shelf('words'), kv = shelf('kv');
 
-const PREFS = { started: false, sky: 'clock', limit: 7, sound: true, still: false, name: '', email: '', synced: 0, last: '' };
+const PREFS = { started: false, sky: 'clock', limit: 7, sound: true, still: false, name: '', email: '', synced: 0, last: '', flicked: false, call: -1, by: '', helper: false };
 const heard = new Set(); let timer, tabs, broken = '';
 export const store = {
   lib: empty(), prefs: { ...PREFS },

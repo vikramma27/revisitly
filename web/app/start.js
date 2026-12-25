@@ -1,12 +1,11 @@
 // The first minute. Night: things that were saved fall and are lost. Dawn: they fold, rise and come back. Then the first bird.
 import { store } from './store.js';
 import { el, button, icon, grow, quiet, inDays } from './ui.js';
-import { world, light, hold, sameBirds, onPicture } from './scene.js';
+import { world, light, hold, sameBirds, onPicture, printer } from './scene.js';
 import { play } from './sound.js';
 import { sync } from './sync.js';
 import { keep } from './catch.js';
 import { paint } from './cover.js';
-import { print } from './looks.js';
 import { makeItem } from '../core/library.js';
 import { clamp, mix, smooth, easeInOut, qMul, qAxis, qFly, qMix, TAU } from '../world/math.js';
 import { HELD, FLY } from '../world/flock.js';
@@ -22,7 +21,7 @@ export function brought() { try { const t = sessionStorage.getItem('revisitly-fi
 export function start(_, nav) {
   const node = el('main'), box = el('div.scene'); let id = null, left = false, act = 0, T = 0, skip = null; node.append(box); hold(true); light(3.4, true);
   const demo = world.none ? [] : THINGS.map(([kind, o, L, paper], k) => ({ id: 'demo' + k, paper, L, i: makeItem({ id: 'demo' + k, kind, ...o }) })), byId = new Map(demo.map(d => [d.id, d]));
-  if (demo.length) world.printer = (id, size, long) => { const d = byId.get(id); if (!d) return print(id, size, long); const c = document.createElement('canvas'); c.width = c.height = size; paint(c.getContext('2d'), size, d.i, d.L, { paper: d.paper, through: !long }); return c; };
+  if (demo.length) world.printer = (id, size, long) => { const d = byId.get(id); if (!d) return printer(id, size, long); const c = document.createElement('canvas'); c.width = c.height = size; paint(c.getContext('2d'), size, d.i, d.L, { paper: d.paper, through: !long }); return c; };
   const flock = () => world.none ? [] : world.flock.birds.filter(b => byId.has(b.id));
   function stage() { if (world.none || quiet()) return; world.setBirds(demo.map((d, k) => ({ id: d.id, paper: d.paper, presence: 1, group: k % 5 }))); flock().forEach((b, k) => { b.mode = HELD; b.fold = 0; b.k = k; b.hidden = true; b.d = 16.6 + (k * 37 % 50) / 12; b.x = ((k * 5 % 9) / 8 - .5) * 1.5; b.r = (k * 53 % 100) / 100; }); world.actor = move; }
   /** Falling paper swings; when the light comes it folds in the air and beats its wings. */
@@ -62,5 +61,5 @@ export function start(_, nav) {
     const can = await sync.load(); if (!can) return end();
     await show(line(el('span', null, 'One library on ', el('em', null, 'all your devices?'))), el('p.lead', null, 'It is kept in a hidden folder of your own Google Drive. Nobody else can see it, we neither.'), button('Continue with Google', async () => { if (await sync.signIn()) end(); }, { kind: 'main' }), button('Only in this browser', end, { kind: 'text' }));
   }
-  const given = brought(); given ? arrive(given) : one(); return { node, place: 'start', leave: () => { left = true; hold(false); if (!world.none) { world.actor = null; world.printer = (id, size, long) => print(id, size, long); } sameBirds(); } };
+  const given = brought(); given ? arrive(given) : one(); return { node, place: 'start', leave: () => { left = true; hold(false); if (!world.none) { world.actor = null; world.printer = printer; } sameBirds(); } };
 }

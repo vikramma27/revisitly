@@ -12,7 +12,7 @@ import { rim } from './rim.js';
 const isDue = i => !i.still && daysTo(i) <= 0;
 export const unread = i => i.kind !== 'note' && !i.opened;
 /** A topic as a strip of folded paper: every pleat is one thing. The pleat under the finger opens. */
-function strip(its, nav) {
+export function strip(its, nav) {
   const box = el('div.strip', { tabindex: -1 }, its.slice(0, 14).map((i, k) => el('a.pleat', { href: '#/item/' + i.id, 'aria-label': nameOf(i), title: nameOf(i), onclick: e => { e.preventDefault(); if (moved) return; nav.go('item/' + i.id); } }, cover(i, 132, { least: .1 })))); let moved = false, x0 = 0;
   const over = e => { const p = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.pleat'); box.querySelectorAll('.open').forEach(o => o !== p && o.classList.remove('open')); p?.classList.add('open'); };
   box.addEventListener('pointermove', e => { if (Math.abs(e.clientX - x0) > 8) moved = e.pointerType !== 'mouse'; over(e); }); box.addEventListener('pointerdown', e => { moved = false; x0 = e.clientX; over(e); }); for (const n of ['pointerleave', 'pointercancel', 'pointerup']) box.addEventListener(n, () => setTimeout(() => box.querySelectorAll('.open').forEach(o => o.classList.remove('open')), n === 'pointerleave' ? 0 : 500)); return box;

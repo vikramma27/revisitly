@@ -18,7 +18,7 @@ export function wrap(x, text, w, most = 99) {
 }
 /** The largest letters with which the text fits its place. Returns where it ends. */
 export function fit(x, text, left, top, w, h, max, min, { weight = 640, lead = 1.04, ink = INK, up, right } = {}) {
-  let z = max, lines; for (;;) { x.font = `${weight} ${z}px ${FONT}`; x.letterSpacing = (weight > 560 ? -.022 : -.004) * z + 'px'; lines = wrap(x, text, w); if (lines.length * z * lead <= h && !(z > min * 1.2 && lines.some((l, k) => k && !text.includes(' ' + l) && !text.includes('\n' + l) && l.length < 4)) || z <= min) break; z = Math.max(min, z * .93); }
+  let z = max, lines; const words = plain(text).split(/\s+/); for (;;) { x.font = `${weight} ${z}px ${FONT}`; x.letterSpacing = (weight > 560 ? -.022 : -.004) * z + 'px'; lines = wrap(x, text, w); if (lines.length * z * lead <= h && words.every(t => x.measureText(t).width <= w) && !(z > min * 1.2 && lines.some((l, k) => k && !text.includes(' ' + l) && !text.includes('\n' + l) && l.length < 4)) || z <= min) break; z = Math.max(min, z * .93); }
   const room = Math.max(1, Math.floor(h / (z * lead))); if (lines.length > room) { lines = lines.slice(0, room); lines[room - 1] = lines[room - 1].replace(/[\s,.;:]*$/, '') + ' …'; }
   x.fillStyle = ink; x.textBaseline = 'alphabetic'; x.textAlign = right ? 'right' : 'left'; const from = up ? top + h - lines.length * z * lead : top; lines.forEach((l, k) => { const y = from + z * (.8 + k * lead), a = l.indexOf(HIDE), b = l.indexOf(SHOW); if (a < 0 || b < a) return x.fillText(plain(l), right ? left + w : left, y); const X = left + wide(x, l.slice(0, a)), word = l.slice(a + 1, b), W = wide(x, word); x.fillText(l.slice(0, a), left, y); x.fillText(l.slice(b + 1), X + W, y); x.flap = [X - z * .06, y - z * .84, W + z * .12, z * 1.12]; if (x.open) { x.fillStyle = tint(x.dye, INK, .3); x.fillText(word, X, y); x.fillStyle = ink; } else { flap(x, ...x.flap, x.dye); x.fillStyle = ink; } }); x.textAlign = 'left'; x.letterSpacing = '0px'; return from + lines.length * z * lead;
 }
@@ -31,6 +31,16 @@ const poly = (x, pts, ink) => { x.fillStyle = ink; x.beginPath(); pts.forEach(([
 export function flap(x, left, top, w, h, dye) {
   const c = h * .28; x.save(); x.shadowColor = 'rgba(8,24,24,.4)'; x.shadowBlur = h * .16; x.shadowOffsetY = h * .05; poly(x, [[left, top], [left + w, top], [left + w, top + h - c], [left + w - c, top + h], [left, top + h]], dye); x.restore();
   poly(x, [[left, top], [left + w * .56, top], [left + w * .4, top + h], [left, top + h]], 'rgba(255,255,255,.13)'); poly(x, [[left + w, top + h - c], [left + w - c, top + h], [left + w - c, top + h - c]], tint(dye, '#FFFFFF', .45)); x.fillStyle = 'rgba(255,255,255,.5)'; x.fillRect(left, top, w, Math.max(1, h * .025));
+}
+/** The first letter of a title that says something: 'The Mill' is an M. */
+export const initial = t => (t.trim().replace(/^(a|an|the|der|die|das|el|la|los|las|le|les|un|una)\s+(?=\S)/i, '').match(/[\p{L}\p{N}]/u)?.[0] ?? '').toUpperCase();
+/** How the bare paper was folded once: pleats, slanted pleats, a fan, or nested roofs. So things of one place are siblings, not copies. */
+export function pleated(x, s, n, dye) {
+  const lit = tint(dye, '#FFFFFF', .13), dark = tint(dye, INK, .07); x.save(); x.beginPath(); x.rect(0, 0, s, s); x.clip();
+  if (n < 2) { x.translate(s / 2, s / 2); x.rotate(n * Math.PI / 9); for (let k = -6; k < 6; k++) { x.fillStyle = k & 1 ? lit : dark; x.fillRect(k * s / 7, -s, s / 7 + .5, 2 * s); } }
+  else if (n === 2) for (let k = 0; k < 10; k++) { const a = -k * Math.PI / 20, b = -(k + 1) * Math.PI / 20; poly(x, [[0, s], [Math.cos(a) * 2 * s, s + Math.sin(a) * 2 * s], [Math.cos(b) * 2 * s, s + Math.sin(b) * 2 * s]], k & 1 ? lit : dark); }
+  else for (let k = 9; k >= 0; k--) { const y = (k - 2) * s / 6; for (const [side, ink] of [[0, k & 1 ? lit : dark], [1, k & 1 ? dark : lit]]) poly(x, [[s / 2, y], [side * s, y + s * .3], [side * s, y + s * .3 + s / 6], [s / 2, y + s / 6]], ink); }
+  x.restore();
 }
 /** Sheets lying on top of each other, the uppermost drawn by `f(x, w, h)`. */
 function pile(x, s, left, top, w, h, f) {
@@ -80,7 +90,7 @@ export function paint(x, s, i, L = {}, { img, paper = 7, through, bare: mute, le
   else if (img) fill(x, img, 0, 0, s, s, kind === 'picture' ? .5 : .3);
   else if (kind === 'picture') { poly(x, [[0, s * .82], [s * .3, s * .5], [s * .52, s * .74], [s * .7, s * .58], [s, s * .84], [s, s], [0, s]], deep); x.fillStyle = pale; x.beginPath(); x.arc(s * .72, s * .3, s * .1, 0, 7); x.fill(); foot(title); }
   else if (kind === 'file') { giant('', 1); fit(x, '.' + (endOf(i.file) || 'file'), m, s * .3, s - 2 * m, s * .4, s * .36, s * .1); if (!mute) foot(title); }
-  else { const who = placeOf(i.url) || site(i.url); giant(kind === 'post' ? '“' : (who.match(/[\p{L}\p{N}]/u)?.[0] ?? 'R').toUpperCase(), kind === 'post' ? 1.9 : 1.14); if (!mute) fit(x, title, m, m, s - 2 * m, s * .62, s * .135, min(.055)); foot(who); }
+  else { const who = placeOf(i.url) || site(i.url); pleated(x, s, hash(i.id) % 4, dye); creases(x, s, i); giant(kind === 'post' ? '“' : initial(title) || initial(who) || 'R', kind === 'post' ? 1.9 : 1.14); if (!mute) fit(x, title, m, m, s - 2 * m, s * .62, s * .135, min(.055)); foot(who); }
   x.restore();
 }
 /** Every visit leaves a crease that stays: paper remembers. It lies in the bare paper, under the words, never across a picture. */

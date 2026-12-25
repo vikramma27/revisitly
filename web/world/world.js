@@ -14,7 +14,8 @@ export const PLACES = {
   topic:   { eye: [-4, 5, -4],     yaw: .10,  horizon: .24 },
   item:    { eye: [-6, 6, -6],     yaw: .15,  horizon: .22 },
   search:  { eye: [1, 5.4, -3],    yaw: .02,  horizon: .27 },
-  you:     { eye: [-3, 9, 2],      yaw: .06,  horizon: .16 },
+  you:     { eye: [-3, 6.6, 1],    yaw: .06,  horizon: .30 },
+  above:   { eye: [0, 9.8, 2],     yaw: 0,    horizon: .33 },
 };
 const FAR = 400, REACH = 9; // REACH: how far from the eye birds sit and pages unfold
 
@@ -93,6 +94,7 @@ export class World {
     const land = ridgeMesh(); this.landCount = land.length / 10;
     this.landVao = gl.createVertexArray(); gl.bindVertexArray(this.landVao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, land, gl.STATIC_DRAW);
     [[0, 3, 0], [1, 4, 12], [2, 3, 28]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 40, o); });
+    this.own = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.own); gl.bufferData(gl.ARRAY_BUFFER, this.landCount * 4, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, 4, 0); this.pleats = pleatOrder(land); this.mine = null; this.setMine(this.roots ?? []);
     gl.bindVertexArray(null); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); this.buildFront();
     this.papers = this.files.sky.papers.map(p => rgb(p.sheet)); this.sheetInk = [.99, .99, .98];
   }
@@ -100,6 +102,13 @@ export class World {
   buildFront() { if (!this.front) return; const gl = this.frontGl = this.front.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'low-power' }); if (!gl) { this.front = null; return; } this.frontBirds = new Birds(gl, programs(gl, this.files.glsl), this.files, 6, 1024); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); }
   /** A thing looks different now: its print is made anew. */
   forget(id) { this.birds.forget(id); this.frontBirds?.forget(id); this.dirty = true; }
+
+  /** What is known well colours one fold of the mountains each: [[paper, how deep], ...]. Written once, it costs nothing afterwards. */
+  setMine(list) {
+    this.roots = list; const key = list.join(';'), gl = this.gl; if (this.lost || key === this.mine) return; this.mine = key; const out = new Uint8Array(this.landCount * 4).fill(255);
+    list.slice(-this.pleats.length).forEach(([paper, deep], k) => { const c = this.papers?.[paper] ?? rgb(this.files.sky.papers[paper].sheet), at = this.pleats[k]; for (let v = at; v < at + 6; v++) out.set([c[0] * 255, c[1] * 255, c[2] * 255, 255 - deep * 255], v * 4); });
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.own); gl.bufferSubData(gl.ARRAY_BUFFER, 0, out); this.dirty = true;
+  }
 
   // ---- what the app tells the world
   get aspect() { return this.w / this.h || .5; }
@@ -110,8 +119,10 @@ export class World {
     const p = this.place = this.places[name] ?? this.place, c = this.cam, half = this.h / 2 / Math.tan((this.aspect < 1 ? .86 : .66) / (p.zoom ?? 1) / 2), top = Math.max(...RIDGES.map(R => (EYE + R.z * (R.line + R.rise) - p.eye[1]) / (R.z + p.eye[2]))); this.clear = clear;
     const horizon = clear ? Math.max(p.horizon, Math.min(.66, (clear + top * half) / this.h)) : p.horizon; this.flock.eye = p.eye; this.flock.roof = clear ? Math.max(.12, (horizon * this.h - clear) / half) : 9;
     for (const [f, v] of [[c.x, p.eye[0]], [c.y, p.eye[1]], [c.z, p.eye[2]], [c.yaw, p.yaw], [c.horizon, horizon], [c.zoom, p.zoom ?? 1]]) { f.speed = speed; now || this.still ? f.jump(v) : f.to = v; }
-    this.gather(); this.dirty = true; this.stir(); if (!now) this.wake();
+    this.level = horizon; this.gather(); this.dirty = true; this.stir(); if (this.sitting) this.roost(); if (!now) this.wake();
   }
+  /** On the way from here to another place: u from 0 (here) to 1 (there). */
+  lean(name, u) { const a = this.place, b = this.places[name], c = this.cam; if (!b || this.still) return; for (const [f, v] of [[c.x, mix(a.eye[0], b.eye[0], u)], [c.y, mix(a.eye[1], b.eye[1], u)], [c.z, mix(a.eye[2], b.eye[2], u)], [c.horizon, mix(this.level ?? a.horizon, b.horizon, u)]]) { f.speed = 9; f.to = v; } this.stir(); this.wake(.6); }
   /** Every ridge has its own flock above it: the near ones are large and few, the far ones a mist of small wings. */
   gather() {
     const half = Math.tan((this.aspect < 1 ? .86 : .66) / 2) * this.aspect; this.flock.centres = RIDGES.map((R, k) => { const x = [.42, -.36, .34, -.3, .2][k] * half * R.z + this.offset * half * 2 * R.z; return [x, EYE + R.z * (R.line + R.rise * [1.25, 1.3, 1.25, 1.2, 1.15][k]), -R.z + 1.5]; });
@@ -149,6 +160,20 @@ export class World {
   startle(x, y, r = 7) { this.stir(); this.flock.scare = { p: this.at(x, y, 27), r, left: .8 }; }
   tilt(x, y) { this.tiltX.to = clamp(x, -1, 1); this.tiltY.to = clamp(y, -1, 1); }
   scroll(px) { this.slide.to = px; this.dirty = true; }
+  /** Everybody sits down on the ridge of their return: { map: id → [ridge, 0 to 1 across], px: how large on each ridge }. null: they are free again. */
+  sitDown(seats) {
+    if (seats) { this.sitting = seats; this.roost(); this.wake(.5); return; } if (!this.sitting) return; this.sitting = null; this.roosting = true; this.stir();
+    if (this.still) for (const b of this.flock.birds) if (b.roost) { b.roost = null; b.mode = FLY; b.scale = b.size; b.rest = 0; }
+  }
+  /** This one is spoken of: it grows a little, and its ridge is lit. */
+  point(id) { const was = this.pointed; if (was?.roost && was.sat) was.roost.size = was.sat; const b = this.pointed = id ? this.flock.birds.find(b => b.id === id) : null; if (b?.roost) { b.sat = b.roost.size; b.roost.size *= 1.55; if (this.still) b.scale = b.roost.size; } if (this.still && was && was !== b && was.roost) was.scale = was.sat; this.call = b ? b.group % 5 : -1; this.asleep = false; this.dirty = true; this.wake(.7); }
+  /** Where it is on the screen, and how large (px). */
+  where(id) { const b = this.flock.birds.find(b => b.id === id), s = b && this.project(b.p); return s ? { x: s[0], y: s[1], r: b.scale / s[2] / Math.tan(this.fov / 2) * this.h / 2 } : null; }
+  /** A place on the crest of ridge k that no nearer mountain hides, as near to `at` (0 to 1 across) as there is one. */
+  seat(k, at) {
+    const P = this.place, tan = Math.tan((this.aspect < 1 ? .86 : .66) / (P.zoom ?? 1) / 2) * this.aspect, d = RIDGES[k].z + P.eye[2], [ex, ey, ez] = P.eye; let first;
+    for (const o of [0, .012, -.012, .026, -.026, .044, -.044, .066, -.066]) { const x = ex + ((at + o) * 2 - 1) * tan * d - Math.sin(P.yaw) * d, [y, z] = crest(k, x); first ??= [x, y, z]; let free = true; for (let j = 0; j < k && free; j++) { const u = (RIDGES[j].z + ez) / d; free = crestAt(j, ex + (x - ex) * u) < ey + (y - ey) * u; } if (free) return [x, y, z]; } return first;
+  }
   /** Which bird is under the finger. */
   pick(x, y, reach = 34) { let best = null, d = reach; for (const b of this.flock.birds) { const s = this.project(b.p); if (!s) continue; const r = Math.hypot(s[0] - x, s[1] - y) - (b.spot ? 14 : 0); if (r < d) { d = r; best = b; } } return best?.id ?? null; }
 
@@ -157,6 +182,11 @@ export class World {
   fold(rect, id, o = {}) { return this.act('fold', rect, id, o); }
   /** The bird `id` comes and unfolds into a page exactly at `rect`. Resolves when the page lies flat. */
   unfold(id, rect, o = {}) { return this.act('unfold', rect, id, o); }
+  /** A finger folds the page: to(k, x, y): 0 lies flat, 1 is a bird, pulled so many px. go(how): lets it fly. back(): smooths it out again. */
+  grab(rect, id, o = {}) {
+    if (this.still || this.lost) return null; const end = this.act('fold', rect, id, { ...o, held: 0, off: [0, 0], pull: [0, 0] }), h = this.heroes.at(-1); if (h?.bird.id !== id) return null;
+    return { to: (k, x, y) => { h.held = clamp(k); h.pull = [x, y]; this.wake(); }, go: how => { h.how = how; h.held = null; h.rate = 1.3; this.wake(); return end; }, back: () => { h.held = 0; h.pull = [0, 0]; h.home = true; this.wake(); return end; } };
+  }
   act(kind, rect, id, o) {
     const b = this.flock.birds.find(b => b.id === id); if (!b || this.lost) return Promise.resolve(); this.heroes.find(h => h.bird === b)?.done();
     if (this.still) { if (kind === 'fold') { b.mode = FLY; b.spot = null; b.hidden = false; b.fold = 1; } this.dirty = true; return Promise.resolve(); }
@@ -184,12 +214,13 @@ export class World {
   /** How large a bird may be that is folded before the eyes: it never outgrows the window. */
   inHand() { return .35 * Math.min(this.w, this.h * .62) / this.h * 2 * Math.tan(this.fov / 2) * (REACH - 1.6); }
   heroStep(h, dt) {
-    const b = h.bird, c = this.cardPose(h.rect); h.t += dt * h.rate; const long = c.flap[0] + c.flap[1] > .02; b.hidden = false;
+    const b = h.bird, c = this.cardPose(h.rect), long = c.flap[0] + c.flap[1] > .02; b.hidden = false;
+    if (h.held == null) h.t += dt * h.rate; else { const k = 1 - Math.exp(-dt * (h.home ? 13 : 24)); h.t += (h.held * ((long ? .24 : .06) + .66) - h.t) * k; h.off = h.off.map((v, q) => v + (h.pull[q] - v) * k); if (h.home && h.t < .012) { h.kind = 'unfold'; return h.done(); } }
     if (h.kind === 'fold') { // seconds: 0 the page lifts, .13 its lower part turns behind, .18-.72 six creases, stillness, .84 one deep wing beat, then away
       const t = h.t, T0 = long ? .24 : .06, F = clamp((t - T0) / .58), beat = T0 + .70, fly = beat + .06, len1 = { drop: 1.0, waver: 1.25, soar: 1.05 }[h.how] ?? 1.1, u = clamp((t - fly) / len1), go = u < .5 ? 2 * u * u * .9 + u * .1 : 1 - (2 - 2 * u) ** 2 / 2;
       const crease = t < .02 ? -1 : t < T0 ? 0 : F < .3 ? 1 : F < .5 ? 2 : F < .72 ? 3 : F < 1 ? 4 : t < beat ? 5 : 6; if (crease !== h.crease) { h.crease = crease; h.onstep?.(crease); }
       const end = this.flock.centres[b.group % this.flock.centres.length], held = this.at(h.rect.x + h.rect.w / 2, Math.min(h.rect.y + h.rect.h * .42, this.h * .62), REACH - 1.6), up = easeInOut(clamp(t / (fly * .9)));
-      const S = [0, 1, 2].map(i => mix(c.p[i], held[i], up)); const wave = h.how === 'waver' ? Math.sin(u * 13) * .8 * Math.sin(u * Math.PI) : 0, high = h.how === 'drop' ? -1.3 * Math.sin(clamp(u / .55) * Math.PI) : h.how === 'soar' ? 1.7 * Math.sin(u * Math.PI) : 1.0 * Math.sin(u * Math.PI);
+      const inPx = 2 * Math.tan(this.fov / 2) * (REACH - 1.6) / this.h, [ox, oy] = h.off ?? [0, 0]; const S = [0, 1, 2].map(i => mix(c.p[i], held[i], up) + (this.right[i] * ox - this.up[i] * oy) * inPx * up); const wave = h.how === 'waver' ? Math.sin(u * 13) * .8 * Math.sin(u * Math.PI) : 0, high = h.how === 'drop' ? -1.3 * Math.sin(clamp(u / .55) * Math.PI) : h.how === 'soar' ? 1.7 * Math.sin(u * Math.PI) : 1.0 * Math.sin(u * Math.PI);
       const at = v => [0, 1, 2].map(i => mix(S[i], end[i], v)); b.p = at(go).map((x, i) => x + this.up[i] * (high * Math.min(1, 1.4 - go * .8)) + this.right[i] * (wave * 1.6 + Math.sin(u * 3.1) * .9 * (1 - go)));
       const dir = [0, 1, 2].map(i => end[i] - S[i] + this.up[i] * (h.how === 'drop' ? -3 : 2) * Math.cos(u * 2.6)), l = len(...dir) || 1;
       // While it is folded it turns to show its profile, then it looks where it flies.
@@ -236,10 +267,15 @@ export class World {
   stop() { this.running = false; cancelAnimationFrame(this.raf); }
   wake(s = 2.5) { this.awake = Math.max(this.awake ?? 0, this.time + s); }
   /** Somebody is here: touches, scrolls, types. The flock takes off again. */
-  stir() { this.lastTouch = this.time; if (this.asleep) { this.asleep = false; this.last = 0; } if (this.roosting) { this.roosting = false; for (const b of this.flock.birds) if (b.roost) b.roost.leave = this.rnd() * 1.6; } }
+  stir() { this.lastTouch = this.time; if (this.asleep) { this.asleep = false; this.last = 0; } if (this.roosting && !this.sitting) { this.roosting = false; for (const b of this.flock.birds) if (b.roost) b.roost.leave = this.rnd() * 1.6; } }
   /** Nobody has touched anything for a while: they come down on the ridges, one after the other. */
   roost() {
-    this.roosting = true; const tan = Math.tan(this.fov / 2) * this.aspect; for (const b of this.flock.birds) { if (b.mode !== FLY || b.near > .05) continue; const k = b.group % RIDGES.length, d = RIDGES[k].z + this.eye[2], x = clamp(b.p[0] + (this.rnd() - .5) * d * tan * .5, this.eye[0] - d * tan * .92, this.eye[0] + d * tan * .92), [y, z] = crest(k, x), a = (this.rnd() < .5 ? 1 : -1) * (1.2 + this.rnd() * .7), size = b.size * (1 + k * .12); b.roost = { p: [x, y + size * .1, z], q: qAxis(0, 1, 0, a), size, leave: -1 }; b.wait = this.rnd() * 3.2; b.mode = LAND; }
+this.roosting = true; const tan = Math.tan(this.fov / 2) * this.aspect, sit = this.sitting, m = sit?.map ?? this.order;
+    for (const b of this.flock.birds) {
+      if (sit ? b.mode === HELD || b.spot : b.mode !== FLY || b.near > .05) continue; const own = m?.get(b.id); if (sit && !own) continue;
+      const k = own ? own[0] : b.group % RIDGES.length, d = RIDGES[k].z + this.eye[2]; let x, y, z; if (own) [x, y, z] = this.seat(k, own[1]); else { x = clamp(b.p[0] + (this.rnd() - .5) * d * tan * .5, this.eye[0] - d * tan * .92, this.eye[0] + d * tan * .92); [y, z] = crest(k, x); } const a = (this.rnd() < .5 ? 1 : -1) * (1.2 + this.rnd() * .7);
+      const size = sit ? sit.px[k] / this.h * 2 * Math.tan((this.aspect < 1 ? .86 : .66) / 2) * (RIDGES[k].z + this.place.eye[2]) * .5 : b.size * (1 + k * .12); b.roost = { p: [x, y + size * .1, z], q: qAxis(0, 1, 0, a), size, leave: -1 }; if (this.still) { b.p = [...b.roost.p]; b.q = b.roost.q; b.scale = size; b.rest = 1; b.mode = REST; b.wait = 0; continue; } if (sit && b.mode === REST) continue; b.wait = this.rnd() * (sit ? .5 : 3.2); b.mode = LAND;
+    }
   }
   get busy() { return this.heroes.length > 0 || this.time < (this.awake ?? 3) || !this.cam.x.resting || !this.cam.horizon.resting || !this.slide.resting; }
   tick(now) {
@@ -250,7 +286,7 @@ export class World {
     this.last = now; this.size();
     if (ms < 200) { this.slow = mix(this.slow, ms > 26 && this.busy ? 1 : 0, .03); if (this.slow > .7 && this.sharp > .5) { this.sharp = Math.max(.5, this.sharp - .17); this.slow = .2; } }
     this.step(Math.min(ms / 1000, .05)); this.draw(); this.dirty = false; this.onframe?.(this); this.drawn = (this.drawn ?? 0) + 1;
-    if (!this.busy && this.time - (this.lastTouch ?? 0) > this.patience) { if (!this.roosting) this.roost(); else if (!this.asleep && this.flock.birds.every(b => b.hidden || b.mode === REST)) { this.asleep = true; this.nap = this.looks = 0; } }
+    if (!this.busy && this.time - (this.lastTouch ?? 0) > (this.sitting ? 2 : this.patience)) { if (!this.roosting) this.roost(); else if (!this.asleep && this.flock.birds.every(b => b.hidden || b.mode === REST)) { this.asleep = true; this.nap = this.looks = 0; } }
   }
   /** Without movement: everything is simply in its place. */
   settle() {
@@ -313,6 +349,11 @@ const height = (m, s) => { const d = s < m.a ? (m.a - s) / (1 + m.a) : (s - m.a)
 /** The highest paper of ridge k at x: [height, how deep it stands]. */
 export function crest(k, x) { const R = RIDGES[k]; let top = 0, z = -R.z; for (const m of HILLS[k]) { const s = (x - m.x) / m.w; if (s > -1 && s < 1) { const h = height(m, s); if (h > top) { top = h; z = m.z; } } } return [EYE + R.z * (R.line + R.rise * top), z]; }
 export const crestAt = (k, x) => crest(k, x)[0];
+/** The folds that can be seen, from the middle of the nearest mountains outwards and into the distance: the first vertex of each. */
+export function pleatOrder(land) {
+  const out = []; for (let v = 0; v < land.length / 10; v += 6) { const o = v * 10, k = Math.round(land[o + 7] * (RIDGES.length - 1)), x = (land[o] + land[o + 10]) / 2, y = Math.max(land[o + 1], land[o + 11]), [top] = crest(k, x), w = Math.abs(land[o + 10] - land[o]); if (y < top - RIDGES[k].z * .006 || w < RIDGES[k].z * .012) continue; out.push([k, Math.abs(x / RIDGES[k].z - .06), v]); }
+  return out.sort((a, b) => a[0] * .14 + a[1] - b[0] * .14 - b[1]).map(x => x[2]);
+}
 /** Mountains of paper folded like fans: every pleat runs from the crest down to the foot. */
 export function ridgeMesh() {
   const all = []; RIDGES.forEach((R, k) => { const back = k / (RIDGES.length - 1); for (const m of HILLS[k]) {

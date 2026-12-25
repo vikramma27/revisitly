@@ -8,7 +8,7 @@ import * as K from '../web/core/kinds.js';
 import * as U from '../web/core/unpack.js';
 import { parse } from '../web/core/importer.js';
 import { seeded, skyAt, qFly, qMix, hex } from '../web/world/math.js';
-import { ridgeMesh, birdMesh } from '../web/world/world.js';
+import { ridgeMesh, birdMesh, pleatOrder } from '../web/world/world.js';
 
 const rnd = seeded(2027), int = n => Math.floor(rnd() * n), t0 = Date.UTC(2026, 11, 25, 9), out = {};
 const log = n => Array.from({ length: n }, () => [t0 + int(200 * 24 * 60) * 60000, int(4)]);
@@ -39,6 +39,8 @@ out.html = ['<html><head><title>A &amp; B</title><style>p{}</style></head><body>
 out.imports = ['<DL><DT><H3>Bookmarks bar</H3><DL><DT><H3>Physics &amp; more</H3><DL><DT><A HREF="https://a.org/x?utm_source=1" ADD_DATE="1700000000" TAGS="one,two">Light &amp; waves</A></DL><DT><A HREF="https://b.org/">B</A><DT><A HREF="javascript:x">no</A></DL></DL>', 'title,url,time_added,tags,status\n"A ""good"" one",https://x.org/1,1700000000,a|b,unread\nTwo,https://x.org/2,1700000001,,archive', 'url,folder,title,note,created\r\nhttps://y.org/1,/Work/Deep,"One, two",n,2024-05-01T10:00:00.000Z\r\n', 'https://a.b/1\nhttps://a.b/2, and text', 'nothing here', '{"nope":1}'].map(s => [s, parse(s)]);
 const R = ridgeMesh(), files = JSON.parse(await readFile(new URL('../web/world/bird.json', import.meta.url))), sky = JSON.parse(await readFile(new URL('../web/world/sky.json', import.meta.url))), B = birdMesh(files), r7 = seeded(7);
 out.world = { seeded: Array.from({ length: 8 }, r7), sky: [0, 3, 5.5, 6.2, 12, 18.5, 20, 23.9].map(h => { const s = skyAt(sky, h); return { h, zenith: hex(s.zenith), haze: hex(s.haze), light: hex(s.light), sun: s.sun, moon: s.moon, glow: s.glow }; }), fly: [[1, 0, 0, 0], [0, 1, 1, .4], [-3, .5, -2, -.8]].map(a => [a, qFly(...a)]), mix: qMix(qFly(1, 0, 0, 0), qFly(0, 0, 1, .5), .3), bird: { length: B.length, some: [0, 100, 300, 755].map(i => [i, B[i]]), sum: B.reduce((a, b) => a + b, 0) }, land: { length: R.length, some: [0, 1, 2, 5000, 9999].map(i => [i, R[i]]), sum: R.reduce((a, b) => a + Math.abs(b), 0) } };
+// What is known well colours the land: which things, in which order, and which folds they get.
+out.land = { rooted: Array.from({ length: 12 }, () => { const l = lib(); for (const i of Object.values(l.items)) i.log = log(int(12)); return { lib: l, is: L.rooted(l) }; }), folds: (p => [p.length, p.slice(0, 80)])(pleatOrder(R)) };
 
 const dir = new URL('vectors/', import.meta.url); await mkdir(dir, { recursive: true }); let bad = 0;
 for (const [n, v] of Object.entries(out)) { const f = new URL(n + '.json', dir), s = JSON.stringify(v) + '\n'; if (process.argv.includes('--check')) { if (await readFile(f, 'utf8').catch(() => '') !== s) { console.log('Different:', n); bad++; } } else await writeFile(f, s); }

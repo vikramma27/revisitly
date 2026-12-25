@@ -7,14 +7,22 @@ import kotlin.math.*
 /** Where the camera stands on each page. [horizon]: how far down the picture the horizon lies (0 top, 1 bottom). */
 class Place(val eye: DoubleArray, val yaw: Double, val horizon: Double, val zoom: Double = 1.0)
 private fun place(x: Double, y: Double, z: Double, yaw: Double, horizon: Double) = Place(doubleArrayOf(x, y, z), yaw, horizon)
-val PLACES = mapOf("dawn" to place(0.0, 3.6, 5.0, 0.0, .66), "today" to place(0.0, 3.9, -1.0, 0.0, .24), "library" to place(4.5, 4.4, -2.0, -.10, .25), "topic" to place(-4.0, 5.0, -4.0, .10, .24), "item" to place(-6.0, 6.0, -6.0, .15, .22), "search" to place(1.0, 5.4, -3.0, .02, .27), "you" to place(-3.0, 9.0, 2.0, .06, .16), "visit" to place(1.2, 3.5, 0.0, -.03, .37), "start" to place(0.0, 3.5, 0.0, 0.0, .47))
+val PLACES = mapOf("dawn" to place(0.0, 3.6, 5.0, 0.0, .66), "today" to place(0.0, 3.9, -1.0, 0.0, .24), "library" to place(4.5, 4.4, -2.0, -.10, .25), "topic" to place(-4.0, 5.0, -4.0, .10, .24), "item" to place(-6.0, 6.0, -6.0, .15, .22), "search" to place(1.0, 5.4, -3.0, .02, .27), "you" to place(-3.0, 6.6, 1.0, .06, .30), "above" to place(0.0, 9.8, 2.0, 0.0, .33), "visit" to place(1.2, 3.5, 0.0, -.03, .37), "start" to place(0.0, 3.5, 0.0, 0.0, .47))
 /** Beside a wide page the sky needs room: the mountains stand lower there. */
-val LOW = PLACES.mapValues { (k, p) -> Place(p.eye, p.yaw, min(.6, p.horizon + if (k == "start") 0.0 else if (k == "today") .18 else .17), p.zoom) }
+val LOW = PLACES.mapValues { (k, p) -> Place(if (k == "library") doubleArrayOf(1.0, 4.4, -2.0) else p.eye, if (k == "library") .02 else p.yaw, min(.6, p.horizon + if (k == "start") 0.0 else if (k == "above") .06 else if (k == "today") .18 else .17), p.zoom) }
 
 /** One bird for each saved thing. [presence]: how clearly it is remembered (0 to 1); [group]: over which ridge it flies (0 tomorrow to 4 later). */
 data class BirdOf(val id: String, val paper: Int, val presence: Double = 1.0, val group: Int = 0)
 /** Where a bird that has come back sits: a point of the screen and how large it is there. All places are pixels of the world's own view. */
 data class Seat(val id: String, val x: Double, val y: Double, val size: Double = 0.0)
+/** A place on the crest of a ridge. [at]: 0 left to 1 right across the picture. */
+class Crest(val ridge: Int, val at: Double)
+/** Where everybody sits when they are looked at from above, and how large (px) they are on each ridge. */
+class Seats(val at: Map<String, Crest>, val px: DoubleArray)
+/** Something known well: it colours one fold of the mountains. [deep]: 0 to 1. */
+data class Root(val paper: Int, val deep: Double)
+/** The hand of somebody who folds the page: [to] how far (0 flat, 1 a bird) and pulled how many px; [go] lets it fly; [back] smooths it out again. */
+class Grip(val to: (Double, Double, Double) -> Unit, val go: (How) -> Unit, val back: () -> Unit)
 /** A page on the screen, in pixels of the world's own view. */
 data class Card(val x: Double, val y: Double, val w: Double, val h: Double)
 /** How a bird flies away: it was gone, it was hazy, it was clear, or none of these. */
@@ -36,7 +44,7 @@ class Shot {
  * Here is only what happens, not how it is drawn ([Painter]) nor when ([WorldView]). May be called from any thread.
  */
 class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> = PLACES) {
-    private val rnd = Seeded(seed); val flock = Flock(Seeded(seed + 1)); private val papers = sky.papers.map { c -> FloatArray(3) { c[it].toFloat() } }
+    private val rnd = Seeded(seed); val flock = Flock(Seeded(seed + 1)); internal val papers = sky.papers.map { c -> FloatArray(3) { c[it].toFloat() } }
     @get:Synchronized var time = 0.0; private set
     var w = 1.0; private set; var h = 2.0; private set; private var unit = 1.0
     private var place = places["today"] ?: places.values.first(); private val cx = Follow(place.eye[0], 2.3); private val cy = Follow(place.eye[1], 2.3); private val cz = Follow(place.eye[2], 2.3); private val cYaw = Follow(place.yaw, 2.3); private val cHorizon = Follow(place.horizon, 2.6); private val cZoom = Follow(1.0, 2.3)
@@ -58,6 +66,11 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     @get:Synchronized @set:Synchronized var covered = false; set(x) { if (field == x) return; field = x; last = 0; if (!x) { stir(); changed() } }
     /** The ridge that is spoken of (0 to 4), -1 none. */
     @get:Synchronized @set:Synchronized var call = -1; set(x) { if (field == x) return; field = x; wake(.6); changed() }
+    /** What is known well, in the order it got there. */
+    @Volatile var roots: List<Root> = emptyList(); set(x) { if (field == x) return; field = x; touch() }
+    /** Where everybody comes down when nobody has touched anything for a while. null: anywhere on their ridge. */
+    @get:Synchronized @set:Synchronized var order: Map<String, Crest>? = null
+    private var sitting: Seats? = null; private var pointed: Bird? = null; private var pointedSize = 0.0; private var level = 0.0
     /** Moves the flocks to the side, in widths of the picture. */
     @get:Synchronized @set:Synchronized var offset = 0.0; set(x) { if (field == x) return; field = x; gather(); changed() }
     /** Seconds without a touch until the flock sits down. */
@@ -99,7 +112,7 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
             if (ms <= 0) { look(); spots() } else {
                 if (ms < 200 && adaptive) { slow = mix(slow, if (ms > 26 && busy) 1.0 else 0.0, .03); if (slow > .7 && sharp > .5) { sharp = max(.5, sharp - .17); slow = .2 } }
                 step(min(ms / 1000.0, .05))
-                if (!busy && time - lastTouch > patience) { if (!roosting || anyFree()) roost() else if (!asleep && allSit()) { asleep = true; napAt = asked; looks = 0 } }
+                if (!busy && time - lastTouch > (if (sitting != null) 2.0 else patience)) { if (!roosting || sitting == null && anyFree()) roost() else if (!asleep && allSit()) { asleep = true; napAt = asked; looks = 0 } }
             }
         }
         dirty = false; fill(s)
@@ -119,7 +132,12 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     @Synchronized fun go(name: String, now: Boolean = false, speed: Double = 2.3, clear: Double = 0.0) {
         val p = places[name] ?: place; place = p; here = name; this.clear = clear; fun to(f: Follow, v: Double) { f.speed = speed; if (now || still) f.jump(v) else f.to = v }
         val half = h / 2 / tan((if (aspect < 1) .86 else .66) / p.zoom / 2); val top = RIDGES.maxOf { (EYE + it.z * (it.line + it.rise) - p.eye[1]) / (it.z + p.eye[2]) }; val horizon = if (clear > 0) max(p.horizon, min(.66, (clear + top * half) / h)) else p.horizon; set(flock.eye, p.eye); flock.roof = if (clear > 0) max(.12, (horizon * h - clear) / half) else 9.0
-        to(cx, p.eye[0]); to(cy, p.eye[1]); to(cz, p.eye[2]); to(cYaw, p.yaw); to(cHorizon, horizon); to(cZoom, p.zoom); gather(); stir(); if (!now) wake(); changed()
+        to(cx, p.eye[0]); to(cy, p.eye[1]); to(cz, p.eye[2]); to(cYaw, p.yaw); to(cHorizon, horizon); to(cZoom, p.zoom); level = horizon; gather(); stir(); if (sitting != null) roost(); if (!now) wake(); changed()
+    }
+    /** On the way from here to another place: [u] from 0 (here) to 1 (there). */
+    @Synchronized fun lean(name: String, u: Double) {
+        val b = places[name] ?: return; if (still) return; val a = place; fun to(f: Follow, v: Double) { f.speed = 9.0; f.to = v }
+        to(cx, mix(a.eye[0], b.eye[0], u)); to(cy, mix(a.eye[1], b.eye[1], u)); to(cz, mix(a.eye[2], b.eye[2], u)); to(cHorizon, mix(level, b.horizon, u)); stir(); wake(.6)
     }
     /** Every ridge has its own flock above it: the near ones are large and few, the far ones a mist of small wings. */
     private fun gather() {
@@ -150,6 +168,22 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
         }
         if (any) changed()
     }
+    /** Everybody sits down on the ridge of their return. null: they are free again. */
+    @Synchronized fun sitDown(seats: Seats?) {
+        if (seats != null) { sitting = seats; asleep = false; roost(); wake(.5); return }; if (sitting == null) return; point(null); sitting = null; roosting = true; stir()
+        if (still) for (b in flock.birds) if (b.roost != null) { b.roost = null; b.mode = Mode.FLY; b.scale = b.size; b.rest = 0.0 }
+    }
+    /** This one is spoken of: it grows a little, and its ridge is lit. */
+    @Synchronized fun point(id: String?) {
+        val was = pointed; was?.roost?.let { it.size = pointedSize; if (still) was.scale = pointedSize }; val b = id?.let { find(it) }; pointed = b; b?.roost?.let { pointedSize = it.size; it.size *= 1.55; if (still) b.scale = it.size }; call = if (b == null) -1 else b.group % 5; if (asleep) { asleep = false; last = 0 }; wake(.7)
+    }
+    /** Where it is on the screen and how large, in px. */
+    @Synchronized fun where(id: String): Seat? { val b = find(id) ?: return null; return if (project(b.p[0], b.p[1], b.p[2], scratch)) Seat(id, scratch[0], scratch[1], b.scale / scratch[2] / tan(fov / 2) * h / 2) else null }
+    /** A place on the crest of ridge [k] that no nearer mountain hides, as near to [at] as there is one: writes x, y, z. */
+    private fun seat(k: Int, at: Double, out: DoubleArray) {
+        val t = tan((if (aspect < 1) .86 else .66) / place.zoom / 2) * aspect; val e = place.eye; val d = RIDGES[k].z + e[2]; val c = DoubleArray(2)
+        for (n in ASIDE.indices) { val x = e[0] + ((at + ASIDE[n]) * 2 - 1) * t * d - sin(place.yaw) * d; crest(k, x, c); val y = c[0]; val z = c[1]; if (n == 0) set(out, x, y, z); var free = true; var j = 0; while (j < k && free) { val u = (RIDGES[j].z + e[2]) / d; crest(j, e[0] + (x - e[0]) * u, c); free = c[0] < e[1] + (y - e[1]) * u; j++ }; if (free) { set(out, x, y, z); return } }
+    }
     /** Search: the ones that match come close, the others drift back. null: nothing is searched. */
     @Synchronized fun focus(ids: Collection<String>?) { stir(); val s = ids?.toHashSet(); for (b in flock.birds) b.nearTo = if (s == null) 0.0 else if (b.id in s) 1.0 else -1.0; changed() }
     @Synchronized fun startle(x: Double, y: Double, r: Double = 7.0) { stir(); flock.scare(at(x, y, 27.0), r); changed() }
@@ -166,7 +200,7 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     private fun find(id: String): Bird? { val b = flock.birds; for (i in b.indices) if (b[i].id == id) return b[i]; return null }
 
     // ---- the page that becomes a bird, and the bird that becomes a page
-    private class Hero(val fold: Boolean, val card: Card, val bird: Bird, val how: How, val presence: Double?, val long: Double, val onStep: (Int) -> Unit, var rate: Double, val onDone: () -> Unit) { var t = 0.0; var crease = -1; var waited = 0.0; var ready = false; var begun = false; var told = false; var front = false; var shown = false; val p = DoubleArray(3); val q = DoubleArray(4); var s = 0.0; var rest = 0.0 }
+    private class Hero(var fold: Boolean, val card: Card, val bird: Bird, var how: How, val presence: Double?, val long: Double, val onStep: (Int) -> Unit, var rate: Double, val onDone: () -> Unit) { var t = 0.0; var crease = -1; var waited = 0.0; var ready = false; var begun = false; var told = false; var front = false; var shown = false; val p = DoubleArray(3); val q = DoubleArray(4); var s = 0.0; var rest = 0.0; /* in somebody's hand: how far it is folded and where it is pulled */ var hand = false; var held = 0.0; var home = false; var x = 0.0; var y = 0.0; var toX = 0.0; var toY = 0.0 }
     /**
      * Folds the page that lies at [card] into the bird [id] and lets it go. Returns when the bird is free.
      * [onStep] -1: the sheet lies exactly over the page and is seen, so the page itself can be hidden now; 0 to 5: a crease is being made; 6: the first beat of the wings. [rate]: how much faster than usual.
@@ -178,6 +212,11 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
         val b = find(id); heroes.firstOrNull { it.bird === b }?.let { finish(it) }
         if (b == null || still) { if (b != null && fold) { b.mode = Mode.FLY; b.spot = null; b.hidden = false; b.fold = 1.0 }; post { onStep(-1); onDone() }; changed(); return }
         b.sheet++; val a = min(card.w, card.h); val x = (card.w - a) / a * 2; val y = (card.h - a) / a * 2; heroes += Hero(fold, card, b, how, presence, if (y != 0.0) y else -x, onStep, rate, onDone); if (!hasFront) begin(heroes.last()); stir(); wake(); changed()
+    }
+    /** A finger folds the page at [card]. [onDone]: it has flown away, or it lies flat again. null: there is no movement now. */
+    @Synchronized fun grab(card: Card, id: String, onStep: (Int) -> Unit = {}, onDone: () -> Unit = {}): Grip? {
+        if (still || find(id) == null) return null; act(true, card, id, How.OFF, null, onStep, onDone = onDone); val h = heroes.last(); h.hand = true
+        return Grip({ k, x, y -> synchronized(this) { h.held = clamp(k); h.toX = x; h.toY = y; wake() } }, { how -> synchronized(this) { h.how = how; h.hand = false; h.rate = 1.3; wake() } }, { synchronized(this) { h.held = 0.0; h.toX = 0.0; h.toY = 0.0; h.home = true; wake() } })
     }
     /** The front layer holds the print of this bird, or knows that there is none. */
     @Synchronized internal fun ready(b: Bird) { for (i in heroes.indices) if (heroes[i].bird === b) heroes[i].ready = true }
@@ -230,11 +269,12 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     private fun profile() = facing(right[0] * .86 - back[0] * .5 + up[0] * .12, right[1] * .86 - back[1] * .5 + up[1] * .12, right[2] * .86 - back[2] * .5 + up[2] * .12, up[0] * .84 + back[0] * .54, up[1] * .84 + back[1] * .54, up[2] * .84 + back[2] * .54, side)
     private fun heroStep(h: Hero, passed: Double) {
         var dt = passed; if (!h.begun) { h.waited += dt; if (hasFront && !h.ready && h.waited < .5) return; begin(h); dt = 0.0 } // the front layer needs a moment to get ready
-        val b = h.bird; cardPose(h.card); h.t += dt * h.rate; val long = poseX + poseY > .02; b.hidden = false
+        val b = h.bird; cardPose(h.card); val long = poseX + poseY > .02; b.hidden = false
+        if (!h.hand) h.t += dt * h.rate else { val k = 1 - exp(-dt * (if (h.home) 13 else 24)); h.t += (h.held * ((if (long) .24 else .06) + .66) - h.t) * k; h.x += (h.toX - h.x) * k; h.y += (h.toY - h.y) * k; if (h.home && h.t < .012) { h.fold = false; finish(h); return } }
         if (h.fold) { // seconds: 0 the page lifts, .13 its lower part turns behind, .18-.72 six creases, stillness, .84 one deep wing beat, then away
             val t = h.t; val t0 = if (long) .24 else .06; val f = clamp((t - t0) / .58); val beat = t0 + .70; val fly = beat + .06; val u = clamp((t - fly) / when (h.how) { How.DROP -> 1.0; How.WAVER -> 1.25; How.SOAR -> 1.05; How.OFF -> 1.1 }); val go = if (u < .5) 2 * u * u * .9 + u * .1 else 1 - (2 - 2 * u) * (2 - 2 * u) / 2
             crease(h, if (t < .02) -1 else if (t < t0) 0 else if (f < .3) 1 else if (f < .5) 2 else if (f < .72) 3 else if (f < 1) 4 else if (t < beat) 5 else 6)
-            val end = flock.centre(b); at(h.card.x + h.card.w / 2, min(h.card.y + h.card.h * .42, this.h * .62), REACH - 1.6, held); val lift = easeInOut(clamp(t / (fly * .9))); for (i in 0..2) start[i] = mix(poseP[i], held[i], lift)
+            val end = flock.centre(b); at(h.card.x + h.card.w / 2, min(h.card.y + h.card.h * .42, this.h * .62), REACH - 1.6, held); val lift = easeInOut(clamp(t / (fly * .9))); val px = 2 * tan(fov / 2) * (REACH - 1.6) / this.h; for (i in 0..2) start[i] = mix(poseP[i], held[i], lift) + (right[i] * h.x - up[i] * h.y) * px * lift
             val wave = if (h.how == How.WAVER) sin(u * 13) * .8 * sin(u * PI) else 0.0; val high = when (h.how) { How.DROP -> -1.3 * sin(clamp(u / .55) * PI); How.SOAR -> 1.7 * sin(u * PI); else -> sin(u * PI) }
             for (i in 0..2) { b.p[i] = mix(start[i], end[i], go) + up[i] * (high * min(1.0, 1.4 - go * .8)) + right[i] * (wave * 1.6 + sin(u * 3.1) * .9 * (1 - go)); nose[i] = end[i] - start[i] + up[i] * (if (h.how == How.DROP) -3 else 2) * cos(u * 2.6) }
             val l = len(nose[0], nose[1], nose[2]).let { if (it == 0.0) 1.0 else it }; for (i in 0..2) nose[i] /= l
@@ -277,13 +317,17 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     /** Somebody is here: touches, scrolls, types. The flock takes off again. */
     @Synchronized fun stir() {
         lastTouch = time; if (asleep) { asleep = false; last = 0; lookNow = false }
-        if (roosting) { roosting = false; for (b in flock.birds) b.roost?.let { it.leave = rnd.next() * 1.6 } }; if (idle) changed()
+        if (roosting && sitting == null) { roosting = false; for (b in flock.birds) b.roost?.let { it.leave = rnd.next() * 1.6 } }; if (idle) changed()
     }
     /** Nobody has touched anything for a while: they come down on the ridges, one after the other. */
     @Synchronized fun roost() {
-        roosting = true; val tan = tan(fov / 2) * aspect; val c = DoubleArray(2)
-        for (b in flock.birds) { if (b.mode != Mode.FLY || b.near > .05 || b.hidden) continue; val k = b.group % RIDGES.size; val d = RIDGES[k].z + eye[2]; val x = clamp(b.p[0] + (rnd.next() - .5) * d * tan * .5, eye[0] - d * tan * .92, eye[0] + d * tan * .92); crest(k, x, c)
-            val a = (if (rnd.next() < .5) 1 else -1) * (1.2 + rnd.next() * .7); val p = Perch(); p.size = b.size * (1 + k * .12); set(p.p, x, c[0] + p.size * .1, c[1]); qAxis(0.0, 1.0, 0.0, a, p.q); b.roost = p; b.wait = rnd.next() * 3.2; b.mode = Mode.LAND }
+        roosting = true; val tan = tan(fov / 2) * aspect; val c = DoubleArray(2); val at = DoubleArray(3); val sit = sitting; val m = sit?.at ?: order
+        for (b in flock.birds) {
+            if (b.hidden || (if (sit != null) b.mode == Mode.HELD || b.spot != null else b.mode != Mode.FLY || b.near > .05)) continue; val own = m?.get(b.id); if (sit != null && own == null) continue
+            val k = own?.ridge ?: (b.group % RIDGES.size); val d = RIDGES[k].z + eye[2]; if (own != null) seat(k, own.at, at) else { val x = clamp(b.p[0] + (rnd.next() - .5) * d * tan * .5, eye[0] - d * tan * .92, eye[0] + d * tan * .92); crest(k, x, c); set(at, x, c[0], c[1]) }
+            val a = (if (rnd.next() < .5) 1 else -1) * (1.2 + rnd.next() * .7); val p = Perch(); p.size = if (sit != null) sit.px[k] / h * 2 * tan((if (aspect < 1) .86 else .66) / 2) * (RIDGES[k].z + place.eye[2]) * .5 else b.size * (1 + k * .12); set(p.p, at[0], at[1] + p.size * .1, at[2]); qAxis(0.0, 1.0, 0.0, a, p.q); b.roost = p
+            if (still) { set(b.p, p.p); set(b.q, p.q); b.scale = p.size; b.rest = 1.0; b.flap = 0.0; b.mode = Mode.REST; b.wait = 0.0; continue }; if (sit != null && b.mode == Mode.REST) continue; b.wait = rnd.next() * (if (sit != null) .5 else 3.2); b.mode = Mode.LAND
+        }
     }
     /** Without movement: everything is simply in its place. */
     private fun settle() {
@@ -319,6 +363,7 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     companion object {
         const val NEVER = Long.MAX_VALUE; const val MOST = 420
         private const val FAR = 400.0; private const val REACH = 9.0; private const val NAP = 6500L // REACH: how far from the eye birds sit and pages unfold
+        private val ASIDE = doubleArrayOf(0.0, .012, -.012, .026, -.026, .044, -.044, .066, -.066)
         private val SIDE = doubleArrayOf(.42, -.36, .34, -.3, .2); private val ABOVE = doubleArrayOf(1.25, 1.3, 1.25, 1.2, 1.15)
     }
 }
