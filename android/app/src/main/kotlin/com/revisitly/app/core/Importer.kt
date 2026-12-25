@@ -28,13 +28,15 @@ object Importer {
             val links = ArrayList<Link>(); val path = ArrayList<String>()
             for (m in HTML.findAll(t)) { val h = m.groups[1]; val attrs = m.groups[2]
                 if (h != null) path += un(h.value) else if (attrs == null) path.removeLastOrNull() else {
-                    fun a(k: String) = un(Regex("$k[$WS]*=[$WS]*\"([^\"]*)\"", RegexOption.IGNORE_CASE).find(attrs.value)?.groupValues?.get(1) ?: ""); val url = Words.cleanUrl(a("href"))
-                    if (url.isNotEmpty()) links += Link(url, un(m.groupValues[3]), "", a("tags").split(',').map { it.strip() }.filter { it.isNotEmpty() }, (a("add_date").ifEmpty { a("time_added") }.toLongOrNull() ?: 0) * 1000, path.lastOrNull { !HOUSE.matches(it) } ?: "") } }
+                    fun a(k: String) = un(Regex("$k[$WS]*=[$WS]*\"([^\"]*)\"", RegexOption.IGNORE_CASE).find(attrs.value)?.groupValues?.get(1) ?: "")
+                    val url = Words.cleanUrl(a("href")); if (url.isNotEmpty()) links += Link(url, un(m.groupValues[3]), "", a("tags").split(',').map { it.strip() }.filter { it.isNotEmpty() }, (a("add_date").ifEmpty { a("time_added") }.toLongOrNull() ?: 0) * 1000, path.lastOrNull { !HOUSE.matches(it) } ?: "") } }
             return Found(links = links)
         }
-        val rows = csv(t); val head = rows.firstOrNull()?.map { it.strip().lowercase(Locale.ROOT) } ?: emptyList(); fun col(vararg n: String) = head.indexOfFirst { it in n }; val u = col("url", "link", "href")
+        val rows = csv(t); val head = rows.firstOrNull()?.map { it.strip().lowercase(Locale.ROOT) } ?: emptyList(); fun col(vararg n: String) = head.indexOfFirst { it in n }
+        val u = col("url", "link", "href")
         if (rows.size > 1 && u >= 0) { val ti = col("title", "name"); val g = col("tags"); val f = col("folder", "collection", "list"); val n = col("note", "notes", "excerpt", "selection", "description"); val d = col("time_added", "created", "timestamp", "date")
-            return Found(links = rows.drop(1).map { r -> fun c(k: Int) = r.getOrNull(k) ?: ""; Link(Words.cleanUrl(c(u)), c(ti).strip(), c(n).strip(), c(g).split('|', ',').map { it.strip() }.filter { it.isNotEmpty() }, time(c(d)), c(f).replace(Regex("^(unread|archive|unsorted)$", RegexOption.IGNORE_CASE), "").split('/').last().strip()) }.filter { it.url.isNotEmpty() }) }
+            return Found(links = rows.drop(1).map { r -> fun c(k: Int) = r.getOrNull(k) ?: ""
+                Link(Words.cleanUrl(c(u)), c(ti).strip(), c(n).strip(), c(g).split('|', ',').map { it.strip() }.filter { it.isNotEmpty() }, time(c(d)), c(f).replace(Regex("^(unread|archive|unsorted)$", RegexOption.IGNORE_CASE), "").split('/').last().strip()) }.filter { it.url.isNotEmpty() }) }
         return Found(links = Regex("https?://[^$WS<>\"]+", RegexOption.IGNORE_CASE).findAll(t).map { Link(Words.cleanUrl(it.value.replace(Regex("[).,;]+$"), ""))) }.filter { it.url.isNotEmpty() }.toList())
     }
 

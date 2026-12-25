@@ -259,7 +259,7 @@ object Unpack {
             var r = -1; var c = -1; var row: ArrayList<String>? = null; var lk = ArrayList<Int>(); var type = ""; var s = 0; val v = StringBuilder(); var on = false; var full = false
             walk(box.text(sheets[k].second), { n, a, _ -> if (!full) when (n) {
                 "c" -> { val ref = attr(a, "r"); c = if (ref.isNotEmpty()) colOf(ref) else c + 1; type = attr(a, "t"); s = int(attr(a, "s")); v.setLength(0) }; "v", "t" -> on = true
-                "row" -> { val q = int(attr(a, "r")); r = if (q > 0) q - 1 else r + 1; c = -1; if (r >= 100_000) full = true else { while (rows.size <= r) { rows += ArrayList(); look += ArrayList() }; row = rows[r]; lk = look[r] } }
+                "row" -> { val q = int(attr(a, "r")); r = if (q > 0) q - 1 else r + 1; c = -1; if (r >= 100_000) full = true else { while (rows.size <= r) { rows.add(ArrayList()); look.add(ArrayList()) }; row = rows[r]; lk = look[r] } }
                 "col" -> { val w = num(attr(a, "width")); val hide = yes(attr(a, "hidden")); for (q in max(0, int(attr(a, "min")) - 1) until min(int(attr(a, "max")), 400)) { while (wide.size <= q) wide += null; wide[q] = if (hide) 0.0 else Math.round(w * 10) / 10.0 } }
                 "mergeCell" -> { val p = attr(a, "ref").split(':'); if (p.size > 1 && p[1].isNotEmpty()) merge += listOf(rowOf(p[0]), colOf(p[0]), rowOf(p[1]), colOf(p[1])) }; "pane" -> if (attr(a, "state").startsWith("frozen")) { freeze[0] = int(attr(a, "ySplit")); freeze[1] = int(attr(a, "xSplit")) }
             } }, { n -> if (!full) { val to = row; if (n == "v" || n == "t") on = false else if (n == "c" && c in 0..999 && to != null) { val x = v.toString(); var num = false
@@ -392,7 +392,8 @@ object Unpack {
     private val HOW = mapOf<String, (Zip) -> Opened>("xlsx" to ::xlsx, "xlsm" to ::xlsx, "xltx" to ::xlsx, "ods" to ::ods, "docx" to ::docx, "docm" to ::docx, "dotx" to ::docx, "odt" to ::odt, "pptx" to ::pptx, "pptm" to ::pptx, "ppsx" to ::pptx, "odp" to ::odp, "epub" to ::epub)
     /** Opens a file by its [name] and what is in it. Throws [Closed] with words for the person. Pictures: Opened.box.bytes(src). */
     fun open(bytes: ByteBuffer, name: String): Opened = guarded {
-        val b = bytes.slice(); val end = Kinds.endOf(name); fun at(k: Int) = if (k < b.limit()) b.get(k).toInt() and 255 else -1; if (end in setOf("csv", "tsv", "tab")) return@guarded fromCsv(readText(b), end)
+        val b = bytes.slice(); val end = Kinds.endOf(name); fun at(k: Int) = if (k < b.limit()) b.get(k).toInt() and 255 else -1
+        if (end in setOf("csv", "tsv", "tab")) return@guarded fromCsv(readText(b), end)
         if (at(0) == 0x50 && at(1) == 0x4b) { val box = Zip(b); val how: (Zip) -> Opened = HOW[end] ?: if (box.has("word/document.xml")) ::docx else if (box.has("xl/workbook.xml")) ::xlsx else if (box.has("ppt/presentation.xml")) ::pptx else throw Closed("This file cannot be opened here."); return@guarded how(box).also { it.box = box } }
         if (end in setOf("xlsx", "xlsm", "docx", "pptx", "ods", "odt", "odp", "epub")) throw Closed(if (at(0) == 0xd0 && at(1) == 0xcf) "This file is protected with a password." else "This file is damaged."); Opened.Text(fromText(readText(b), end))
     }

@@ -19,7 +19,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-fun loadWorld(c: Context): WorldFiles { fun read(n: String) = c.assets.open(n).use { it.readBytes().decodeToString() }; return WorldFiles(BirdFile(read("bird.json")), SkyFile(read("sky.json")), read("world.glsl")) }
+fun loadWorld(c: Context): WorldFiles { fun read(n: String) = c.assets.open(n).use { it.readBytes().decodeToString() }
+    return WorldFiles(BirdFile(read("bird.json")), SkyFile(read("sky.json")), read("world.glsl")) }
 
 /**
  * Shows the world behind the pages. Draws only when there is something to see: sixty pictures a second while something happens, thirty while birds fly, none while all of them sit, while a page covers everything or while nobody is looking.
