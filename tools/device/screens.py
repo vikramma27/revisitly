@@ -33,7 +33,9 @@ def tap(words, most=20, need=True):
 def scroll(n=1):
     for _ in range(n): sh('input swipe 360 1150 360 420 420' if not aside else 'input swipe 500 520 500 200 420'); time.sleep(.5)
     time.sleep(.7)
-def write(text): sh('input text ' + "'" + text.replace(' ', '%s') + "'")
+def write(text):
+    """In pieces: Android throws away what waits for longer than ten seconds, and a slow machine needs a fifth of a second for a letter."""
+    for k in range(0, len(text), 16): sh('input text ' + "'" + text[k:k + 16].replace(' ', '%s') + "'")
 def keys(text):
     """Like a finger: on the letters of the keyboard on the screen (720 x 1560)."""
     rows = {**{c: (40 + 71 * k, 1125) for k, c in enumerate('qwertyuiop')}, **{c: (75 + 71 * k, 1221) for k, c in enumerate('asdfghjkl')}, **{c: (145 + 71 * k, 1315) for k, c in enumerate('zxcvbnm')}, ' ': (394, 1412), '.': (572, 1412)}
@@ -299,7 +301,10 @@ def letters():
     ways = dict(change=('Read this first https:', '//en.wikipedia.org/wiki/Origami'), settled=('Read this first https://en.wikipedia.', 'org/wiki/Origami'), nothing=('Read this first and then. ', 'org-wiki-Origami')); lost = {w: [] for w in ways}
     for turn in range(3):
         for w, (a, b) in ways.items():
-            sh('input keycombination 113 29', ok=False); sh('input keyevent 67'); time.sleep(1); write(a); time.sleep(1.2); one = fields(); write(b); time.sleep(2); two = fields(); now = sh('date +%H:%M:%S')
+            for _ in range(4): # empty the sheet, and look whether it is
+                sh('input keycombination 113 29', ok=False); sh('input keyevent 67'); time.sleep(1)
+                if not any('Read' in x for x in fields()): break
+            write(a); time.sleep(1.2); one = fields(); write(b); time.sleep(2); two = fields(); now = sh('date +%H:%M:%S')
             if not any(x.lower() == (a + b).lower() for x in two): lost[w].append((now, one[:1], two[:1])); shot(f'letters-{w}-{turn}')
     for w, l in lost.items(): note(f'letters, {w}: lost {len(l)} times of 3 {l}')
     keep('typing.txt', adb('logcat', '-d', '-b', 'main,system', '-v', 'time', ok=False)[-900_000:]); return not lost['change'] and not lost['settled']
