@@ -273,7 +273,7 @@ export class World {
 this.roosting = true; const tan = Math.tan(this.fov / 2) * this.aspect, sit = this.sitting, m = sit?.map ?? this.order;
     for (const b of this.flock.birds) {
       if (sit ? b.mode === HELD || b.spot : b.mode !== FLY || b.near > .05) continue; const own = m?.get(b.id); if (sit && !own) continue;
-      const k = own ? own[0] : b.group % RIDGES.length, d = RIDGES[k].z + this.eye[2], a = (this.rnd() < .5 ? 1 : -1) * (1.2 + this.rnd() * .7); let x, y, z; if (own) [x, y, z] = this.seat(k, own[1]); else { x = clamp(b.p[0] + (this.rnd() - .5) * d * tan * .5, this.eye[0] - d * tan * .92, this.eye[0] + d * tan * .92); [y, z] = crest(k, x); }
+      const k = own ? own[0] : b.group % RIDGES.length, d = RIDGES[k].z + this.eye[2]; let x, y, z; if (own) [x, y, z] = this.seat(k, own[1]); else { x = clamp(b.p[0] + (this.rnd() - .5) * d * tan * .5, this.eye[0] - d * tan * .92, this.eye[0] + d * tan * .92); [y, z] = crest(k, x); } const a = (this.rnd() < .5 ? 1 : -1) * (1.2 + this.rnd() * .7);
       const size = sit ? sit.px[k] / this.h * 2 * Math.tan((this.aspect < 1 ? .86 : .66) / 2) * (RIDGES[k].z + this.place.eye[2]) * .5 : b.size * (1 + k * .12); b.roost = { p: [x, y + size * .1, z], q: qAxis(0, 1, 0, a), size, leave: -1 }; if (this.still) { b.p = [...b.roost.p]; b.q = b.roost.q; b.scale = size; b.rest = 1; b.mode = REST; b.wait = 0; continue; } if (sit && b.mode === REST) continue; b.wait = this.rnd() * (sit ? .5 : 3.2); b.mode = LAND;
     }
   }

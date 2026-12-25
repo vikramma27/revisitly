@@ -26,7 +26,7 @@ class Painter(private val world: World, private val files: WorldFiles, private v
     /** Pictures drawn since the start, and what the graphics chip says it is. */
     @Volatile var drawn = 0; private set; @Volatile var chip = ""; private set
     private class Prog(val id: Int) { private val at = HashMap<String, Int>(); init { val n = IntArray(1); glGetProgramiv(id, GL_ACTIVE_UNIFORMS, n, 0); val a = IntArray(1); val b = IntArray(1); for (i in 0 until n[0]) { val name = glGetActiveUniform(id, i, a, 0, b, 0); at[name.removeSuffix("[0]")] = glGetUniformLocation(id, name) } }; operator fun get(n: String): Int = at[n] ?: -1 }
-    private val shot = Shot(); private lateinit var sky: Prog; private lateinit var ridge: Prog; private lateinit var bird: Prog; private var empty = 0; private var land = 0; private var landCount = 0; private var birds = 0; private var birdCount = 0; private var buffer = 0
+    private val shot = Shot(); private lateinit var sky: Prog; private lateinit var ridge: Prog; private lateinit var bird: Prog; private var empty = 0; private var land = 0; private var landCount = 0; private var birds = 0; private var birdCount = 0; private var buffer = 0; private var own = 0; private var pleats = IntArray(0); private var laid: List<Root>? = null
     private val numbers: FloatBuffer = ByteBuffer.allocateDirect((World.MOST + 48) * Shot.STRIDE * 4).order(ByteOrder.nativeOrder()).asFloatBuffer(); private val depth = intArrayOf(GL_DEPTH); private var w = 1; private var h = 1; private var frame = 0; private var asks = 0; private var lost = true
     private var prints: Prints? = null; private var sheets: Prints? = null; private val old = ArrayList<Prints>()
 
@@ -76,6 +76,8 @@ class Painter(private val world: World, private val files: WorldFiles, private v
         // The near sheets are drawn first, so that nothing is painted that they hide.
         val far = ridgeMesh(); val near = FloatArray(far.size); var o = far.size - 30; for (i in far.indices step 30) { far.copyInto(near, i, o, o + 30); o -= 30 }; landCount = far.size / 10
         glBindVertexArray(land); mesh(near); part(0, 3, 40, 0); part(1, 4, 40, 12); part(2, 3, 40, 28)
+        // What is known well colours one fold each. The corners were turned round above, so each fold is found from the end.
+        own = one { glGenBuffers(1, it, 0) }; glBindBuffer(GL_ARRAY_BUFFER, own); glBufferData(GL_ARRAY_BUFFER, landCount * 4, null, GL_DYNAMIC_DRAW); glEnableVertexAttribArray(3); glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, true, 4, 0); val p = pleatOrder(far); pleats = IntArray(p.size) { landCount - 6 - p[it] }; laid = null
         glBindVertexArray(birds); mesh(files.bird.mesh); birdCount = files.bird.mesh.size / 9; part(0, 3, 36, 0); part(1, 3, 36, 12); part(2, 3, 36, 24)
         buffer = one { glGenBuffers(1, it, 0) }; glBindBuffer(GL_ARRAY_BUFFER, buffer); glBufferData(GL_ARRAY_BUFFER, numbers.capacity() * 4, null, GL_DYNAMIC_DRAW); for (i in 3..7) { glEnableVertexAttribArray(i); glVertexAttribDivisor(i, 1) }; from(0); glBindVertexArray(0)
         prints = Prints(256, 20); glDepthFunc(GL_LEQUAL); glDisable(GL_CULL_FACE); lost = false
@@ -87,8 +89,13 @@ class Painter(private val world: World, private val files: WorldFiles, private v
         val s = shot; glUseProgram(p.id); glUniformMatrix4fv(p["uView"], 1, false, s.view, 0); glUniform3fv(p["uEye"], 1, s.eye, 0); glUniform3fv(p["uSunDir"], 1, s.sun, 0); for (i in 0..7) { val u = p[COLOURS[i]]; if (u >= 0) glUniform3fv(u, 1, s.colours, i * 3) }
         glUniform1f(p["uGlow"], s.glow); glUniform1f(p["uMoon"], s.moon); glUniform1f(p["uTime"], s.time); glUniform1f(p["uGrain"], .022f)
     }
+    private fun colour(list: List<Root>) {
+        laid = list; val out = ByteBuffer.allocateDirect(landCount * 4); while (out.hasRemaining()) out.put(-1); val from = max(0, list.size - pleats.size)
+        for (k in from until list.size) { val r = list[k]; val c = world.papers[r.paper and 7]; for (v in 0..5) { val at = (pleats[k - from] + v) * 4; for (i in 0..2) out.put(at + i, (c[i] * 255).toInt().toByte()); out.put(at + 3, (255 - r.deep * 255).toInt().toByte()) } }
+        out.position(0); glBindBuffer(GL_ARRAY_BUFFER, own); glBufferSubData(GL_ARRAY_BUFFER, 0, landCount * 4, out)
+    }
     override fun onDrawFrame(gl: GL10?) {
-        if (lost) return; frame++; asks = 0; val s = shot; world.frame(s); val p = prints ?: return; if (anew) { anew = false; p.anew(); sheets?.anew() }; while (old.isNotEmpty()) old.removeAt(old.lastIndex).free()
+        if (lost) return; frame++; asks = 0; val s = shot; world.frame(s); val p = prints ?: return; if (anew) { anew = false; p.anew(); sheets?.anew() }; while (old.isNotEmpty()) old.removeAt(old.lastIndex).free(); world.roots.let { if (it !== laid) colour(it) }
         // Which print belongs to which bird; then all birds are written down once, for both layers.
         for (i in 0 until s.count) if (s.wants[i]) { val b = s.birds[i]!!; s.data[i * Shot.STRIDE + 16] = p.layer(b, b.print, b.long, true).toFloat() }
         if (s.pageCount > 0) for (i in 0 until s.pageCount) { val x = s.pages[i]; val b = x.bird!!

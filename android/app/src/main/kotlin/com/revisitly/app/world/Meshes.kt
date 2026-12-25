@@ -1,7 +1,9 @@
 package com.revisitly.app.world
 
 import kotlinx.serialization.json.*
+import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.pow
 
 /** The land is the time that lies ahead: five ridges of folded paper. [line]: where the ridge begins as seen from the eye, [rise]: how high its peaks go (both for each metre of distance). */
@@ -39,6 +41,12 @@ internal fun crest(k: Int, x: Double, out: DoubleArray): DoubleArray {
     val r = RIDGES[k]; var top = 0.0; var z = -r.z; val hills = HILLS[k]
     for (i in hills.indices) { val m = hills[i]; val s = (x - m.x) / m.w; if (s > -1 && s < 1) { val h = m.height(s); if (h > top) { top = h; z = m.z } } }
     out[0] = EYE + r.z * (r.line + r.rise * top); out[1] = z; return out
+}
+/** The folds that can be seen, from the middle of the nearest mountains outwards and into the distance: the first corner of each in [land], as [ridgeMesh] made it. */
+fun pleatOrder(land: FloatArray): IntArray {
+    class Fold(val far: Double, val at: Int); val out = ArrayList<Fold>(); val c = DoubleArray(2)
+    for (v in 0 until land.size / 10 step 6) { val o = v * 10; val k = Math.round(land[o + 7] * (RIDGES.size - 1)); val z = RIDGES[k].z; val x = (land[o].toDouble() + land[o + 10]) / 2; val y = max(land[o + 1], land[o + 11]).toDouble(); crest(k, x, c); if (y < c[0] - z * .006 || abs(land[o + 10].toDouble() - land[o]) < z * .012) continue; out += Fold(k * .14 + abs(x / z - .06), v) }
+    out.sortBy { it.far }; return IntArray(out.size) { out[it].at }
 }
 /** Mountains of paper folded like fans: every pleat runs from the crest down to the foot. Far ones first. Corner by corner: place (3), normal (3), shade, how far back, below the crest, across the pleat. */
 fun ridgeMesh(): FloatArray {
