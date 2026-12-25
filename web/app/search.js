@@ -11,7 +11,7 @@ import { rim } from './rim.js';
 let said = '', only = ''; const inside = new Map(); let read = false;
 export function search(_, nav) {
   const node = el('main'), edge = rim({ seed: 23 }), all = () => itemsOf(store.lib), list = el('ul.rows'), told = el('p.quiet', { role: 'status' }), kinds = el('div.chips', { role: 'radiogroup', 'aria-label': 'Kind' }); let hits = [];
-  const input = el('input', { type: 'search', placeholder: 'A word, or “PDF from May”', 'aria-label': 'Search', value: said, enterKeyHint: 'search', autocomplete: 'off', spellcheck: false, oninput: () => { said = input.value; look(); } });
+  const input = el('input', { type: 'search', placeholder: 'Try “PDF from May”', 'aria-label': 'Search', value: said, enterKeyHint: 'search', autocomplete: 'off', spellcheck: false, oninput: () => { said = input.value; look(); } });
   // What is written inside PDFs, documents, tables and kept pages is searched as well. It is read once, when somebody searches.
   const gather = async () => { const ids = await kept.ids(); for (const id of inside.keys()) if (!ids.includes(id)) inside.delete(id); let t = performance.now(); for (const id of ids) { if (inside.has(id)) continue; inside.set(id, bag((await kept.get(id)) ?? '')); if (performance.now() - t > 12) { await new Promise(r => setTimeout(r)); t = performance.now(); } } };
   gather().catch(() => {}).then(() => { read = true; look(); });

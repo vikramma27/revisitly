@@ -32,11 +32,11 @@ export async function serve(root, port = 0) {
 
 const BROWSERS = [process.env.BROWSER, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/microsoft-edge'];
 
-export async function browser({ size = [412, 892, 2], dark = false, still = false, gpu = true, touch = true } = {}) {
+export async function browser({ size = [412, 892, 2], dark = false, still = false, gpu = true, touch = true, flags = [] } = {}) {
   const exe = BROWSERS.find(b => b && existsSync(b));
   if (!exe) throw new Error('No browser found');
   const dir = await mkdtemp(join(tmpdir(), 'rv-'));
-  const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--no-default-browser-check', '--mute-audio', '--hide-scrollbars', '--disable-extensions', '--disable-background-networking', '--force-color-profile=srgb', `--window-size=${size[0]},${size[1]}`, '--enable-unsafe-swiftshader'];
+  const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--no-default-browser-check', '--mute-audio', '--hide-scrollbars', '--disable-extensions', '--disable-background-networking', '--force-color-profile=srgb', `--window-size=${size[0]},${size[1]}`, '--enable-unsafe-swiftshader', ...flags];
   if (!gpu) args.push('--use-angle=swiftshader');
   if (process.platform === 'linux') args.push('--no-sandbox');
   const child = spawn(exe, [...args, 'about:blank'], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });

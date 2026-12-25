@@ -65,7 +65,7 @@ private val FLAG = GenericShape { s, _ -> val c = s.width * .06f; moveTo(0f, 0f)
                 items(list.size, { list[it].id }) { k -> ThingRow(nav, list[k], k, nav.why(list[k])) { nav.go("item", list[k].id) } }
                 if (due.waiting > 0) piece("wait", 20.dp) { Quiet("${count(due.waiting, "more is", "more are")} waiting and will come over the next days."); Link("Let them in now") { more += minOf(due.waiting, 5) } }
             } else {
-                piece("quiet") { H(says, size = 42f); if (below.isNotEmpty()) T(below, Modifier.widthIn(max = 340.dp), 18f, 460, look.ink2); Btn(if (all.isEmpty()) "Save the first thing" else "Save something new", Modifier.fillMaxWidth(), Kind.MAIN, "plus") { nav.save() }; if (all.isEmpty()) Quiet("You can also share to Revisitly from any other app.") }
+                piece("quiet") { if (all.isEmpty()) H(says.replace(". ", ".\n"), size = 38f) else H(says, size = 42f); if (below.isNotEmpty()) T(below, Modifier.widthIn(max = 340.dp), 18f, 460, look.ink2); Btn(if (all.isEmpty()) "Save the first thing" else "Save something new", Modifier.fillMaxWidth(), Kind.MAIN, "plus") { nav.save() }; if (all.isEmpty()) Quiet("You can also share to Revisitly from any other app.") }
                 if (first >= 0) { val soon = ArrayList<Pair<Int, Item>>(); for (k in next.indices) for (i in next[k]) if (soon.size < 5) soon += k + 1 to i; piece("soon", 10.dp, 10.dp) { Section("On their way") }; items(soon.size, { "s" + soon[it].second.id }) { k -> val (d, i) = soon[k]; ThingRow(nav, i, k, "returns " + inDays(d, now + d * Schedule.DAY)) { nav.go("item", i.id) } } }
             }
         }
