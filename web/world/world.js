@@ -117,10 +117,12 @@ export class World {
   /** One whole day passes, from this hour to the same hour. */
   wholeDay() { if (this.still) return; this.hourNow.to += 24; this.hourNow.speed = 1.3; this.dirty = true; }
   setHour(h, now, either) { if (now || this.still) { this.hourNow.jump(h); } else { const d = (((h - this.hourNow.to) % 24) + 24) % 24; this.hourNow.to += d > (either ? 12 : 20) ? d - 24 : d; if (!either) this.hourNow.speed = Math.abs(this.hourNow.to - this.hourNow.x) > 3 ? 2.6 : 1.6; } this.dirty = true; }
-  /** clear: down to there (px) words stand in the sky; the mountains begin below them. */
-  go(name, { now = false, speed = 2.3, clear = 0 } = {}) {
-    const p = this.place = this.places[name] ?? this.place, c = this.cam, half = this.h / 2 / Math.tan((this.aspect < 1 ? .86 : .66) / (p.zoom ?? 1) / 2), top = Math.max(...RIDGES.map(R => (EYE + R.z * (R.line + R.rise) - p.eye[1]) / (R.z + p.eye[2]))); this.clear = clear;
-    const horizon = clear ? Math.max(p.horizon, Math.min(.66, (clear + top * half) / this.h)) : p.horizon; this.flock.eye = p.eye; this.flock.roof = clear ? Math.max(.12, (horizon * this.h - clear) / half) : 9;
+  /** clear: down to there (px) words stand in the sky; the mountains begin below them. floor: where a bar begins (px); the nearest ridge stands free above it. */
+  go(name, { now = false, speed = 2.3, clear = 0, floor = 0 } = {}) {
+    let p = this.places[name] ?? this.place; const c = this.cam, half = this.h / 2 / Math.tan((this.aspect < 1 ? .86 : .66) / (p.zoom ?? 1) / 2), near = RIDGES[0]; this.here = name; this.clear = clear; this.floor = floor;
+    const top = y => Math.max(...RIDGES.map(R => (EYE + R.z * (R.line + R.rise) - y) / (R.z + p.eye[2]))), at = y => clear ? Math.max(p.horizon, Math.min(.66, (clear + top(y) * half) / this.h)) : p.horizon;
+    let y = p.eye[1]; if (floor) while (y > 6.4 && at(y) * this.h + (y - EYE - near.z * (near.line + .6 * near.rise)) / (near.z + p.eye[2]) * half > floor - this.h * .15) y -= .1; // the eye sinks until the nearest ridge stands free above the bar
+    const horizon = at(y); if (y !== p.eye[1]) p = { ...p, eye: [p.eye[0], y, p.eye[2]] }; this.place = p; this.flock.eye = p.eye; this.flock.roof = clear ? Math.max(.12, (horizon * this.h - clear) / half) : 9;
     for (const [f, v] of [[c.x, p.eye[0]], [c.y, p.eye[1]], [c.z, p.eye[2]], [c.yaw, p.yaw], [c.horizon, horizon], [c.zoom, p.zoom ?? 1]]) { f.speed = speed; now || this.still ? f.jump(v) : f.to = v; }
     this.level = horizon; this.gather(); this.dirty = true; this.stir(); if (this.sitting) this.roost(); if (!now) this.wake();
   }

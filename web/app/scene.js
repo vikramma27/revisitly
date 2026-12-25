@@ -48,7 +48,9 @@ export function setStill() { if (world.none) return; world.still = quiet(); worl
 export const wide = () => innerWidth >= 900;
 // Beside a wide page the sky needs room: the mountains stand lower there.
 const LOW = Object.fromEntries(Object.entries(PLACE).map(([k, p]) => [k, { ...p, ...(k === 'library' && { eye: [1, 4.4, -2], yaw: .02 }), ...(k === 'above' && { eye: [0, 8.8, 6] }), horizon: Math.min(.6, p.horizon + (k === 'start' ? 0 : k === 'above' ? .02 : k === 'today' ? .18 : .17)) }]));
-function layout() { if (world.none) return; const p = Object.keys(world.places).find(k => world.places[k] === world.place); world.places = wide() ? LOW : innerWidth > innerHeight ? { ...PLACE, above: LOW.above } : PLACE; if (p) world.go(p, { now: true, clear: world.clear }); world.offset = wide() ? .2 : 0; world.size(); world.gather(); world.dirty = true; }
+/** Down to there the window belongs to the land: where the bar begins, if it lies below. */
+export const floorOf = () => { const r = document.getElementById('bar').getBoundingClientRect(); return r.height && r.width > innerWidth * .6 ? r.top : innerHeight; };
+function layout() { if (world.none) return; const p = world.here in world.places ? world.here : ''; world.places = wide() ? LOW : innerWidth > innerHeight ? { ...PLACE, above: LOW.above } : PLACE; if (p) world.go(p, { now: true, clear: world.clear, floor: world.floor && floorOf() }); world.offset = wide() ? .2 : 0; world.size(); world.gather(); world.dirty = true; }
 /** While the page shows an edge of paper, the birds that are back sit on it. f gives [{ id, x, y, size }] or nothing. */
 export function sitOn(f) { const was = perch; perch = f ? () => world.perch(f()) : null; if (!f && was) world.perch([]); if (f) world.perch(f()); }
 /** Down to there words stand in the sky of a page. */

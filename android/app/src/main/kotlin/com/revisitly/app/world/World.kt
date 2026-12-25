@@ -55,11 +55,11 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     private val heroes = ArrayList<Hero>(); private var awake = 3.0; private var lastTouch = 0.0; private var roosting = false; private var settled = false; private var linger = 0.0; private var lookNow = false
 
     // ---- set by whoever shows it
-    private var here = "today"; private var clear = 0.0; private val lit = DoubleArray(5)
+    private var here = "today"; private var clear = 0.0; private var floor = 0.0; private val lit = DoubleArray(5)
     /** The paper that lies under a page being folded: only there it throws a shadow. null: nowhere. */
     @Volatile var under: Card? = null
     /** Where the camera stands on each page; may change when the window does. */
-    @get:Synchronized @set:Synchronized var places = places; set(x) { if (field === x) return; field = x; go(here, true, clear = clear) }
+    @get:Synchronized @set:Synchronized var places = places; set(x) { if (field === x) return; field = x; go(here, true, clear = clear, floor = floor) }
     /** Without movement: everything is simply in its place. */
     @get:Synchronized @set:Synchronized var still = false; set(x) { if (field == x) return; field = x; settled = false; if (x) finishAll(); changed() }
     /** A page lies over all of it: nothing is drawn. */
@@ -126,7 +126,7 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     internal val aspect get() = w / h
     internal val fov get() = (if (aspect < 1) .86 else .66) / cZoom.x
     /** The size of the view in pixels, and how many of them make one dp. */
-    @Synchronized fun size(w: Double, h: Double, unit: Double = 1.0) { if (w < 1 || h < 1 || this.w == w && this.h == h && this.unit == unit) return; this.w = w; this.h = h; this.unit = unit; if (clear > 0) go(here, true, clear = clear) else gather(); look(); changed() }
+    @Synchronized fun size(w: Double, h: Double, unit: Double = 1.0) { if (w < 1 || h < 1 || this.w == w && this.h == h && this.unit == unit) return; this.w = w; this.h = h; this.unit = unit; if (clear > 0 || floor > 0) go(here, true, clear = clear, floor = floor) else gather(); look(); changed() }
     /** The day runs forward to that hour, not back through the night; only a small step may go back. */
     /** One whole day passes, from this hour to the same hour. */
     @Synchronized fun wholeDay() { if (still) return; hourNow.to += 24; hourNow.speed = 1.3; changed() }
@@ -134,10 +134,13 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     /** The hour that is shown at this moment, and how much of the day still has to pass until the one that was asked for. */
     val hourShown: Double @Synchronized get() = hourNow.x
     val hourToGo: Double @Synchronized get() = abs(hourNow.to - hourNow.x)
-    /** [clear]: down to there (px) words stand in the sky; the mountains begin below them and no bird flies through them. */
-    @Synchronized fun go(name: String, now: Boolean = false, speed: Double = 2.3, clear: Double = 0.0) {
-        val p = places[name] ?: place; place = p; here = name; this.clear = clear; fun to(f: Follow, v: Double) { f.speed = speed; if (now || still) f.jump(v) else f.to = v }
-        val half = h / 2 / tan((if (aspect < 1) .86 else .66) / p.zoom / 2); val top = RIDGES.maxOf { (EYE + it.z * (it.line + it.rise) - p.eye[1]) / (it.z + p.eye[2]) }; val horizon = if (clear > 0) max(p.horizon, min(.66, (clear + top * half) / h)) else p.horizon; set(flock.eye, p.eye); flock.roof = if (clear > 0) max(.12, (horizon * h - clear) / half) else 9.0
+    /** [clear]: down to there (px) words stand in the sky; the mountains begin below them and no bird flies through them. [floor]: where a bar begins (px); the nearest ridge stands free above it. */
+    @Synchronized fun go(name: String, now: Boolean = false, speed: Double = 2.3, clear: Double = 0.0, floor: Double = 0.0) {
+        var p = places[name] ?: place; here = name; this.clear = clear; this.floor = floor; fun to(f: Follow, v: Double) { f.speed = speed; if (now || still) f.jump(v) else f.to = v }
+        val half = h / 2 / tan((if (aspect < 1) .86 else .66) / p.zoom / 2); val far = p.eye[2]; val line = p.horizon; val near = RIDGES[0]
+        fun at(y: Double) = if (clear > 0) max(line, min(.66, (clear + RIDGES.maxOf { (EYE + it.z * (it.line + it.rise) - y) / (it.z + far) } * half) / h)) else line
+        var y = p.eye[1]; if (floor > 0) while (y > 6.4 && at(y) * h + (y - EYE - near.z * (near.line + .6 * near.rise)) / (near.z + far) * half > floor - h * .15) y -= .1 // the eye sinks until the nearest ridge stands free above the bar
+        val horizon = at(y); if (y != p.eye[1]) p = Place(doubleArrayOf(p.eye[0], y, far), p.yaw, p.horizon, p.zoom); place = p; set(flock.eye, p.eye); flock.roof = if (clear > 0) max(.12, (horizon * h - clear) / half) else 9.0
         to(cx, p.eye[0]); to(cy, p.eye[1]); to(cz, p.eye[2]); to(cYaw, p.yaw); to(cHorizon, horizon); to(cZoom, p.zoom); level = horizon; gather(); stir(); if (sitting != null) roost(); if (!now) wake(); changed()
     }
     /** On the way from here to another place: [u] from 0 (here) to 1 (there). */

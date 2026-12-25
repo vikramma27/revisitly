@@ -1,6 +1,6 @@
 import { store } from './store.js';
 import { voices } from './cover.js';
-import { startScene, world, sitOn, clearOf, sameBirds, light, setStill, wide } from './scene.js';
+import { startScene, world, sitOn, clearOf, floorOf, sameBirds, light, setStill, wide } from './scene.js';
 import { el, icon, button, sheet, closeSheets, topSheet, say, quiet, hush, marked } from './ui.js';
 import { dayOf } from '../core/schedule.js';
 import { play } from './sound.js';
@@ -49,7 +49,7 @@ function show(name, arg) {
   page = { name, key, arg, ...made }; const node = page.node; node.classList.add('page', name);
   if (old) { old.node.classList.remove('entering', 'to-on', 'to-off', 'to-up', 'to-down', 'to-climb', 'to-land'); old.node.classList.add('leaving', 'to-' + how); old.node.style.top = -was + 'px'; old.node.inert = true; setTimeout(() => old.node.remove(), quiet() ? 0 : 430); node.classList.add('entering', 'to-' + how); setTimeout(() => node.classList.remove('entering', 'to-' + how), 700); }
   stage.append(node); stage.scrollTop = scrolls.get(key) ?? 0; world.scroll(stage.scrollTop);
-  world.go(page.place ?? name, { clear: clearOf(node) }); sitOn(page.perch ?? null); world.focus(page.focus?.() ?? null); world.order = seats().map; world.sitDown(page.seats?.() ?? null); named?.show(null);
+  world.go(page.place ?? name, { clear: clearOf(node), floor: name === 'above' ? floorOf() : 0 }); sitOn(page.perch ?? null); world.focus(page.focus?.() ?? null); world.order = seats().map; world.sitDown(page.seats?.() ?? null); named?.show(null);
   standing(); bar.hidden = name === 'start'; markTab(page.tab ?? name); document.title = (page.title ? page.title + ' · ' : '') + 'Revisitly';
   if (old) stage.focus({ preventScroll: true });
 }
