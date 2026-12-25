@@ -1,6 +1,6 @@
 # Videos to post
 
-Eighteen vertical videos for TikTok, Reels and Shorts (1080 × 1920, 60 pictures a second, sound at the usual loudness), and one wide clip of the front page. They wait on the [Videos page](https://github.com/vikramma27/revisitly/releases/tag/videos). Post them anywhere.
+Eighteen vertical videos for TikTok, Reels and Shorts (1080 × 1920, 30 pictures a second, sound at the usual loudness), and one wide clip of the front page. They wait on the [Videos page](https://github.com/vikramma27/revisitly/releases/tag/videos). Post them anywhere.
 
 Every one of them is written in code. The files in `films/` say what is to be seen and heard at which second; `stage.js` draws it, one picture after the other; `sound.mjs` calculates every sound. No footage, no stock music, no video editor. `ffmpeg` only packs the pictures into a file. The spoken lines come from Kokoro, a free voice model, and are made on GitHub's machines (`voice/`).
 
