@@ -200,7 +200,7 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     private fun find(id: String): Bird? { val b = flock.birds; for (i in b.indices) if (b[i].id == id) return b[i]; return null }
 
     // ---- the page that becomes a bird, and the bird that becomes a page
-    private class Hero(var fold: Boolean, val card: Card, val bird: Bird, var how: How, val presence: Double?, val long: Double, val onStep: (Int) -> Unit, var rate: Double, val onDone: () -> Unit) { var t = 0.0; var crease = -1; var waited = 0.0; var ready = false; var begun = false; var told = false; var front = false; var shown = false; val p = DoubleArray(3); val q = DoubleArray(4); var s = 0.0; var rest = 0.0; /* in somebody's hand: how far it is folded and where it is pulled */ var hand = false; var held = 0.0; var home = false; var x = 0.0; var y = 0.0; var toX = 0.0; var toY = 0.0 }
+    private class Hero(var fold: Boolean, val card: Card, val bird: Bird, var how: How, val presence: Double?, val long: Double, val onStep: (Int) -> Unit, var rate: Double, val onDone: () -> Unit) { var t = 0.0; var crease = -1; var waited = 0.0; var ready = false; var begun = false; var told = false; var front = false; var shown = false; var alone = 0; val p = DoubleArray(3); val q = DoubleArray(4); var s = 0.0; var rest = 0.0; /* in somebody's hand: how far it is folded and where it is pulled */ var hand = false; var held = 0.0; var home = false; var x = 0.0; var y = 0.0; var toX = 0.0; var toY = 0.0 }
     /**
      * Folds the page that lies at [card] into the bird [id] and lets it go. Returns when the bird is free.
      * [onStep] -1: the sheet lies exactly over the page and is seen, so the page itself can be hidden now; 0 to 5: a crease is being made; 6: the first beat of the wings. [rate]: how much faster than usual.
@@ -269,6 +269,7 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     private fun profile() = facing(right[0] * .86 - back[0] * .5 + up[0] * .12, right[1] * .86 - back[1] * .5 + up[1] * .12, right[2] * .86 - back[2] * .5 + up[2] * .12, up[0] * .84 + back[0] * .54, up[1] * .84 + back[1] * .54, up[2] * .84 + back[2] * .54, side)
     private fun heroStep(h: Hero, passed: Double) {
         var dt = passed; if (!h.begun) { h.waited += dt; if (hasFront && !h.ready && h.waited < .5) return; begin(h); dt = 0.0 } // the front layer needs a moment to get ready
+        if (h.fold && h.front && h.alone < 2 && h.waited < .5) { if (h.told) h.alone++; h.waited += dt; dt = 0.0 } // it lies still over the page until that is really gone: else one picture shows both
         val b = h.bird; cardPose(h.card); val long = poseX + poseY > .02; b.hidden = false
         if (!h.hand) h.t += dt * h.rate else { val k = 1 - exp(-dt * (if (h.home) 13 else 24)); h.t += (h.held * ((if (long) .24 else .06) + .66) - h.t) * k; h.x += (h.toX - h.x) * k; h.y += (h.toY - h.y) * k; if (h.home && h.t < .012) { h.fold = false; finish(h); return } }
         if (h.fold) { // seconds: 0 the page lifts, .13 its lower part turns behind, .18-.72 six creases, stillness, .84 one deep wing beat, then away
