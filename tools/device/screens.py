@@ -109,10 +109,24 @@ def library(files):
     if files:
         for k, (f, title, t) in enumerate(FILES): items[f'f{k}'] = dict(id=f'f{k}', at=now - (k % 5) * D - 7_200_000, topic=f't{t}', kind='file', file=f, title=title, note='', log=[], returnAt=now + (2 + k * 5) * D, t={'returnAt': now})
     return dict(v=2, topics=topics, items=items)
-def seed(files=False, **prefs):
+LIVED = [('Call it a loop only when it can move', 0), ('Ser is what something is, estar is how it is right now', 1), ('Salt slows the yeast', 2), ('A swift sleeps in the air', 3), ('The damp corner dries when the vent stays open', 4), ('Quisiera is a polite quiero', 1), ('Spring hangers carry the weight while the pipe grows', 0), ('Dough is ready when the dent comes back slowly', 2), ('Por is the reason, para is the goal', 1), ('An owl hears with one ear higher than the other', 3), ('Close the main tap before the long holiday', 4), ('Hot pipes need room to grow', 0), ('Subjunctive after ojala, always', 1), ('A crane stands on one leg to keep the other warm', 3), ('Steam in the first ten minutes gives the crust', 2), ('A radiator that gurgles has air in it', 4), ('Lo siento is for people, perdon is for elbows', 1), ('A guide holds the pipe sideways and lets it slide', 0), ('Rye takes more water than wheat', 2), ('Terns see more daylight than anybody', 3), ('Oil the hinge from above', 4), ('An anchor takes every force, a guide only some', 0), ('Hace changes ago into a verb', 1), ('A cold oven spreads the loaf', 2), ('Woodpeckers wrap the tongue around the skull', 3), ('The fuse for the kitchen is the third from the left', 4), ('Water hammer comes from closing too fast', 0), ('Tener is used for hunger, cold and age', 1), ('Old starter smells of apples when it is well', 2), ('Geese take turns at the front', 3)]
+def lived():
+    """More than a year with the app: thirty thoughts, looked at again and again. Five are back today."""
+    now = int(sh('date +%s')) * 1000; topics = {f't{k}': dict(id=f't{k}', at=now - (420 - k) * D, name=n, paper=p, t={}) for k, (n, p) in enumerate((('Piping stress', 3), ('Spanish', 1), ('Bread', 0), ('Birds', 4), ('The house', 5)))}; items = {}
+    for k, (title, t) in enumerate(LIVED):
+        at = now - round((400 - k * 12.5) * D); items[f'i{k}'] = dict(id=f'i{k}', at=at, topic=f't{t}', kind='note', url='', title=title, note='', tags=[], log=[[at + d * D, 2 if k % 7 == 5 and d == 5 else 3] for d in (1, 5, 18, 60, 160) if at + d * D < now - 2 * D], returnAt=now - 1000 if k in (3, 7, 13, 17, 21) else now + (1, 3, 9, 24, 45, 70, 130, 200)[k % 8] * D, t={'returnAt': now})
+    return dict(v=2, topics=topics, items=items)
+def land():
+    """The land after a year, and how it came to be."""
+    seed(lib=lived()); note(f'start after a year: {start(9)} ms'); shot('today'); memory('today after a year'); tap('Climb up'); time.sleep(16); shot('above')
+    p = film('growing', 14); time.sleep(1.2)
+    if tap('Watch it grow', need=False): time.sleep(1.2); shot('growing-1'); time.sleep(.8); shot('growing-2'); cut('growing', p); whole_again = wait('Your land', 15); note(f'the land has grown: {whole_again is not None}'); whole_again or wrong.append('"Watch it grow" does not come to its end.'); time.sleep(3); shot('grown'); busy('after the land has grown')
+    else: cut('growing', p); wrong.append('There is no "Watch it grow" after a year.')
+    sh('input keyevent BACK'); time.sleep(3); tap('Unfold the first'); time.sleep(4); shot('visit'); tap('Take the last answer back', need=False); go('library'); shot('library'); go('item', 'i13'); shot('item'); sky('night'); start(9); shot('night-today'); tap('Climb up'); time.sleep(14); shot('night-above')
+def seed(files=False, lib=None, **prefs):
     """Puts a library where the app keeps it."""
     sh('am force-stop ' + APP); owner = sh(f'stat -c %U:%G {HOME}'); sh(f'mkdir -p {HOME}files/things {HOME}shared_prefs'); d = tempfile.mkdtemp() + '/'
-    json.dump(library(files), open(d + 'library.json', 'w')); p = dict(started=True, sound=False, sky='day', **prefs)
+    json.dump(lib or library(files), open(d + 'library.json', 'w')); p = dict(started=True, sound=False, sky='day', **prefs)
     open(d + 'revisitly.xml', 'w').write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>" + ''.join(f'<boolean name="{k}" value="{str(v).lower()}"/>' if isinstance(v, bool) else f'<int name="{k}" value="{v}"/>' if isinstance(v, int) else f'<string name="{k}">{v}</string>' for k, v in p.items()) + '</map>')
     adb('push', d + 'library.json', HOME + 'files/library.json'); adb('push', d + 'revisitly.xml', HOME + 'shared_prefs/revisitly.xml')
     if files:
@@ -266,7 +280,7 @@ def wide():
     sh('wm size 720x1280'); sh('wm density 360'); sh('settings put system font_scale 1.3'); time.sleep(5); seed(files=True); start(8); look_around('small-'); sh('settings put system font_scale 1.0'); sh('wm size reset'); sh('wm density reset')
 
 boot(); adb('root', ok=False); time.sleep(4); adb('wait-for-device'); sh('settings put global auto_time 0'); sh('settings put secure show_ime_with_hard_keyboard 1'); sh("date $(date +%m%d)0940$(date +%Y).00", ok=False); adb('install', '-r', '-g' if PART != 'minute' else '-t', APK, t=300)
-try: dict(minute=minute, rooms=rooms, things=things, hands=hands, wide=wide)[PART]()
+try: dict(minute=minute, rooms=rooms, things=things, hands=hands, wide=wide, land=land)[PART]()
 except Exception as e:
     import traceback; traceback.print_exc(); wrong.append(f'The script stopped: {e!r}'); shot('stopped')
 done()
