@@ -18,7 +18,7 @@ env:
 jobs:
   pictures:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: ${{ (matrix.part == 'mind' || matrix.part == 'brain') && 75 || 45 }}
     strategy: { fail-fast: false, matrix: { part: "${{ fromJSON(inputs.parts || '[\"world\", \"minute\", \"rooms\", \"things\", \"hands\", \"kept\", \"daily\", \"wide\", \"land\", \"mind\", \"brain\"]') }}" } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

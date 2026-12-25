@@ -452,7 +452,7 @@ def mind(large=False):
     held = lambda what: int((re.search(r'TOTAL PSS:\s+(\d+)', sh('dumpsys meminfo ' + APP, ok=False)) or [0, 0])[1]) // 1024
     def suggest(k):
         go('item', f'm{k}', 4); tap('Turn it over', 4, need=False) or (down_to('On the back', 3), tap('On the back')); time.sleep(1.5); t = time.time(); tap('Suggest a question'); time.sleep(1); shot(f'thinking-{k}') if k == 0 else None; most = 0; it = {}
-        while time.time() - t < 170:
+        while time.time() - t < 330:
             most = max(most, held('')); it = json.loads(sh(f'cat {HOME}files/library.json'))['items'][f'm{k}']
             if it.get('ask'): break
             time.sleep(1)

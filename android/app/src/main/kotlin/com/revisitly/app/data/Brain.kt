@@ -90,10 +90,10 @@ class Brain(private val c: Context, private val scope: CoroutineScope) {
     private fun start(m: Model) = engine ?: Engine(EngineConfig(file(m).path, Backend.CPU(), maxNumTokens = 2048, cacheDir = c.cacheDir.resolve("brain").apply { mkdirs() }.path)).also { try { it.initialize() } catch (x: Throwable) { it.close(); throw x }; engine = it }
     /** Can it be asked about this text? The smaller model writes only English well enough. */
     fun reads(text: String) = on && state == State.HERE && (model?.every == true || text.count { it.isLetter() && it > '\u024F' } * 10 < text.length)
-    /** null: it gave no answer in two minutes, or could not. */
+    /** null: it gave no answer in five minutes, or could not. A phone needs seconds; GitHub's, without a graphics chip, writes one word in three. */
     suspend fun ask(rules: String, text: String): String? = withContext(Dispatchers.Default) { one.withLock {
         rest?.cancel(); val m = model ?: return@withLock null; val end = if (m.id.startsWith("qwen")) " /no_think" else "" // told twice, or it thinks aloud first
-        withTimeoutOrNull(120_000) { runCatching { var all = ""
+        withTimeoutOrNull(300_000) { runCatching { var all = ""
             start(m).createConversation(ConversationConfig(Contents.of(rules + end), samplerConfig = SamplerConfig(20, .9, .3, 7))).use { t -> t.sendMessageStream(text + end).collect { r -> all += r.contents.contents.filterIsInstance<Content.Text>().joinToString("") { it.text } } }
             all.replace(THOUGHTS, "").trim() }.onFailure { android.util.Log.w("Brain", it.toString()); free() }.getOrNull() }.also { rest = scope.launch(Dispatchers.Default) { delay(30_000); one.withLock { free() } } }
     } }
