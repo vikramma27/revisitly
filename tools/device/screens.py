@@ -128,7 +128,16 @@ def above():
     note(f'above: a bird under the finger says: {hit}'); shot('above-bird'); hit or wrong.append('Above the ridges no bird says its name.')
     sh('input swipe 3 800 460 800 260'); time.sleep(2.5); back = find('Touch a bird') is None; note(f'above: a swipe from the edge leads back: {back}'); shot('above-back')
     if not back: sh('input keyevent BACK'); time.sleep(2)
-    p = film('sky-pulled', 8); time.sleep(1.2); sh('input swipe 360 180 360 900 1500'); cut('sky-pulled', p); shot('sky-pulled'); find('Touch a bird') or wrong.append('The sky of Today cannot be pulled down.'); sh('input keyevent BACK'); time.sleep(2)
+    p = film('sky-pulled', 8); time.sleep(1.2); sh('input swipe 360 180 360 900 1500'); cut('sky-pulled', p); shot('sky-pulled'); find('Touch a bird') or wrong.append('The sky of Today cannot be pulled down.'); sh('input keyevent BACK'); time.sleep(3); shot('sky-back')
+    for _ in range(9): tap('Climb up', 8); time.sleep(1.6); sh('input keyevent BACK'); time.sleep(1.4)
+    if tap('Climb up', 8): time.sleep(20); shot('above-asleep'); busy('above, while everybody sits'); memory('above, after ten climbs'); sh('input keyevent BACK'); time.sleep(3); memory('today, after ten climbs'); tidy('today, after ten climbs')
+def climb_here(p):
+    """The way up on this window: clear of the date and of the clock, and every sign inside the window."""
+    nodes = tree(); e = find('Climb up', nodes)
+    if not e: return note(f'NOT LOOKED AT: {p}today has no "Climb up"')
+    x, y, X, Y = box(e); u = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160; day = next((box(o) for o in nodes if re.match(r'(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, ', o.get('text', ''))), None)
+    hit = bool(day and x < day[2] and X > day[0] and y < day[3] and Y > day[1]); clock = y < 24 * u; note(f'{p}today: "Climb up" at {(x, y, X, Y)}, the date at {day}: lies over the date {hit}, over the clock {clock}'); (hit or clock) and wrong.append(f'{p}today: "Climb up" lies over the date or the clock.')
+    tap('Climb up'); time.sleep(5); shot(p + 'above'); size = tuple(map(int, re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1])); wide = size[::-1] if aside else size; out = [(o.get('text') or o.get('content-desc'), box(o)) for o in tree() if (o.get('text') or o.get('content-desc')) and (box(o)[0] < 0 or box(o)[2] > wide[0] or box(o)[3] > wide[1] or box(o)[2] - box(o)[0] < 9)]; out and wrong.append(f'{p}above: cut off: {out[:4]}'); sh('input keyevent BACK'); time.sleep(2)
 def flick(name, path, words):
     """Folds the turned page with the finger. False: the page stayed where it was."""
     p = film(name, 9); time.sleep(1.2); sh(f'input swipe {path}'); cut(name, p); gone = find('How well d') is None or find('Forgotten') is None; note(f'folded with the finger, {words}: {gone}'); return gone
@@ -203,7 +212,7 @@ def hands():
 
 def look_around(p, files=True):
     """The pages that matter, on whatever window there is now. [p]: how the pictures are called."""
-    go('today', pause=5); shot(p + 'today'); whole('Unfold', p + 'today'); go('library'); shot(p + 'library'); go('topic', 't0'); shot(p + 'topic'); scroll(); shot(p + 'topic-down'); go('item', 'i0'); shot(p + 'item'); whole('Read it', p + 'item'); go('item', 'i4'); shot(p + 'thought'); go('you'); shot(p + 'you')
+    go('today', pause=5); shot(p + 'today'); whole('Unfold', p + 'today'); climb_here(p); go('library'); shot(p + 'library'); go('topic', 't0'); shot(p + 'topic'); scroll(); shot(p + 'topic-down'); go('item', 'i0'); shot(p + 'item'); whole('Read it', p + 'item'); go('item', 'i4'); shot(p + 'thought'); go('you'); shot(p + 'you')
     go('search'); shot(p + 'search'); up = field('The search'); write('pipe'); time.sleep(2.5); shot(p + 'search-pipe')
     if up: sh('input keyevent BACK'); time.sleep(1); shot(p + 'search-found')
     go('save', pause=4); shot(p + 'save'); write('Salt slows the yeast'); time.sleep(1.5); shot(p + 'save-thought'); whole('Fold it and let it fly', p + 'save'); tap('back tomorrow'); time.sleep(2.5); shot(p + 'save-line-tapped'); whole('Fold it and let it fly', p + 'save, without the keyboard'); sh('input keyevent BACK'); time.sleep(1.5)
@@ -223,7 +232,7 @@ def wide():
     sh('cmd overlay enable-exclusive --category com.android.internal.display.cutout.emulation.tall', ok=False); time.sleep(5); go('today', pause=5); shot('side-cutout-today'); go('item', 'i0'); shot('side-cutout-item'); sh('cmd overlay disable com.android.internal.display.cutout.emulation.tall', ok=False); time.sleep(3)
     sky('night'); start(7); go('today', pause=5); shot('side-night-today'); go('item', 'i3'); shot('side-night-item')
     # A tablet, upright and across; then a small old phone with large letters.
-    turn(False); sh('wm size 1200x1920'); sh('wm density 240'); time.sleep(5); seed(files=True); start(8); look_around('tablet-'); turn(True); go('today', pause=5); shot('tablet-across-today'); go('item', 'i0'); shot('tablet-across-item'); go('visit', pause=5); shot('tablet-across-visit'); go('save', pause=4); shot('tablet-across-save'); turn(False)
+    turn(False); sh('wm density 320'); time.sleep(4); go('today', pause=5); shot('360-today'); climb_here('360-'); sh('settings put system font_scale 1.3'); time.sleep(4); go('today', pause=5); shot('360-large-today'); climb_here('360-large-'); sh('settings put system font_scale 1.0'); sh('wm density reset'); time.sleep(3); sh('wm size 1200x1920'); sh('wm density 240'); time.sleep(5); seed(files=True); start(8); look_around('tablet-'); turn(True); go('today', pause=5); shot('tablet-across-today'); go('item', 'i0'); shot('tablet-across-item'); go('visit', pause=5); shot('tablet-across-visit'); go('save', pause=4); shot('tablet-across-save'); turn(False)
     sh('wm size 720x1280'); sh('wm density 360'); sh('settings put system font_scale 1.3'); time.sleep(5); seed(files=True); start(8); look_around('small-'); sh('settings put system font_scale 1.0'); sh('wm size reset'); sh('wm density reset')
 
 boot(); adb('root', ok=False); time.sleep(4); adb('wait-for-device'); sh('settings put global auto_time 0'); sh('settings put secure show_ime_with_hard_keyboard 1'); sh("date $(date +%m%d)0940$(date +%Y).00", ok=False); adb('install', '-r', '-g' if PART != 'minute' else '-t', APK, t=300)
