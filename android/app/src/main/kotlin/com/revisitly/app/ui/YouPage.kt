@@ -25,13 +25,17 @@ import com.revisitly.app.Reminder
 import com.revisitly.app.core.*
 import com.revisitly.app.data.Looks
 import com.revisitly.app.data.Sync
+import com.revisitly.app.data.noRoom
+import com.revisitly.app.data.writeWhole
 import com.revisitly.app.world.hex
 import kotlinx.coroutines.*
 import java.io.File
 import java.io.InputStream
+import java.nio.ByteBuffer
 import java.time.Instant
 import java.time.LocalDate
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import kotlin.math.PI
 import kotlin.math.cos
@@ -64,7 +68,7 @@ private val SKY = listOf("clock" to "Follows your clock", "system" to "Follows y
         item("libs") { Column { val gone = lib.trash.size
             Set("down", "Bring things along", "Bookmarks, Pocket, Raindrop, a list of links or a Revisitly file", 0) { runCatching { bring.launch(arrayOf("*/*")) } }
             Set("up", "Take everything with you", "One archive with everything: your files, your notes, and a page any browser opens", 1) { runCatching { out.launch("revisitly-${LocalDate.now()}.zip") } }
-            Set("trash", "Recently deleted", if (gone > 0) count(gone, "thing") + ", kept for 30 days" else "Empty", 2) { nav.sheet("Recently deleted") { Bin(nav) } } } }
+            Set("trash", "Recently deleted", if (gone > 0) count(gone, "thing") + ", kept for 30 days" else "Empty", 2) { nav.sheet("Recently deleted") { close -> Bin(nav, close) } } } }
         piece("about", 22.dp, 8.dp) { Section("About") }
         item("abouts") { Column { fun web(u: String) = nav.activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
             Set("star", "What Revisitly is", "And the same library in a browser", 0) { web(HOME) }; Set("eye", "Privacy", "No server, no ads, no counting", 1) { web(HOME + "privacy.html") }
@@ -72,7 +76,9 @@ private val SKY = listOf("clock" to "Follows your clock", "system" to "Follows y
     }
 }
 const val HOME = "https://vikramma27.github.io/revisitly/"
-@Composable private fun Bin(nav: Desk) { val l = nav.store.lib.trash.take(200); if (l.isEmpty()) Quiet("Nothing here. Deleted things stay for 30 days.") else Column(Modifier.wide()) { l.forEachIndexed { k, i -> Row(Modifier.fillMaxWidth().fold(k, look.night).padding(horizontal = 24.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(nameOf(i), weight = 600, lines = 2, height = 1.28f); Small("deleted " + ago(i.del)) }; Btn("Bring back") { val t = nav.store.topic(i.topic)?.id ?: nav.store.lib.shownTopics.firstOrNull()?.id ?: nav.store.addTopic("Brought back").id; nav.store.edit(i.id) { copy(del = 0, topic = t) }; nav.say("It is back.") } } } } }
+@Composable private fun Bin(nav: Desk, close: () -> Unit) { val all = nav.store.lib.trash; if (all.isEmpty()) return Quiet("Nothing here. Deleted things stay for 30 days."); Quiet("Kept for 30 days after deleting.")
+    Column(Modifier.wide()) { all.take(200).forEachIndexed { k, i -> Row(Modifier.fillMaxWidth().fold(k, look.night).padding(horizontal = 24.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(nameOf(i), weight = 600, lines = 2, height = 1.28f, own = true); Small("deleted " + ago(i.del)) }; Btn("Bring back") { val t = nav.store.topic(i.topic)?.id ?: nav.store.lib.shownTopics.firstOrNull()?.id ?: nav.store.addTopic("Brought back").id; nav.store.edit(i.id) { copy(del = 0, topic = t) }; nav.say("It is back.") } } } }
+    Btn("Empty it now", kind = Kind.TEXT) { nav.scope.launch { if (nav.choose("Remove these for good?", listOf(Option("Yes, remove ${count(all.size, "thing")}", 1, "trash", "Their files go too. This cannot be undone.", bad = true))) == null) return@launch; close(); nav.store.empty().forEach { nav.looks.forget(it) }; nav.say("Removed for good.") } } }
 
 /** Asks whether it may call, once, and sets the hour. */
 @Composable fun rememberCall(desk: Desk, done: () -> Unit = {}): (Int) -> Unit { var at by remember { mutableIntStateOf(-1) }; fun set(ok: Boolean) { if (ok) { desk.store.pref { copy(call = at) }; Reminder.set(desk.app, at) } else desk.say("Revisitly may not call. You can allow it in the settings of the phone."); done() }
@@ -98,11 +104,18 @@ suspend fun Desk.pack(to: Uri) { say("Packing …"); val lib = store.lib; val ok
         for (t in lib.shownTopics + null) { val its = lib.shown.filter { if (t != null) it.topic == t.id else store.topic(it.topic) == null }; if (its.isEmpty()) continue; page.append("<h2>${esc(t?.name ?: "Without a topic")}</h2><ul>"); for (i in its) { val n = names[i.id]; page.append("<li>").append(if (i.url.isNotEmpty()) "<a href=\"${esc(i.url)}\">${esc(i.title)}</a>" else if (n != null) "<a href=\"${esc(n)}\">${esc(i.title)}</a>" else "<b>${esc(i.title)}</b>"); if (i.kind == "link" && n != null) page.append(" <a href=\"${esc(n)}\">(kept text)</a>"); if (i.note.isNotEmpty()) page.append("<br>${esc(i.note)}"); if (i.ask.isNotEmpty()) page.append("<br><small>${esc(i.ask)} ${esc(i.answer)}</small>"); page.append("</li>") }; page.append("</ul>") }
         put("library.html") { page.toString().byteInputStream() } } }.isSuccess }; say(if (ok) "Everything is in that file now." else "The file could not be written.") }
 
-suspend fun Desk.bring(from: Uri) { val before = store.lib; val f = File(drafts(), "bring"); try {
-    val name = store.nameOf(from); var got = Importer.Found(); var zip: Zip? = null
-    val ok = withContext(Dispatchers.IO) { runCatching { activity.contentResolver.openInputStream(from)!!.use { i -> f.outputStream().use { i.copyTo(it) } }; val two = f.inputStream().use { it.readNBytes(2) }.decodeToString()
-        if (two == "PK") { val z = Zip(java.io.RandomAccessFile(f, "r").use { r -> r.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, r.length()) }); zip = z; val j = z.names.find { Regex("(^|/)library\\.json$").containsMatchIn(it) }; val other = z.names.filter { Regex("\\.(html?|csv|json|txt)$", RegexOption.IGNORE_CASE).containsMatchIn(it) && !it.endsWith("library.html") }; got = if (j != null) Importer.parse(z.text(j)) else Importer.Found(links = other.flatMap { Importer.parse(z.text(it)).links }) }
-        else { require(f.length() < 60_000_000) { "That file is too large." }; got = Importer.parse(f.readText()) } }.onFailure { e -> withContext(Dispatchers.Main) { say(e.message ?: "“$name” could not be opened.") } }.isSuccess }; if (!ok) return
-    val l = got.library; if (l != null) { store.set(merge(store.lib, l).tidy()); zip?.let { z -> withContext(Dispatchers.IO) { for (n in z.names) { val m = Regex("(?:^|/)files/([^/]+)/([^/]+)$").find(n) ?: continue; val i = l.items[m.groupValues[1]] ?: continue; if (!store.thing(i.id).exists()) runCatching { z.bytes(n)?.let { store.thing(i.id).writeBytes(it) } }; withContext(Dispatchers.Main) { looks.forget(i.id) } } } }; say("${count(l.shown.size, "thing")} joined with your library.") { store.set(before) } }
-    else if (got.links.isEmpty()) say("No links were found in that file.") else { val r = Importer.add(store.lib, got.links); if (r.added == 0) { say("You already have all of these."); return }; store.set(r.library); say("${count(r.added, "link")} brought along" + (if (r.skipped > 0) ", ${r.skipped} you already had" else "") + ". They return a few a day.") { store.set(before) } }
-} finally { withContext(Dispatchers.IO) { f.delete() } } }
+private val LIBRARY = Regex("(^|/)library\\.json$"); private val LISTS = Regex("\\.(html?|csv|json|txt)$", RegexOption.IGNORE_CASE); private val OWN = Regex("(?:^|/)(files|pages)/([^/]+?)(?:/([^/]+)|\\.(txt|json))$")
+/** Bookmarks, lists of links, or an archive of our own. What is in the archive lives again, also when it was deleted here since: words, files and kept pages. The way back takes away only what came with it. */
+suspend fun Desk.bring(from: Uri) { val f = File(store.coming, "bring"); try {
+    val name = store.nameOf(from); var got = Importer.Found(); var zip = false
+    val ok = withContext(Dispatchers.IO) { runCatching { activity.contentResolver.openInputStream(from)!!.use { i -> f.outputStream().use { i.copyTo(it) } }; zip = f.inputStream().use { it.read() == 0x50 && it.read() == 0x4b }
+        if (zip) ZipFile(f).use { z -> val text = { n: String -> z.getInputStream(z.getEntry(n)).use { Unpack.readText(ByteBuffer.wrap(it.readBytes())) } }; val names = z.entries().asSequence().map { it.name }.toList(); val j = names.find { LIBRARY.containsMatchIn(it) }; got = if (j != null) Importer.parse(text(j)) else Importer.Found(links = names.filter { LISTS.containsMatchIn(it) && !it.endsWith("library.html") }.flatMap { Importer.parse(text(it)).links }) }
+        else { if (f.length() > 60_000_000) throw Closed("That file is too large."); got = Importer.parse(f.readText()) } }.onFailure { e -> withContext(Dispatchers.Main) { say(if (noRoom(e)) "The phone has no room to open this archive." else if (e is Closed) e.message!! else "“$name” could not be opened.") } }.isSuccess }; if (!ok) return
+    val l = got.library; val was = store.lib
+    if (l != null) { val r = was.restore(l); val then = r.library.tidy(); store.set(then); var full = 0; var pages = 0; val files = ArrayList<String>()
+        if (zip) withContext(Dispatchers.IO) { ZipFile(f).use { z -> for (e in z.entries().asSequence().sortedByDescending { it.name.endsWith(".json") }) { val (box, id, file, end) = (OWN.find(e.name) ?: continue).destructured; if (then.items[id]?.del != 0L) continue; val to = if (box == "files" && file.isNotEmpty()) store.thing(id) else if (box == "pages" && end.isNotEmpty()) store.page(id) else continue; if (to.exists() && to.length() > 0) continue
+            runCatching { z.getInputStream(e).use { i -> if (file.isNotEmpty()) { writeWhole(to) { i.copyTo(it) }; files += id } else { val t = Importer.page(i.readBytes().decodeToString(), end == "json"); if (t.isNotBlank()) { writeWhole(to) { it.write(t.encodeToByteArray()) }; pages++ } } } }.onFailure { full++ } } } }
+        files.forEach { looks.drop(it) }; files.forEach { looks.ask(it) }; val n = r.added + r.revived; val undo = { store.set(store.lib.takeBack(was, then)) }
+        if (full > 0) say("${count(full, "file")} could not be taken over, most likely because the phone has no room. Everything else is here.", undo = undo.takeIf { n > 0 }) else if (n > 0) say("${count(n, "thing")} brought back" + (if (r.revived > 0) ", ${r.revived} of them from what you had deleted" else "") + ".", undo = undo) else say(if (files.size + pages > 0) "${count(files.size + pages, "file")} brought back." else "You already have all of this.") }
+    else if (got.links.isEmpty()) say("No links were found in that file.") else { val r = Importer.add(was, got.links); if (r.added == 0) { say("You already have all of these."); return }; val then = r.library; store.set(then); say("${count(r.added, "link")} brought along" + (if (r.skipped > 0) ", ${r.skipped} you already had" else "") + ". They return a few a day.") { store.set(store.lib.takeBack(was, then)) } }
+} finally { withContext(Dispatchers.IO + NonCancellable) { f.delete() } } }

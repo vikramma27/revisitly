@@ -144,7 +144,6 @@ object Unpack {
     }
     /** What is written in the cells of these tables: one row on each line. */
     fun wordsIn(all: List<Table>): String = all.joinToString("\n") { t -> t.rows.take(4000).joinToString("\n") { r -> r.filter { it.isNotEmpty() }.joinToString(" ") } }
-    fun wordsOf(blocks: List<Block>): String = blocks.map { x -> x.cells?.joinToString(" ") ?: bare(x.t) }.filter { it.isNotEmpty() }.joinToString("\n")
 
     private val SKIP = "script style noscript template svg math head nav footer aside form button select iframe object".split(' ').toSet(); private val BLOCK = "p div section article main header figure figcaption ul ol dl dt dd table tbody thead tr address center".split(' ').toSet()
     private val HEAD = Regex("h[1-6]"); private val AWAY = Regex("^(https?:|data:)")

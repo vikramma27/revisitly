@@ -3,6 +3,7 @@ package com.revisitly.app.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -19,9 +20,12 @@ import androidx.core.content.FileProvider
 import com.revisitly.app.Revisitly
 import com.revisitly.app.core.*
 import com.revisitly.app.world.Card
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import kotlin.math.min
 
 /** Over another app there is no world: the sheet folds into a flat paper bird, flies off, and the other app is back. */
@@ -39,7 +43,11 @@ class ShareDesk(app: Revisitly, activity: ComponentActivity) : Desk(app, activit
 
 // ---------- things that leave the app
 fun Desk.copy(text: String) = activity.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Revisitly", text))
-fun Desk.share(i: Item) { val a = activity; val send = Intent(Intent.ACTION_SEND)
-    if (i.kind == "file") { val f = File(File(a.cacheDir, "share").apply { mkdirs() }, i.file.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifEmpty { "file" }); if (runCatching { store.thing(i.id).copyTo(f, true) }.isFailure) { say("This file is on the device you saved it with."); return }; val u = FileProvider.getUriForFile(a, a.packageName + ".files", f); send.setType(a.contentResolver.getType(u) ?: "*/*").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); send.clipData = ClipData.newRawUri(null, u) }
+/** A copy with its own name, for another app. It is made beside the screen, for a film is large. null: there is none, and it was said why. */
+suspend fun Desk.lend(i: Item): Uri? { val from = store.thing(i.id); if (!from.exists()) { say("This file is on the device you saved it with."); return null }
+    val f = withContext(Dispatchers.IO) { val d = File(File(activity.cacheDir, "share"), from.name); val f = File(d, i.file.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifEmpty { "file" }); try { d.mkdirs(); if (f.length() != from.length()) from.copyTo(f, true); d.setLastModified(System.currentTimeMillis()); f } catch (e: IOException) { d.deleteRecursively(); null } }
+    if (f == null) say("The phone has no room to hand this file over."); return f?.let { FileProvider.getUriForFile(activity, activity.packageName + ".files", it) } }
+fun Desk.share(i: Item) { scope.launch { val send = Intent(Intent.ACTION_SEND)
+    if (i.kind == "file") { val u = lend(i) ?: return@launch; send.setType(activity.contentResolver.getType(u) ?: "*/*").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); send.clipData = ClipData.newRawUri(null, u) }
     else send.setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, i.title).putExtra(Intent.EXTRA_TEXT, i.url.ifEmpty { listOf(i.title, i.note).filter { it.isNotEmpty() }.distinct().joinToString("\n\n") })
-    a.startActivity(Intent.createChooser(send, null)) }
+    activity.startActivity(Intent.createChooser(send, null)) } }

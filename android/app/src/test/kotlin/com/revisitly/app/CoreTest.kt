@@ -72,6 +72,14 @@ class CoreTest {
         for (q in listOf("PS-007", "ps-007", "ps 007")) { assertEquals(q, "f5", hits(q).firstOrNull()); assertNull(q, Words.wish(q)); assertEquals("a page with $q", listOf("n"), hits(q, mapOf("n" to Words.bag("The support PS-007 carries\nthe hot leg.")))) }
         assertEquals(emptyList<String>(), hits("PS-999"))
     }
+    /** What was written beside a link, deep inside a long text or in a kept page of an archive is still there afterwards. */
+    @Test fun nothingGetsLost() {
+        assertEquals("why", Words.withWords("why", "")); assertEquals("beside", Words.withWords("", "beside")); assertEquals("beside\nwhy", Words.withWords("why", "beside")); assertEquals("why, and beside it", Words.withWords("why, and beside it", "beside"))
+        val long = (1..9000).joinToString(" ") { "word$it, and" }; assertEquals(Words.words(long).toSet(), Words.bag(long).lines().toSet()); assertEquals(18_000, Words.count(long)); val run = "a".repeat(20_000); assertTrue(Words.bag(run).lines().all { it.all { c -> c == 'a' } })
+        val f = File.createTempFile("pour", ".txt"); val p = com.revisitly.app.data.Pour(f, 5000); p.use { for (k in 1..2000) it.add("line $k\n") }; assertEquals(5000, p.letters); assertEquals(5000, f.readText().length); assertTrue(p.full && f.readText().startsWith(p.first.toString()) && p.first.length == 900); f.delete()
+        val i = Item("a", 1, title = "x"); assertEquals(0L, dayBefore(i)); assertEquals(500L, dayBefore(i.copy(returnAt = 500, t = mapOf("returnAt" to 9L)))); assertEquals(0L, dayBefore(i.copy(returnAt = 500, t = mapOf("returnAt" to 9L), log = listOf(Visit(10, 3)))))
+        assertEquals("one\ntwo", Importer.page("Title\nhttps://example.com\n\none\ntwo", false)); assertEquals("# Head\nplain words\n- point\n> said\n` a\n` b", Importer.page("""{"title":"T","by":"","blocks":[{"k":"h2","t":"Head"},{"k":"p","t":"plain\n words"},{"k":"li","t":"point"},{"k":"quote","t":"said"},{"k":"img","t":""},{"k":"code","t":"a\nb"}]}""", true))
+    }
     /** Nothing in a list, a message or on the home screen tells the word before the page is open. */
     @Test fun nothingIsGivenAway() {
         for (t in listOf("Por or para: para looks ahead, por looks back", "Quisiera is a polite quiero", "A swift sleeps in the air", "Ser is what something is, estar is how it is right now")) for (n in 0..4) { val i = Item("a", 1, kind = "note", title = t, log = List(n) { Visit(it + 1L, 3) }); val (a, b) = Words.gap(t, n)!!; val f = Words.fore(i)

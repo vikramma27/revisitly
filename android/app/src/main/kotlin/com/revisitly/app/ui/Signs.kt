@@ -1,10 +1,9 @@
 package com.revisitly.app.ui
 
-// Made from web/app/ui.js and web/world/glyph.js by tools/signs.py: the same signs in the browser and on the phone.
+// Made from web/app/dom.js and web/world/glyph.js by tools/signs.py: the same signs in the browser and on the phone.
 internal val LINES = mapOf(
     "peak" to "M2.500 19.500 9 7l4 7.500M10.500 19.500 16 10l5.500 9.500z",
     "bell" to "M5.500 17h13l-2-2.500V10L14 6h-4L7.500 10v4.500zM10.500 20h3M12 6V3.500",
-    "play" to "M7 4.500l13 7.500-13 7.500z", "pause" to "M7 5v14M17 5v14", "mark" to "M7 3.500h10V20l-5-4.500L7 20z", "list" to "M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h11", "mic" to "M9.500 4.500h5v9h-5zM5.500 11.500v2l3 4h7l3-4v-2M12 17.500V21", "photo" to "M4 7h4l1.500-2.500h5L16 7h4v12H4zM12 9.500l3 1.500v3l-3 1.500-3-1.500v-3z", "paste" to "M6 5.500h12V20H6zM9 3.500h6v4H9zM9 12h6M9 15.500h4", "stop" to "M7 7h10v10H7z", "gone" to "M4 7l6 1 2 8 2-8 6-1-6 5-2 8-2-8z", "hazy" to "M3 9.500l4-2 5 2 5-2 4 2M3 14.500l4-2 5 2 5-2 4 2", "clear" to "M3 18L14 7M14 7H8M14 7v6M19 3v4M17 5h4", "table" to "M4 5h16v14H4zM4 9.700h16M4 14.300h16M10 5v14", "filter" to "M4 6h16M7 12h10M10 18h4",
     "today" to "M3 17.5h18M6.5 17.5a5.5 5.5 0 0 1 11 0M12 5.5v3M4.6 9.6l2 2M19.4 9.6l-2 2M7 21h10",
     "library" to "M4 5.5h7l2 2.5h7v12H4zM4 11.5h16M15 8v3.5",
     "plus" to "M12 5v14M5 12h14",
@@ -22,6 +21,20 @@ internal val LINES = mapOf(
     "pdf" to "M6 3.500h8l4.500 4.500v12.500H6zM14 3.500V8h4.500M9 12.500h6M9 16h6",
     "audio" to "M5 10v4M9 7v10M13 4.500v15M17 8v8M20.500 10.500v3",
     "page" to "M4 5h16v14H4zM4 9h16M7.500 12.500h9M7.500 15.500h6",
+    "play" to "M7 4.500l13 7.500-13 7.500z",
+    "whole" to "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
+    "pause" to "M7 5v14M17 5v14",
+    "mark" to "M7 3.500h10V20l-5-4.500L7 20z",
+    "list" to "M4 6h2M9 6h11M4 12h2M9 12h11M4 18h2M9 18h11",
+    "mic" to "M9.500 4.500h5v9h-5zM5.500 11.500v2l3 4h7l3-4v-2M12 17.500V21",
+    "photo" to "M4 7h4l1.500-2.500h5L16 7h4v12H4zM12 9.500l3 1.500v3l-3 1.500-3-1.500v-3z",
+    "paste" to "M6 5.500h12V20H6zM9 3.500h6v4H9zM9 12h6M9 15.500h4",
+    "stop" to "M7 7h10v10H7z",
+    "gone" to "M4 7l6 1 2 8 2-8 6-1-6 5-2 8-2-8z",
+    "hazy" to "M3 9.500l4-2 5 2 5-2 4 2M3 14.500l4-2 5 2 5-2 4 2",
+    "clear" to "M3 18L14 7M14 7H8M14 7v6M19 3v4M17 5h4",
+    "table" to "M4 5h16v14H4zM4 9.700h16M4 14.300h16M10 5v14",
+    "filter" to "M4 6h16M7 12h10M10 18h4",
     "more" to "M5 11h2v2H5zM11 11h2v2h-2zM17 11h2v2h-2z",
     "edit" to "M5 19l1-4.500L16 4.500l3.500 3.500-10 10zM13.500 7l3.500 3.500",
     "trash" to "M5 7h14M9.500 7V4.500h5V7M7 7l1 12.500h8L17 7",

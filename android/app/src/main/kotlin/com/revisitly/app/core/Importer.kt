@@ -1,6 +1,6 @@
 package com.revisitly.app.core
 
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.*
 import java.time.*
 import java.util.Locale
 
@@ -39,6 +39,10 @@ object Importer {
                 Link(Words.cleanUrl(c(u)), c(ti).strip(), c(n).strip(), c(g).split('|', ',').map { it.strip() }.filter { it.isNotEmpty() }, time(c(d)), c(f).replace(Regex("^(unread|archive|unsorted)$", RegexOption.IGNORE_CASE), "").split('/').last().strip()) }.filter { it.url.isNotEmpty() }) }
         return Found(links = Regex("https?://[^$WS<>\"]+", RegexOption.IGNORE_CASE).findAll(t).map { Link(Words.cleanUrl(it.value.replace(Regex("[).,;]+$"), ""))) }.filter { it.url.isNotEmpty() }.toList())
     }
+
+    /** A kept page out of an archive, the way this phone keeps pages: one piece on each line, a sign in front says what it is. As words (three lines above them say which page it is) or, from a browser, in blocks. */
+    fun page(text: String, blocks: Boolean): String { if (!blocks) return text.split('\n').drop(3).joinToString("\n"); val list = (Json.parseToJsonElement(text) as? JsonObject)?.get("blocks") as? JsonArray ?: return ""
+        return list.mapNotNull { e -> val o = e as? JsonObject ?: return@mapNotNull null; val s = { k: String -> (o[k] as? JsonPrimitive)?.contentOrNull.orEmpty() }; val t = Unpack.bare(s("t")); val line = t.replace(WHITE, " ").trim(); when (s("k")) { "h1", "h2", "h3", "h4" -> "# $line"; "li" -> "- $line"; "quote" -> "> $line"; "code" -> t.lines().joinToString("\n") { "` $it" }; "img" -> null; "row" -> (o["cells"] as? JsonArray).orEmpty().joinToString(" · ") { (it as? JsonPrimitive)?.contentOrNull.orEmpty() }; else -> line } }.joinToString("\n") }
 
     /** Known pages are skipped; the new ones return spread over the coming weeks, not all tomorrow. */
     fun add(lib: Library, links: List<Link>, now: Long = System.currentTimeMillis(), fallback: String = "Brought along"): Added {

@@ -29,9 +29,13 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import com.revisitly.app.core.Item
+import com.revisitly.app.core.newId
+import com.revisitly.app.data.Aside
 import com.revisitly.app.data.Known
+import com.revisitly.app.data.Pick
 import com.revisitly.app.world.*
 import kotlinx.coroutines.*
+import java.io.IOException
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -60,7 +64,7 @@ private enum class Act { DARK, KEEP, LOST, RISE, BACK, FIRST, FLYING, TOMORROW, 
                 Act.KEEP -> Told { Say("You save things to keep them."); Btn("Skip", kind = Kind.TEXT, onClick = end) }
                 Act.LOST -> Told { Say("And never see them again."); Btn("Skip", kind = Kind.TEXT, onClick = end) }
                 Act.BACK -> Told { Say("Here, everything ", "comes back."); Lead("Whatever you save folds into a paper bird, flies off, and returns just before you would forget it."); Spacer(Modifier.height(4.dp)); Btn("Let one fly", Modifier.widthIn(min = 220.dp), Kind.MAIN, dye = VERMILION) { nav.play("tap"); world.go("today", speed = 1.5); act = Act.FIRST }; Btn("I know my way around", kind = Kind.TEXT, onClick = end) }
-                Act.FIRST -> First(nav, { world.go("start", speed = 1.2); act = Act.HOUR }) { text, d, card -> act = Act.FLYING; scope.launch { val t = nav.store.lib.shownTopics.firstOrNull() ?: nav.store.addTopic("My first topic", 0); val i = nav.keep(text, d, "", "", t.id); world.setBirds(world.flock.birds.map { BirdOf(it.id, it.paper, 1.0, it.group) } + BirdOf(i.id, t.paper, 1.0, 0)); val fly = launch { world.fold(card, i.id, How.SOAR) { nav.creasing(it) } }; withTimeoutOrNull(2700) { fly.join() }; delay(250); nav.play("clear"); world.go("start", speed = 1.2); act = Act.TOMORROW } }
+                Act.FIRST -> First(nav, { world.go("start", speed = 1.2); act = Act.HOUR }) { text, d, card -> act = Act.FLYING; scope.launch { val t = nav.store.lib.shownTopics.firstOrNull() ?: nav.store.addTopic("My first topic", 0); val i = try { nav.keep(text, d, "", if (d != null) text else "", t.id) } catch (e: IOException) { nav.say("The phone has no room for this file."); act = Act.FIRST; return@launch }; world.setBirds(world.flock.birds.map { BirdOf(it.id, it.paper, 1.0, it.group) } + BirdOf(i.id, t.paper, 1.0, 0)); val fly = launch { world.fold(card, i.id, How.SOAR) { nav.creasing(it) } }; withTimeoutOrNull(2700) { fly.join() }; delay(250); nav.play("clear"); world.go("start", speed = 1.2); act = Act.TOMORROW } }
                 Act.TOMORROW -> Told { Say("It will be back ", "tomorrow."); Lead("Then you say how well you remembered. The better you did, the farther it may fly: over the next ridge, to next week, next month, next season."); Spacer(Modifier.height(4.dp)); Btn("Good", Modifier.widthIn(min = 220.dp), Kind.MAIN, dye = VERMILION) { act = Act.HOUR } }
                 Act.HOUR -> Hour(nav) { scope.launch { app.held = null; app.sync.look(); if (app.sync.possible) act = Act.ACCOUNT else end() } }
                 Act.ACCOUNT -> Told { Say("One library on ", "all your devices?"); Lead("It is kept in a hidden folder of your own Google Drive. Nobody else can see it, we neither."); Spacer(Modifier.height(4.dp)); Btn("Continue with Google", Modifier.widthIn(min = 220.dp), Kind.MAIN, dye = VERMILION) { scope.launch { if (app.sync.signIn(nav.activity)) end() } }; Btn("Only on this phone", kind = Kind.TEXT, onClick = end) }
@@ -74,14 +78,14 @@ private fun Modifier.dusk(x: Float, y: Float, across: Float, along: Float) = dra
 @Composable private fun Say(light: String, strong: String = "") = BasicText(buildAnnotatedString { if (strong.isEmpty()) append(light) else { withStyle(SpanStyle(fontWeight = FontWeight(300))) { append(light) }; append(strong) } }, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, type(big(46f), 620, cut = true).copy(shadow = Shadow(Color(0x66041418), Offset(0f, 2f), 18f)))
 
 /** The first page: one thing somebody would like to remember. */
-@Composable private fun First(nav: Nav, later: () -> Unit, fold: (String, Draft?, Card) -> Unit) { var text by rememberSaveable { mutableStateOf("") }; var file by remember { mutableStateOf<Draft?>(null) }; var card by remember { mutableStateOf(Card(0.0, 0.0, 1.0, 1.0)) }; val scope = rememberCoroutineScope(); val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) scope.launch { file = nav.draft(u) } }; val l = look
+@Composable private fun First(nav: Nav, later: () -> Unit, fold: (String, Draft?, Card) -> Unit) { var text by rememberSaveable { mutableStateOf("") }; var file by remember { mutableStateOf<Draft?>(null) }; var card by remember { mutableStateOf(Card(0.0, 0.0, 1.0, 1.0)) }; val scope = rememberCoroutineScope(); val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) scope.launch { var full = false; val got = nav.draft(u) { full = true }; if (got != null) { file?.file?.delete(); file = got } else nav.say(if (full) "The phone has no room for this file." else "This file could not be read.") } }; val l = look
     val low = ROOM.current.low; val typing = tight(); val f = file
-    val ask: @Composable () -> Unit = { if (!typing) H("What is one thing you would like to remember?", size = if (low) 25f else 30f); if (f != null) T(f.name, weight = 600) else Field(text, { text = it }, "One thing you would like to remember", "A link, or a thought in your own words", show = false, least = if (low) 1 else 2, most = 7) }
+    val ask: @Composable () -> Unit = { if (!typing) H("What is one thing you would like to remember?", size = if (low) 25f else 30f); if (f != null) Column { T(f.name, weight = 600, own = true); Link("Take it out") { file = null; f.file.delete() } }; Field(text, { text = it }, if (f != null) "Why keep it?" else "One thing you would like to remember", if (f != null) "One line helps you later" else "A link, or a thought in your own words", show = f != null, least = if (low || f != null) 1 else 2, most = 7, style = type(own = true)) }
     val acts: @Composable () -> Unit = { Btn("Fold it", Modifier.fillMaxWidth(), Kind.MAIN, enabled = text.isNotBlank() || f != null) { fold(text, f, card) }; if (!typing || !low) Btn("A photo or a file", Modifier.fillMaxWidth(), sign = "file") { runCatching { pick.launch(arrayOf("*/*")) } } }
     Column(Modifier.fillMaxSize().statusBarsPadding().sides().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = if (typing) 4.dp else if (low) 10.dp else 70.dp), Arrangement.spacedBy(14.dp)) {
         Dyed(0) { Column(Modifier.widthIn(max = if (low) 760.dp else 560.dp).fillMaxWidth().onGloballyPositioned { val r = it.boundsInRoot(); card = Card(r.left.toDouble(), r.top.toDouble(), r.width.toDouble(), maxOf(r.height, if (low) 0f else r.width * 1.2f).toDouble()) }.clip(PEAK).background(Brush.verticalGradient(listOf(lerp(l.paper, Color(0xFF143438), .07f), l.paper), 0f, 260f)).background(l.paper.copy(alpha = .2f)).padding(24.dp, if (low) 28.dp else 38.dp, 24.dp, if (low) 18.dp else 24.dp), Arrangement.spacedBy(20.dp)) {
             if (low) Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) { Column(Modifier.weight(1.25f), Arrangement.spacedBy(8.dp)) { ask() }; Column(Modifier.weight(1f), Arrangement.spacedBy(10.dp)) { acts() } } else { ask(); acts() } } }
-        CompositionLocalProvider(LocalLook provides lookAt(1f)) { Btn("Later", kind = Kind.TEXT, onClick = later) }
+        CompositionLocalProvider(LocalLook provides lookAt(1f)) { Btn("Later", kind = Kind.TEXT) { nav.store.begun.put(Aside(newId(), if (f == null) text else "", note = if (f != null) text else "", files = listOfNotNull(f?.let { Pick(it.file.name, it.name) }))); later() } }
     } }
 /** The hour of the call: the sun is moved, and the light over the mountains goes with it. */
 @Composable private fun Hour(nav: Nav, done: () -> Unit) { var at by rememberSaveable { mutableIntStateOf(480) }; val call = rememberCall(nav, done); LaunchedEffect(at) { nav.app.held = at / 60.0 }
