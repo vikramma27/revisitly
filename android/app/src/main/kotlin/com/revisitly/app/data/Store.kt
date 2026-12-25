@@ -120,7 +120,7 @@ class Store(private val c: Context, val scope: CoroutineScope) {
 /** All that waits to be saved, the newest last. It is written down, so that it is still there when the app was ended in between. */
 class Begun(private val dir: File, private val scope: CoroutineScope) {
     private val file = File(dir, "begun.json"); private val json = Json { ignoreUnknownKeys = true }; private val one = Mutex()
-    private var all: List<Aside> = runCatching { json.decodeFromString<List<Aside>>(file.readText()) }.getOrDefault(emptyList()).map { a -> a.copy(files = a.files.filter { File(dir, it.file).exists() }) }.filter { !it.blank }
+    private var all: List<Aside> = runCatching { json.decodeFromString<List<Aside>>(file.readText()) }.getOrDefault(emptyList()).map { a -> a.copy(files = a.files.filter { File(dir, it.file).length() > 0 }) }.filter { !it.blank }
     /** Saved in this run of the app, though the library with it could not be written down yet. If the app ends before that, it is offered once more. */
     val over = HashSet<String>()
     val last get() = all.lastOrNull { it.id !in over }
