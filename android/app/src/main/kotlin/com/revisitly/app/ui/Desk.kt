@@ -67,7 +67,7 @@ open class Desk(val app: Revisitly, val activity: ComponentActivity) {
     }
 }
 /** Reaches out to both edges of the paper, over the margin of 24 dp. */
-fun Modifier.wide(side: Dp = 24.dp) = layout { m, c -> val s = side.roundToPx(); val p = m.measure(c.copy(minWidth = 0, maxWidth = if (c.hasBoundedWidth) c.maxWidth + 2 * s else c.maxWidth)); layout(p.width - 2 * s, p.height) { p.place(-s, 0) } }
+fun Modifier.wide(side: Dp = 24.dp) = layout { m, c -> val s = side.roundToPx(); val p = m.measure(c.copy(minWidth = if (c.hasFixedWidth) c.maxWidth + 2 * s else 0, maxWidth = if (c.hasBoundedWidth) c.maxWidth + 2 * s else c.maxWidth)); layout(p.width - 2 * s, p.height) { p.place(-s, 0) } }
 
 /** The cover of a thing. It is drawn beside the screen and again when more is known. [bare]: its title stands beside it. */
 @Composable fun Cover(desk: Desk, i: Item, size: Dp, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop, align: Alignment = Alignment.TopCenter, bare: Boolean = false, least: Double = 0.0) {

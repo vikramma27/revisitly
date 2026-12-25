@@ -51,11 +51,21 @@ function near(a, b, max) { // letters wrong, missing, too many or swapped
   return p[b.length] <= max;
 }
 /** Every word has to be found somewhere; small slips of the finger are forgiven. extra(id): more text of a thing (a kept copy of the page). */
-export function search(query, items, topicName, extra, keep) {
+/** Every word of a long text once, one on each line: what `search` looks through instead of the text. */
+export const bag = text => { const all = new Set(); for (let a = 0; a < text.length;) { let b = Math.min(text.length, a + 8192); while (b < text.length && b > a + 4096 && !/\s/.test(text[b])) b--; for (const w of words(text.slice(a, b))) all.add(w); a = b; } return [...all].join('\n'); };
+const letters = (s, a, b) => { let m = 0; for (let i = a; i < b; i++) m |= 1 << (s.charCodeAt(i) & 31); return m; }, bits = n => { let k = 0; while (n) { n &= n - 1; k++; } return k; };
+/** How well a word is met by the words of a bag. Slips of the finger are looked for only when nothing better is known. */
+function within(w, b, known) {
+  if (!b) return 0; let top = 0;
+  for (let k = b.indexOf(w); k >= 0; k = b.indexOf(w, k + 1)) { const e = k + w.length; if (!k || b[k - 1] === '\n') { if (e === b.length || b[e] === '\n') return 1; top = .85; } else if (w.length > 2 && top < .55) top = .55; }
+  if (top || known >= .35 || w.length < 4) return top; const most = w.length > 7 ? 2 : 1, mine = letters(w, 0, w.length);
+  for (let a = 0; a < b.length;) { let e = b.indexOf('\n', a); if (e < 0) e = b.length; const z = e - a > w.length + 1 ? a + w.length : e; if (z - a >= w.length - most && bits(mine ^ letters(b, a, z)) <= 2 * most && near(w, b.slice(a, z), most)) return .35; a = e + 1; } return 0;
+}
+export function search(query, items, topicName, extra, keep, inside) {
   const q = words(query); if (!q.length) return [];
   return items.map(i => {
     if (keep && !keep(i)) return null; const fields = [[i.title, 5], [i.tags.join(' '), 4], [topicName(i.topic), 3], [i.note + ' ' + i.ask + ' ' + i.answer, 2], [i.gist, 2], [site(i.url) + ' ' + i.file + ' ' + (i.by ?? ''), 2], [(i.marks ?? []).filter(m => !m[3]).map(m => m[2]).join(' '), 2], [(i.text ?? '') + ' ' + (extra?.(i.id) ?? ''), 1]].map(([s, k]) => [words(s), k]); let sum = 0;
-    for (const w of q) { let best = 0; for (const [ws, k] of fields) for (const x of ws) { const m = x === w ? 1 : x.startsWith(w) ? .85 : w.length > 2 && x.includes(w) ? .55 : w.length > 3 && near(w, x.length > w.length + 1 ? x.slice(0, w.length) : x, w.length > 7 ? 2 : 1) ? .35 : 0; if (m * k > best) best = m * k; } if (!best) return null; sum += best; }
+    for (const w of q) { let best = 0; for (const [ws, k] of fields) for (const x of ws) { const m = x === w ? 1 : x.startsWith(w) ? .85 : w.length > 2 && x.includes(w) ? .55 : w.length > 3 && near(w, x.length > w.length + 1 ? x.slice(0, w.length) : x, w.length > 7 ? 2 : 1) ? .35 : 0; if (m * k > best) best = m * k; } if (best < 1 && inside) best = Math.max(best, within(w, inside(i.id), best)); if (!best) return null; sum += best; }
     return { i, score: sum / q.length };
   }).filter(Boolean).sort((a, b) => b.score - a.score || b.i.at - a.i.at).map(x => x.i);
 }

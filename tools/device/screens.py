@@ -36,6 +36,9 @@ def scroll(n=1):
 def write(text): sh('input text ' + "'" + text.replace(' ', '%s') + "'")
 def go(to, id='', pause=3.0): sh(f'am start -n {MAIN} --es go {to}' + (f' --es id {id}' if id else '')); time.sleep(pause)
 def memory(name): t = sh('dumpsys meminfo ' + APP); keep('memory-' + name + '.txt', t); m = re.search(r'TOTAL PSS:\s+(\d+)', t); g = re.search(r'Graphics:\s+(\d+)', t); note(f'memory {name}: {int(m[1]) // 1024 if m else "?"} MB, of it for pictures {int(g[1]) // 1024 if g else "?"} MB')
+def tidy(name):
+    """What stays when the system collects what nobody needs any more, and which pictures are held."""
+    pid = sh('pidof ' + APP, ok=False); sh(f'kill -10 {pid}', ok=False); time.sleep(2.5); memory(name + ', tidied up'); keep('bitmaps-' + name + '.txt', sh(f'am dumpbitmaps {pid}', ok=False))
 def busy(name):
     pid = sh('pidof ' + APP, ok=False); l = [x for x in sh(f'top -b -n 2 -d 5 -p {pid}', ok=False).splitlines() if pid and x.strip().startswith(pid)]; note(f'chip {name}: {l[-1].split()[8] if l else "?"} % of one core over 5 s')
 facts = []
@@ -81,16 +84,16 @@ def minute():
     if not wait('Good', 25): wrong.append('It never said that the bird is back tomorrow.')
     shot('tomorrow'); tap('Good'); wait('At ', 10); time.sleep(.8); shot('hour'); sh('input swipe 360 640 560 560 700'); time.sleep(.8); shot('hour-moved'); tap('At ', need=False) ; time.sleep(1.5); shot('hour-asked'); tap('Allow', 6, need=False); time.sleep(3); shot('today-first'); memory('after the first minute')
 def rooms():
-    seed(); note(f'start with a library: {start(9)} ms'); shot('today'); memory('today'); time.sleep(18); shot('today-asleep'); busy('while everybody sits'); memory('asleep')
+    seed(); note(f'start with a library: {start(9)} ms'); shot('today'); memory('today'); tidy('today'); time.sleep(18); shot('today-asleep'); busy('while everybody sits'); memory('asleep')
     go('library'); shot('library'); scroll(); shot('library-down'); go('topic', 't0'); shot('topic'); scroll(); shot('topic-down'); go('item', 'i3'); shot('item'); scroll(); shot('item-down'); scroll(2); shot('item-end')
     go('item', 'i4'); shot('thought'); 
-    if not find('Turn it over'): scroll()
-    if tap('Turn it over'): shot('turning'); time.sleep(1.4); shot('item-back'); sh('input keyevent BACK'); time.sleep(1.4); shot('item-front-again')
+    if not find('On the back'): scroll()
+    if tap('On the back'): shot('turning'); time.sleep(1.4); shot('item-back'); sh('input keyevent BACK'); time.sleep(1.4); shot('item-front-again')
     if not find('Origami'): go('item', 'i0')
     go('search'); shot('search'); e = next((x for x in tree() if 'EditText' in x.get('class', '')), None)
     if e: x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(.8); write('pipe'); time.sleep(2.5); shot('search-pipe')
     else: wrong.append('The search has no field.')
-    sh('input keyevent BACK'); go('you'); shot('you'); scroll(); shot('you-down'); scroll(3); shot('you-end'); keep('pictures.txt', sh('dumpsys gfxinfo ' + APP)); memory('after all rooms')
+    sh('input keyevent BACK'); go('you'); shot('you'); scroll(); shot('you-down'); scroll(3); shot('you-end'); keep('pictures.txt', sh('dumpsys gfxinfo ' + APP)); memory('after all rooms'); tidy('after all rooms')
     sky('night'); start(9); shot('night-today'); go('library'); shot('night-library'); go('item', 'i3'); shot('night-item'); go('you'); shot('night-you')
     sh('settings put system font_scale 1.3'); start(6); go('today'); shot('large-today'); go('item', 'i3'); shot('large-item'); go('library'); shot('large-library'); sh('settings put system font_scale 1.0')
     sh('wm size 1560x720'); time.sleep(5); go('today'); shot('wide-today'); go('library'); shot('wide-library'); sh('wm size reset')
@@ -115,7 +118,7 @@ def hands():
     for k in range(6): shot(f'save-fold-{k}')
     time.sleep(3); shot('saved')
     go('save', pause=2.5); write('https://en.wikipedia.org/wiki/Swift'); time.sleep(7); shot('save-link'); sh('input keyevent BACK'); time.sleep(1); shot('save-link-all'); tap('Fold it and let it fly'); time.sleep(5)
-    sh('input keyevent HOME'); time.sleep(2); memory('away'); sh(f"am start -n {SHARE} -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' --es android.intent.extra.SUBJECT 'Big\\ Buck\\ Bunny'"); time.sleep(7); shot('share-link'); sh('input keyevent BACK'); time.sleep(1.5); shot('share-link-all'); tap('Fold it and let it fly')
+    sh('input keyevent HOME'); time.sleep(2); memory('away'); sh(f"am start -n {SHARE} -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' --es android.intent.extra.SUBJECT 'Big\\ Buck\\ Bunny'"); time.sleep(7); shot('share-link'); tap('Fold it and let it fly')
     for k in range(4): shot(f'share-fly-{k}')
     sh(f'cp {HOME}files/library.json {HOME}cache/x; true'); adb('push', THINGS + 'manual.pdf', HOME + 'cache/manual.pdf'); sh(f'chown $(stat -c %U:%G {HOME}) {HOME}cache/manual.pdf {HOME}cache/x; restorecon -R {HOME}cache'); time.sleep(2)
     sh(f'am start -n {SHARE} -a android.intent.action.SEND -t application/pdf --eu android.intent.extra.STREAM file://{HOME}cache/manual.pdf'); time.sleep(5); shot('share-pdf'); tap('Fold it and let it fly'); time.sleep(5); kept = sh(f'cat {HOME}files/library.json')

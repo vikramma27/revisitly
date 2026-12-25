@@ -37,12 +37,16 @@ class Looks(private val c: Context, private val store: Store, private val reader
     private val small = object : LruCache<String, Bitmap>(max(6, (c.getSystemService(ActivityManager::class.java).memoryClass / 14)) * 1_000_000) { override fun sizeOf(k: String, b: Bitmap) = b.allocationByteCount }
     private fun safe(id: String) = id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(80).ifEmpty { "x" }
     private fun picture(id: String) = File(dir, safe(id) + ".webp"); private fun facts(id: String) = File(dir, safe(id) + ".json"); fun words(id: String) = File(dir, safe(id) + ".txt")
+    /** The whole text kept for a thing: from its file, or the copy of its page. */
+    fun text(id: String): File? = listOf(words(id), store.page(id)).firstOrNull { it.exists() && it.length() > 0 }
+    /** The different words of that text. Made once, so that a search need not read everything again. */
+    fun bag(id: String): String? = runCatching { val from = text(id) ?: return null; val f = File(dir, safe(id) + ".bag"); if (f.exists() && f.lastModified() >= from.lastModified()) f.readText() else Words.bag(from.readText()).also { f.writeText(it) } }.getOrNull()
     /** Memory is needed elsewhere: the small pictures go, they are drawn again when somebody looks. */
     fun trim() = small.evictAll()
 
     fun ask(id: String) { if (!asked.add(id)) return; store.scope.launch { two.withPermit { val i = store.lib.items[id] ?: return@withPermit; val old = withContext(Dispatchers.IO) { runCatching { json.decodeFromString<Known>(facts(id).readText()) }.getOrNull() }; if (old != null && old.v == 1 && (old.again == 0L || old.again > System.currentTimeMillis())) known[id] = old else gather(i); onLook?.invoke(id) } } }
     fun forget(id: String) { asked -= id; known -= id; small.snapshot().keys.filter { it.startsWith("$id ") }.forEach { small.remove(it) } }
-    fun drop(id: String) { forget(id); picture(id).delete(); facts(id).delete(); words(id).delete() }
+    fun drop(id: String) { forget(id); picture(id).delete(); facts(id).delete(); words(id).delete(); File(dir, safe(id) + ".bag").delete() }
 
     // ---------- small pictures
     private fun open(id: String, most: Int): Bitmap? { val f = picture(id); if (!f.exists()) return null; val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(f.path, o); var n = 1; while (max(o.outWidth, o.outHeight) / (n * 2) >= most) n *= 2; return BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = n }) }
@@ -61,7 +65,7 @@ class Looks(private val c: Context, private val store: Store, private val reader
     suspend fun adopt(id: String, f: Found) { withContext(Dispatchers.IO) { f.picture?.let { b -> picture(id).outputStream().use { b.compress(if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP, 84, it) } }; if (f.words.isNotEmpty()) words(id).writeText(f.words.take(400_000)); facts(id).writeText(json.encodeToString(f.known)) }; asked += id; known[id] = f.known; onLook?.invoke(id); fill(id, f) }
     private fun fill(id: String, f: Found) { val i = store.item(id) ?: return; val k = f.known; val mins = if (k.secs > 0) max(1, (k.secs / 60).roundToInt()) else if (f.words.isNotEmpty()) Words.minutes(f.words) else if (k.pages > 0) k.pages * 2 else 0; val guess = Words.titleFrom(i.url)
         store.edit(id) { copy(mins = if (this.mins == 0) min(mins, 600) else this.mins, by = this.by.ifEmpty { k.by.take(120) }, gist = this.gist.ifEmpty { k.about.take(600) }, title = if (kind == "link" && k.title.isNotBlank() && (title.isBlank() || title == guess)) k.title.take(300) else title) } }
-    suspend fun gather(i: Item, file: File? = null) { val f = find(i, file ?: store.thing(i.id)); adopt(i.id, f) }
+    suspend fun gather(i: Item, file: File? = null) { val f = find(i, file ?: store.thing(i.id)); adopt(i.id, f); f.picture?.recycle() }
     suspend fun find(i: Item, file: File): Found = withContext(Dispatchers.IO) {
         try { when (i.kind) { "file" -> if (!file.exists()) Found(Known(away = true), null, "") else ofFile(i, file); "link" -> ofLink(i); else -> Found(Known(), null, "") } }
         catch (e: CancellationException) { throw e } catch (e: Throwable) { Found(Known(again = if (i.kind == "link") System.currentTimeMillis() + Schedule.DAY else 0), null, "") }
@@ -70,7 +74,7 @@ class Looks(private val c: Context, private val store: Store, private val reader
     private fun Known.with(b: Bitmap?) = if (b == null) this else copy(picture = true, pw = b.width, ph = b.height)
 
     private suspend fun ofFile(i: Item, f: File): Found = when (val kind = Kinds.sort(i)) {
-        "picture" -> { val b = decode(f, 1200); val seen = b?.let { Seeing.read(it) }.orEmpty(); val s = b?.let { shrink(it) }; Found(Known().with(s), s, seen) }
+        "picture" -> { val b = decode(f, 1200); val seen = b?.let { Seeing.read(it) }.orEmpty(); val s = b?.let { shrink(it) }; if (s !== b) b?.recycle(); Found(Known().with(s), s, seen) }
         "video", "audio" -> { val m = MediaMetadataRetriever(); try { m.setDataSource(f.path); val secs = (m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0) / 1000.0; val by = m.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST).orEmpty()
             val b = if (kind == "video") m.getScaledFrameAtTime((min(secs * .12, 8.0) * 1e6).toLong(), MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 960, 960) else m.embeddedPicture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.let { shrink(it) }; Found(Known(secs = secs, by = by, wave = if (kind == "audio") wave(f, secs) else emptyList()).with(b), b, "") } finally { m.release() } }
         "pdf" -> pdf(f)

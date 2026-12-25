@@ -75,13 +75,13 @@ val WIDE = compositionLocalOf { false }
 @Composable fun Shell(nav: Nav) {
     val p = nav.store.prefs; val night by animateFloatAsState(if (nav.app.night) 1f else 0f, tween(if (nav.still) 1 else 700), label = "night")
     CompositionLocalProvider(LocalLook provides lookAt(night)) { BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); nav.world.hurry() } }) {
-        val wide = maxWidth >= 840.dp; SideEffect { nav.world.offset = if (wide) .2 else 0.0; nav.world.places = if (wide) LOW else PLACES; nav.world.still = nav.still }
+        val wide = maxWidth >= 840.dp || maxWidth > maxHeight && maxHeight < 480.dp; val step = min(94.dp, (maxHeight - 20.dp) / 5); SideEffect { nav.world.offset = if (wide) .2 else 0.0; nav.world.places = if (wide) LOW else PLACES; nav.world.still = nav.still }
         LaunchedEffect(nav.app.hour) { nav.world.setHour(nav.app.hour) }; LaunchedEffect(nav.store.lib, nav.app.minute, p.started) { if (nav.store.ready && p.started) nav.birds() }; LaunchedEffect(nav.store.trouble) { nav.store.trouble?.let { nav.say(it); nav.store.trouble = null } }
         CompositionLocalProvider(WIDE provides wide) {
             if (!nav.store.ready) return@CompositionLocalProvider
             if (!p.started) Start(nav) else {
                 val aside by animateFloatAsState(if (nav.visiting != null) 1f else 0f, tween(if (nav.still) 1 else 300), label = "aside")
-                if (aside < 1f) { Pages(nav, { aside }, wide); Bar(nav, { aside }, wide) }; nav.visiting?.let { v -> key(v) { Visit(nav, v) } }
+                if (aside < 1f) { Pages(nav, { aside }, wide); Bar(nav, { aside }, wide, step) }; nav.visiting?.let { v -> key(v) { Visit(nav, v) } }
             }
             nav.reading?.let { r -> key(r) { Reader(nav, r) } }; Sheets(nav); Saying(nav, p.started && nav.visiting == null && nav.reading == null && !wide)
         }
@@ -123,7 +123,7 @@ class Edge(val tall: Dp = 118.dp, val seed: Int = 5, val number: String = "", va
     val crest = { if (state.firstVisibleItemIndex == 0) (skyH - state.firstVisibleItemScrollOffset).toFloat() else -1e5f }
     var told by remember { mutableIntStateOf(-1) }; val head = WindowInsets.statusBars.getTop(density) + with(density) { (if (wide) 34.dp else 14.dp).roundToPx() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val w = maxWidth; val tall = constraints.maxHeight; val rim = remember(w, edge.tall, edge.seed, edge.number, edge.back, edge.tone, l.lamp) { Rim(w.value.toDouble(), edge.tall.value.toDouble(), edge.seed, edge.number, edge.back, l.lamp, density.density.toDouble(), edge.tone) }; val picture = remember(rim) { rim.picture.asImageBitmap() }
+        val low = maxHeight < 480.dp; val skyMin = if (low) min(skyMin, maxHeight * .46f) else skyMin; val w = maxWidth; val tall = constraints.maxHeight; val rim = remember(w, edge.tall, edge.seed, edge.number, edge.back, edge.tone, l.lamp) { Rim(w.value.toDouble(), edge.tall.value.toDouble(), edge.seed, edge.number, edge.back, l.lamp, density.density.toDouble(), edge.tone) }; val picture = remember(rim) { rim.picture.asImageBitmap() }
         if (c.here) {
             LaunchedEffect(nav.visiting == null, told, words, head) { if (nav.visiting != null || told < 0) return@LaunchedEffect; nav.clear = if (words) head + told + with(density) { 22.dp.roundToPx() } else 0; nav.world.go(nav.route.name, clear = nav.clear.toDouble()) }
             // Only on this paper does a sheet that folds throw a shadow.
@@ -141,6 +141,8 @@ class Edge(val tall: Dp = 118.dp, val seed: Int = 5, val number: String = "", va
             content()
         }
         Column(Modifier.fillMaxWidth().onSizeChanged { skyH = it.height }.graphicsLayer { val v = c.at.value; val k = abs(1 - v); translationY = -(skyH - crest()).coerceAtMost(skyH * 1.5f) + (if (v < 1) k * 14.dp.toPx() else 0f); alpha = (1 - k * (if (v > 1) 2.4f else 1f)).coerceIn(0f, 1f) }.heightIn(min = skyMin).statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = if (wide) 34.dp else 14.dp, bottom = 22.dp)) { CompositionLocalProvider(LocalLook provides nav.app.above(l)) { Column(Modifier.fillMaxWidth().onSizeChanged { told = it.height }) { sky() } } }
+        // What has been scrolled away does not run through the clock.
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).drawBehind { val k = ((-crest() - 40.dp.toPx()) / 30.dp.toPx()).coerceIn(0f, 1f); if (k > 0) drawRect(leaf.copy(alpha = .95f * k)) })
         over?.let { Box(Modifier.fillMaxWidth().height(with(density) { skyH.toDp() }).graphicsLayer { val v = c.at.value; translationY = -(skyH - crest()).coerceAtMost(skyH * 1.5f); alpha = (1 - abs(1 - v) * 2).coerceIn(0f, 1f) }) { it(with(density) { skyH.toDp() }) } }
     }
 }
@@ -151,13 +153,13 @@ fun LazyListScope.piece(key: String, top: Dp = 0.dp, bottom: Dp = 20.dp, body: @
 @Composable fun screenHeight() = LocalConfiguration.current.screenHeightDp.dp
 @Composable fun Tools(nav: Nav, to: String, label: String? = null, sign: String = "more", leave: (() -> Unit)? = null, act: () -> Unit = {}) { val paper = lookAt(if (nav.app.night) 1f else 0f); CompositionLocalProvider(LocalLook provides paper) { Row(Modifier.fillMaxWidth().wide(10.dp), Arrangement.SpaceBetween) { Round("back", "Back", paper = true) { if (leave != null) leave() else nav.back(to) }; if (label != null) Round(sign, label, paper = true, onClick = act) } } }
 
-@Composable private fun BoxScope.Bar(nav: Nav, aside: () -> Float, wide: Boolean) {
+@Composable private fun BoxScope.Bar(nav: Nav, aside: () -> Float, wide: Boolean, step: Dp) {
     val l = look; fun DrawScope.panel(k: Int) { val even = k % 2 == 1; val a: Color; val b: Color; if (l.lamp) { a = if (even) Color.Black.copy(alpha = .16f) else Color(0xFF96CDCD).copy(alpha = .05f); b = if (even) Color(0xFF96CDCD).copy(alpha = .05f) else Color.Black.copy(alpha = .20f) } else { a = Color(0xFF143438).copy(alpha = if (even) .055f else .01f); b = Color(0xFF143438).copy(alpha = if (even) 0f else .075f) }; drawRect(if (wide) Brush.verticalGradient(listOf(a, b)) else Brush.horizontalGradient(listOf(a, b))) }
     val tabs: @Composable (Modifier) -> Unit = { m -> Nav.TABS.forEachIndexed { k, (id, name) -> val on = id.isNotEmpty() && nav.route.tab == id
         Column(m.drawBehind { panel(k) }.tap(role = if (id.isEmpty()) Role.Button else Role.Tab, sink = 1.dp) { if (id.isEmpty()) nav.save() else { nav.play("tap"); nav.feel(); nav.go(id) } }.semantics(mergeDescendants = true) { if (id.isNotEmpty()) selected = on }, Arrangement.spacedBy(3.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             if (id.isEmpty()) Box(Modifier.size(54.dp, 38.dp).background(VERMILION, CutShape(12.dp)), Alignment.Center) { Sign("plus", 26.dp, Color(0xFF10211F), 2.4f) } else Sign(id, color = if (on) l.ink else l.ink2, thick = if (on) 2.3f else 1.75f)
             T(name, size = 14f, weight = if (on || id.isEmpty()) 680 else 540, color = if (on || id.isEmpty()) l.ink else l.ink2, lines = 1, height = 1.2f) } } }
-    if (wide) Box(Modifier.align(Alignment.CenterStart).graphicsLayer { translationX = -aside() * size.width }.width(96.dp).fillMaxHeight().background(l.paper)) { Column(Modifier.align(Alignment.Center)) { tabs(Modifier.size(96.dp, 94.dp)) } }
+    if (wide) Box(Modifier.align(Alignment.CenterStart).graphicsLayer { translationX = -aside() * size.width }.width(96.dp).fillMaxHeight().background(l.paper)) { Column(Modifier.align(Alignment.Center)) { tabs(Modifier.size(96.dp, step)) } }
     else Row(Modifier.align(Alignment.BottomCenter).graphicsLayer { translationY = aside() * size.height * 1.1f; shadowElevation = 10.dp.toPx() }.fillMaxWidth().background(l.paper).navigationBarsPadding().height(70.dp)) { tabs(Modifier.weight(1f).fillMaxHeight()) }
 }
 private typealias DrawScope = androidx.compose.ui.graphics.drawscope.DrawScope

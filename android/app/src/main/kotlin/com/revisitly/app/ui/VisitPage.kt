@@ -52,7 +52,7 @@ fun Desk.creasing(k: Int) { if (k in 0..4) { play("crease"); feel(HapticFeedback
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 18.dp).padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().height(54.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { val left = queue.size - at; T(if (over || left <= 0) "" else if (left == 1) "The last one" else "$left to go", weight = 640, color = sky.ink); Round("close", "Stop here", color = sky.ink) { leave() } }
             Box(Modifier.weight(1f).widthIn(max = 540.dp).fillMaxWidth().padding(top = if (over) 8.dp else 40.dp)) {
-                val id = queue.getOrNull(at); val i = id?.let { nav.store.item(it) ?: nav.store.lib.items[it] }; if (!over && i != null) key(at) { Box(Modifier.fillMaxSize().onGloballyPositioned { if (!got.isCompleted) rect = it.boundsInRoot() }) { if (shown) Page(nav, i) { g -> if (!got.isCompleted) got.complete(g) } } }
+                val id = queue.getOrNull(at); val i = id?.let { nav.store.item(it) ?: nav.store.lib.items[it] }; if (!over && i != null) key(at) { Box(Modifier.fillMaxSize().onGloballyPositioned { rect = it.boundsInRoot() }) { if (shown) Page(nav, i) { g -> if (!got.isCompleted) got.complete(g) } } }
                 if (over) Finish(flown.map { it.second }, sky, Modifier.onGloballyPositioned { foot = it.boundsInRoot().bottom }) { leave() }
             }
         }

@@ -18,9 +18,15 @@ import kotlin.math.sqrt
 object Words {
     private val JUNK = Regex("^(utm_[A-Za-z0-9_]+|fbclid|gclid|dclid|msclkid|igshid|igsh|si|mc_cid|mc_eid|_hs[A-Za-z0-9_]+|vero_[A-Za-z0-9_]+|ref_src|ref_url|spm|s_cid|yclid|share_id|feature)$", RegexOption.IGNORE_CASE)
     private val STOP = ("a about above after again all also am an and any are as at be because been before being below between both but by can could did do does doing down during each few for from further get gets got had has have having he her here hers him his how however i if in into is it its itself just let like made make many may me more most much must my new no nor not now of off on once one only or other our out over own per s same she should so some such t than that the their them then there these they this those through to too under until up us use used using very via was way we were what when where which while who whom why will with without would you your yours com www http https html php").split(' ').toSet()
-    private val MARKS = Regex("[\\u0300-\\u036f]"); private val WORD = Regex("[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}]*"); private val DIGITS = Regex("^[0-9]+$"); private val GAPS = WHITE
-    fun fold(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(MARKS, "").lowercase(Locale.ROOT)
-    fun words(s: String): List<String> = WORD.findAll(fold(s)).map { it.value }.toList()
+    private val WORD = Regex("[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}]*"); private val DIGITS = Regex("^[0-9]+$"); private val GAPS = WHITE
+    fun fold(s: String): String { if (s.all { it.code < 128 }) return s.lowercase(Locale.ROOT); val n = Normalizer.normalize(s, Normalizer.Form.NFD); return buildString(n.length) { for (c in n) if (c !in '\u0300'..'\u036f') append(c) }.lowercase(Locale.ROOT) }
+    // Letters and numbers, and the marks that belong to them. By hand: on Android a pattern copies the whole text into memory that nobody counts.
+    private const val LETTERS = (1 shl 1) or (1 shl 2) or (1 shl 3) or (1 shl 4) or (1 shl 5) or (1 shl 9) or (1 shl 10) or (1 shl 11); private const val MARKED = LETTERS or (1 shl 6) or (1 shl 7) or (1 shl 8)
+    private inline fun split(t: String, put: (Int, Int) -> Unit) { var i = 0; while (i < t.length) { var c = t.codePointAt(i); if ((1 shl Character.getType(c)) and LETTERS == 0) { i += Character.charCount(c); continue }; val a = i; while (i < t.length) { c = t.codePointAt(i); if ((1 shl Character.getType(c)) and MARKED == 0) break; i += Character.charCount(c) }; put(a, i) } }
+    fun words(s: String): List<String> { val t = fold(s); val out = ArrayList<String>(); split(t) { a, b -> out += t.substring(a, b) }; return out }
+    private inline fun parts(text: String, put: (String) -> Unit) { var a = 0; while (a < text.length) { var b = min(text.length, a + 8192); while (b < text.length && b > a + 4096 && !text[b].isWhitespace()) b--; put(text.substring(a, b)); a = b } }
+    /** Every word of a long text once, one on each line: what [search] looks through instead of the text. */
+    fun bag(text: String): String { val all = LinkedHashSet<String>(); parts(text) { all += words(it) }; return all.joinToString("\n") }
     private fun strong(s: String) = words(s).filter { it.length > 2 && it !in STOP && !DIGITS.matches(it) }
 
     data class Shared(val url: String, val rest: String)
@@ -94,12 +100,21 @@ object Words {
         for (i in 1..a.length) { val c = IntArray(b.length + 1); c[0] = i; var low = i; for (j in 1..b.length) { c[j] = minOf(p[j] + 1, c[j - 1] + 1, p[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1); if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) c[j] = min(c[j], p2[j - 2] + 1); if (c[j] < low) low = c[j] }; if (low > max) return false; p2 = p; p = c }
         return p[b.length] <= max
     }
-    /** Every word has to be found somewhere; small slips of the finger are forgiven. [extra]: more text of the thing with this id (a kept copy of the page). [keep]: which things count at all. */
-    fun search(query: String, items: Collection<Item>, topicName: (String) -> String, extra: ((String) -> String?)? = null, keep: ((Item) -> Boolean)? = null): List<Item> {
+    private fun letters(s: String, a: Int, b: Int): Int { var m = 0; for (i in a until b) m = m or (1 shl (s[i].code and 31)); return m }
+    /** How well a word is met by the words of a [bag]. Slips of the finger are looked for only when nothing better is known. */
+    private fun within(w: String, b: String?, known: Double): Double {
+        if (b.isNullOrEmpty()) return 0.0; var top = 0.0; var k = b.indexOf(w)
+        while (k >= 0) { val e = k + w.length; if (k == 0 || b[k - 1] == '\n') { if (e == b.length || b[e] == '\n') return 1.0; top = .85 } else if (w.length > 2 && top < .55) top = .55; k = b.indexOf(w, k + 1) }
+        if (top > 0 || known >= .35 || w.length <= 3) return top; val most = if (w.length > 7) 2 else 1; val mine = letters(w, 0, w.length); var a = 0
+        while (a < b.length) { var e = b.indexOf('\n', a); if (e < 0) e = b.length; val z = if (e - a > w.length + 1) a + w.length else e; if (z - a >= w.length - most && Integer.bitCount(mine xor letters(b, a, z)) <= 2 * most && near(w, b.substring(a, z), most)) return .35; a = e + 1 }
+        return 0.0
+    }
+    /** Every word has to be found somewhere; small slips of the finger are forgiven. [extra]: more text of the thing with this id (a kept copy of the page). [bag]: the same as [bag] makes it, which is quicker. [keep]: which things count at all. */
+    fun search(query: String, items: Collection<Item>, topicName: (String) -> String, extra: ((String) -> String?)? = null, keep: ((Item) -> Boolean)? = null, bag: ((String) -> String?)? = null): List<Item> {
         val q = words(query); if (q.isEmpty()) return emptyList()
         return items.mapNotNull { i -> if (keep != null && !keep(i)) return@mapNotNull null
             val fields = listOf(i.title to 5, i.tags.joinToString(" ") to 4, topicName(i.topic) to 3, i.note + " " + i.ask + " " + i.answer to 2, i.gist to 2, site(i.url) + " " + i.file + " " + i.by to 2, marksOf(i).joinToString(" ") { it.words } to 2, i.text + " " + (extra?.invoke(i.id) ?: "") to 1).map { words(it.first) to it.second }; var sum = 0.0
-            for (w in q) { var best = 0.0; for ((ws, k) in fields) for (x in ws) { val m = if (x == w) 1.0 else if (x.startsWith(w)) .85 else if (w.length > 2 && x.contains(w)) .55 else if (w.length > 3 && near(w, if (x.length > w.length + 1) x.take(w.length) else x, if (w.length > 7) 2 else 1)) .35 else 0.0; if (m * k > best) best = m * k }; if (best == 0.0) return@mapNotNull null; sum += best }
+            for (w in q) { var best = 0.0; for ((ws, k) in fields) for (x in ws) { val m = if (x == w) 1.0 else if (x.startsWith(w)) .85 else if (w.length > 2 && x.contains(w)) .55 else if (w.length > 3 && near(w, if (x.length > w.length + 1) x.take(w.length) else x, if (w.length > 7) 2 else 1)) .35 else 0.0; if (m * k > best) best = m * k }; if (best < 1 && bag != null) best = max(best, within(w, bag.invoke(i.id), best)); if (best == 0.0) return@mapNotNull null; sum += best }
             i to sum / q.size
         }.sortedWith(compareByDescending<Pair<Item, Double>> { it.second }.thenByDescending { it.first.at }).map { it.first }
     }
@@ -121,5 +136,5 @@ object Words {
         return if (used.isEmpty()) null else Wish(w.filterIndexed { i, x -> i !in used && x !in FILL }.joinToString(" "), kind, from, to)
     }
     /** Minutes it takes to read so many words. */
-    fun minutes(text: String): Int = max(1, Math.round(words(text).size / 230.0).toInt())
+    fun minutes(text: String): Int { var n = 0; parts(text) { val t = fold(it); split(t) { _, _ -> n++ } }; return max(1, Math.round(n / 230.0).toInt()) }
 }

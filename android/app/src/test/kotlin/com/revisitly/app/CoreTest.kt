@@ -58,6 +58,8 @@ class CoreTest {
         val lib = Library(v["topics"].jsonArray.associate { it["id"].s to Topic(it["id"].s, it["at"].l, it["name"].s, it["paper"].i) }, readLibrary(buildJsonObject { put("v", 2); putJsonObject("topics") {}; put("items", buildJsonObject { for (i in v["items"].jsonArray) put(i["id"].s, i) }) })!!.items); val topics = lib.topics.values.toList(); val items = lib.items.values.toList()
         for (x in v["guess"].jsonArray) assertEquals(x[0].s, x[1].s, Words.guessTopic(x[0].s, topics, items)); for (x in v["search"].jsonArray) assertEquals(x[0].s, x[1].strings, Words.search(x[0].s, items, { lib.topics[it]?.name ?: "" }).map { it.id })
         assertEquals(listOf("w1"), Words.search("rye", items, { "" }, { if (it == "w1") "a rye loaf" else null }).map { it.id }); assertEquals(emptyList<Item>(), Words.search("rye", items, { "" }, { "a rye loaf" }, { false }))
+        val long = "Pipes grow, and bellows give way. The bellows of Señora Muñoz 2026".repeat(400) + " a sourdough loaf"; for (q in listOf("bellow", "belows", "munoz", "sourdogh", "ellow", "zzz", "pipes 2026", "loaf")) assertEquals(q, Words.search(q, items, { "" }, { long }).map { it.id }, Words.search(q, items, { "" }, bag = { Words.bag(long) }).map { it.id })
+        assertEquals(1, Words.bag(long).split("\n").count { it == "bellows" })
         assertEquals(listOf("m"), Words.search("bellows", listOf(Item("m", 1, title = "x", marks = listOf(Mark(1, "p1", "the bellows"), Mark(2, "p2", "", true)))), { "" }).map { it.id })
     }
     @Test fun wishes() { val zone = ZoneId.of("Asia/Kolkata"); fun day(e: JsonElement): Long = if (e is JsonArray) LocalDate.of(e[0].i, e[1].i, e[2].i).atStartOfDay(zone).toInstant().toEpochMilli() else 0
