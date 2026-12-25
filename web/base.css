@@ -1,0 +1,19 @@
+/* Revisitly: paper, ink and one typeface. Shared by the app and the front page. */
+@font-face { font-family: Commissioner; src: url(fonts/commissioner.woff2) format('woff2'); font-weight: 300 800; font-display: swap; }
+:root {
+  --paper: #FCFCFA; --well: #EFF2EE; --press: #E4E9E4; --ink: #10211F; --ink2: #475855; --ink3: #61706C; --line: #DCE3DE; --on-ink: #FCFCFA;
+  --good: #1E6B4A; --bad: #B3301A; --over: #10211F; --dye: var(--ink); --sheet: #7F97A3; --shade: 16 33 31;
+  --quick: 180ms; --move: 380ms; --out: cubic-bezier(.2, .8, .2, 1); --inout: cubic-bezier(.65, 0, .25, 1);
+  color-scheme: light;
+}
+:root.night { --paper: #0F252A; --well: #18343A; --press: #214249; --ink: #EDF5F2; --ink2: #B7C8C4; --ink3: #93A8A3; --line: #27454C; --on-ink: #0B1D21; --good: #7FD3A8; --bad: #FF9481; --over: #F1F7F4; --shade: 0 8 10; color-scheme: dark; }
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; font: 420 17px/1.48 Commissioner, system-ui, sans-serif; font-optical-sizing: auto; color: var(--ink); background: #14333A; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; } ul, ol { list-style: none; }
+button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; } button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+a { color: inherit; } svg { display: block; } [hidden] { display: none !important; }
+.cut { font-variation-settings: 'FLAR' 100; font-weight: 620; letter-spacing: -.022em; line-height: 1.04; text-wrap: balance; }
+:focus-visible { outline: 3px solid var(--dye); outline-offset: 3px; border-radius: 4px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; transition-delay: 0ms !important; } }
