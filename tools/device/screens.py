@@ -96,7 +96,7 @@ def rooms():
     if tap('On the back'): shot('turning'); time.sleep(1.4); shot('item-back'); sh('input keyevent BACK'); time.sleep(1.4); shot('item-front-again')
     if not find('Origami'): go('item', 'i0')
     go('search'); shot('search'); e = next((x for x in tree() if 'EditText' in x.get('class', '')), None)
-    if e: x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(.8); write('pipe'); time.sleep(2.5); shot('search-pipe')
+    if e: x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(.8); write('pipe'); time.sleep(2.5); shot('search-pipe'); sh('input keyevent BACK'); time.sleep(1.5); shot('search-found')
     else: wrong.append('The search has no field.')
     sh('input keyevent BACK'); go('you'); shot('you'); scroll(); shot('you-down'); scroll(3); shot('you-end'); keep('pictures.txt', sh('dumpsys gfxinfo ' + APP)); memory('after all rooms'); tidy('after all rooms')
     sky('night'); start(9); shot('night-today'); go('library'); shot('night-library'); go('item', 'i3'); shot('night-item'); go('you'); shot('night-you')
@@ -132,6 +132,7 @@ def hands():
     while n < 12:
         nodes = tree()
         if find('Back to today', nodes): break
+        if n < 2: shot(f'visit-{n}-front')
         if find('Show the answer', nodes): tap('Show the answer')
         elif find('Unfold it', nodes): tap('Unfold it'); shot(f'visit-{n}-flap')
         elif find('I know it', nodes): tap('I know it')

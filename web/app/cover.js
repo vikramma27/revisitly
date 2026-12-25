@@ -23,7 +23,8 @@ export function fit(x, text, left, top, w, h, max, min, { weight = 640, lead = 1
   x.fillStyle = ink; x.textBaseline = 'alphabetic'; x.textAlign = right ? 'right' : 'left'; const from = up ? top + h - lines.length * z * lead : top; lines.forEach((l, k) => { const y = from + z * (.8 + k * lead), a = l.indexOf(HIDE), b = l.indexOf(SHOW); if (a < 0 || b < a) return x.fillText(plain(l), right ? left + w : left, y); const X = left + wide(x, l.slice(0, a)), word = l.slice(a + 1, b), W = wide(x, word); x.fillText(l.slice(0, a), left, y); x.fillText(l.slice(b + 1), X + W, y); x.flap = [X - z * .06, y - z * .84, W + z * .12, z * 1.12]; if (x.open) { x.fillStyle = tint(x.dye, INK, .3); x.fillText(word, X, y); x.fillStyle = ink; } else { flap(x, ...x.flap, x.dye); x.fillStyle = ink; } }); x.textAlign = 'left'; x.letterSpacing = '0px'; return from + lines.length * z * lead;
 }
 /** A picture that fills its place; faces are more often above the middle. */
-export function fill(x, img, left, top, w, h, high = .42) { const k = Math.max(w / img.width, h / img.height), sw = w / k, sh = h / k; x.drawImage(img, (img.width - sw) / 2, (img.height - sh) * high, sw, sh, left, top, w, h); }
+/** high: which part of a picture that is too tall is shown. Of a screenshot of a phone it is the upper part. */
+export function fill(x, img, left, top, w, h, high = img.height > img.width * 1.7 ? .06 : .42) { const k = Math.max(w / img.width, h / img.height), sw = w / k, sh = h / k; x.drawImage(img, (img.width - sw) / 2, (img.height - sh) * high, sw, sh, left, top, w, h); }
 const poly = (x, pts, ink) => { x.fillStyle = ink; x.beginPath(); pts.forEach(([a, b], k) => k ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.fill(); };
 
 /** A small piece of paper folded down over a word, its corner cut. */
