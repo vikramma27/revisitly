@@ -18,6 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
@@ -44,7 +47,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** [whole]: the body scrolls by itself, so that something can stay at its foot. */
-class Sheet(val title: String, val onClose: () -> Unit, val whole: Boolean = false, val body: @Composable ColumnScope.(close: () -> Unit) -> Unit) { var going by mutableStateOf(false); var folding by mutableStateOf(false); var card = Card(0.0, 0.0, 1.0, 1.0) }
+class Sheet(val title: String, val onClose: () -> Unit, val whole: Boolean = false, val body: @Composable ColumnScope.(close: () -> Unit) -> Unit) { /** Holds the focus as long as no field of the sheet has it, so that no letter reaches what lies behind. */ val rest = FocusRequester(); var going by mutableStateOf(false); var folding by mutableStateOf(false); var card = Card(0.0, 0.0, 1.0, 1.0) }
 class Said(val text: String, val way: String?, val undo: (() -> Unit)?) { /** [asked]: when it was to be said; [at]: when it was shown, after the one before it. */ val asked = System.currentTimeMillis(); var at = 0L; val held get() = at + (if (undo != null) 2600 else 900) - System.currentTimeMillis() }
 class Option<T>(val label: String, val value: T, val sign: String = "next", val text: String = "", val bird: Int? = null, val on: Boolean = false, val bad: Boolean = false)
 
@@ -110,7 +113,7 @@ val PEAK = GenericShape { s, _ -> val h = minOf(s.width / 412f, s.height / 340f)
         Column(Modifier.align(if (wide) Alignment.Center else Alignment.BottomCenter).statusBarsPadding().sides().padding(top = if (typing) 0.dp else if (low) 6.dp else 20.dp).imePadding().widthIn(max = if (low && s.whole) 780.dp else 620.dp).fillMaxWidth()
             .onGloballyPositioned { val b = it.boundsInRoot(); s.card = Card(b.left.toDouble(), b.top.toDouble(), b.width.toDouble(), b.height.toDouble()) }
             .graphicsLayer { translationY = (1 - up.value) * size.height * .7f + drag; rotationX = (1 - up.value) * -24f; far(); transformOrigin = TransformOrigin(.5f, 1f) }
-            .clip(PEAK).background(l.paper).drawBehind { drawRect(Brush.verticalGradient(listOf((if (l.lamp) Color(0xFF96CDCD) else Color(0xFF143438)).copy(alpha = .08f), Color.Transparent), 0f, 90.dp.toPx())) }.clickable(remember { MutableInteractionSource() }, null, enabled = false) { }
+            .focusRequester(s.rest).focusTarget().clip(PEAK).background(l.paper).drawBehind { drawRect(Brush.verticalGradient(listOf((if (l.lamp) Color(0xFF96CDCD) else Color(0xFF143438)).copy(alpha = .08f), Color.Transparent), 0f, 90.dp.toPx())) }.clickable(remember { MutableInteractionSource() }, null, enabled = false) { }
             .pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { if (drag > 90.dp.toPx()) close() else scope.launch { animate(drag, 0f) { v, _ -> drag = v } } }, onDragCancel = { drag = 0f }) { _, d -> drag = maxOf(0f, drag + d) } }.semantics { paneTitle = s.title }) {
             if (!typing || !s.whole) Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 14.dp, top = if (low) 12.dp else 22.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { H(s.title, Modifier.weight(1f), if (low) 24f else 31f); Round("close", "Close", onClick = close) } else Spacer(Modifier.height(if (low) 10.dp else 16.dp))
             if (s.whole) CompositionLocalProvider(ROOM provides ROOM.current.copy(low = low)) { s.body(this, close) } else Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 22.dp).navigationBarsPadding(), Arrangement.spacedBy(20.dp)) { s.body(this, close) }
@@ -134,6 +137,6 @@ val OUT = CubicBezierEasing(.2f, .8f, .2f, 1f)
     val a = remember { Animatable(if (desk.still) 1f else 0f) }; val ink = Color(0xFF10211F); LaunchedEffect(Unit) { a.animateTo(1f, tween(300, easing = OUT)) }
     Column(Modifier.fillMaxWidth().graphicsLayer { scaleY = a.value; transformOrigin = TransformOrigin(.5f, 1f) }.clip(CutShape(12.dp)).background(VERMILION).tap(sink = 1.dp) { desk.makeRoom() }.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive }.padding(18.dp, 11.dp)) { T("Not kept yet", weight = 700, color = ink, height = 1.25f); T("The phone has no room left. What to do?", size = 15.5f, weight = 520, color = ink, height = 1.3f) }
 }
-private fun Desk.makeRoom() = sheet("What to do") { close -> T("Your newest changes are here as long as the app is open, but the phone has no room to keep them. Take everything with you as one archive, or make room.")
+private fun Desk.makeRoom() { hush(); sheet("What to do") { close -> T("Your newest changes are here as long as the app is open, but the phone has no room to keep them. Take everything with you as one archive, or make room.")
     Btn("Take everything with you", Modifier.fillMaxWidth(), Kind.MAIN) { close(); (this@makeRoom as? Nav)?.go("you") }; Btn("Try again", Modifier.fillMaxWidth()) { close(); scope.launch { store.flush(); if (store.broken) say("There is still no room.") } }
-    Quiet("Large videos and recordings take the most room. Deleted things leave it after 30 days, or at once with “Empty it now” under You, Recently deleted.") }
+    Quiet("Large videos and recordings take the most room. Deleted things leave it after 30 days, or at once with “Empty it now” under You, Recently deleted.") } } // no message lies over its buttons
