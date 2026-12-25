@@ -5,7 +5,11 @@ import numpy as np
 from faster_whisper import WhisperModel
 
 lines = json.load(open(sys.argv[1], encoding="utf-8")); ear = WhisperModel("small.en", device="cpu", compute_type="int8"); bad = 0
-plain = lambda s: re.sub(r"[^a-z0-9 ]", "", s.lower().replace("’", "").replace("-", " ")).split()
+FIGURES = {"three hundred and sixty five": "365", "four hundred": "400", "nine hundred": "900", "one hundred": "100", "thirty": "30", "day one": "day 1"}  # the ear writes figures
+def plain(s):
+    s = re.sub(r"[^a-z0-9 ]", "", s.lower().replace("’", "").replace("-", " "))
+    for word, figure in FIGURES.items(): s = s.replace(word, figure)
+    return s.split()
 for path in sorted(glob.glob(sys.argv[2] + "/revisitly-[0-9]*.mp4")):
     film = re.search(r"-\d+-(\w+)\.mp4", path)[1]
     if film not in lines: continue

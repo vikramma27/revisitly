@@ -3,7 +3,7 @@ import { land, line, sizeFor, sheet, at, caption, endCard, grain, fan, text, tor
 const ITEM = [[['THINGS', 'THIS APP', 'WILL', 'NEVER', 'HAVE'], PAPER, INK], [['ADS.'], SHEET[1], INK], [['STREAKS.'], SHEET[0], PAPER], [['RED', 'NUMBERS.'], SHEET[7], INK], [['TRACKING.'], SHEET[4], PAPER], [['A', 'PREMIUM', 'PLAN.'], SHEET[5], PAPER]], DPR = devicePixelRatio;
 const rips = L => [L[1].t - .28, ...[1, 2, 3, 4].map(k => L[k].end + .22), L[5].end + .28];
 export default {
-  mix: { duck: .8, deep: .85 },
+  mix: { duck: .8, deep: .85 }, hiss: { 2: .056 },
   gaps: [.35, .62, .85, .85, .85, .85, .95], secs: L => L.at(-1).end + 2.6,
   sound(m, L, voice) { const q = rips(L), end = L.at(-1).end + 2.6; q.forEach((t, k) => { m.rip(t, .42 + (k === 5 ? .25 : 0), { gain: 1, up: .9 + k * .06, pan: k % 2 ? .25 : -.25 }); m.slide(t + .35, .5, { gain: .4, tone: .7 }); m.kick(t + .02, { gain: .7 }); if (k < 5) { m.land(t + .24, { gain: .7 }); m.slap(L[k + 1].t - .11, { gain: .42 }); // just before the word, not on it
  } }); for (let t = L[1].t - .3, k = 0; t < q[5] - .1; t += .25, k++) { m.bass(t, .2, [28, 28, 40, 28, 31, 31, 33, 35][k % 8], { gain: .4, bite: .8 }); if (k % 4 === 0) m.kick(t, { gain: .6 }); if (k % 2) m.hat(t, { gain: .16 }); } m.boom(q[5] + .4, { gain: 1, long: 3 }); m.pad(q[5] + .3, end - q[5] - .3, [48, 55, 60, 64, 67, 72], { gain: .42, bright: 1.6, swell: .5 }); m.wings(q[5] + .5, 18, { rate: 9, gain: .6, fade: .94 }); [72, 76, 79, 84].forEach((n, i) => m.pluck(q[5] + .5 + i * .14, n, { gain: .3 })); voice(m, L); },
