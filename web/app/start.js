@@ -48,7 +48,7 @@ export function start(_, nav) {
   async function fold(text, blob, page) {
     const t = store.addTopic('My first topic', 0), i = await keep({ text, blob, topic: t.id }); id = i.id; if (!world.none) world.setBirds([...flock().map(b => ({ id: b.id, paper: b.paper, group: b.group, presence: 1 })), { id, paper: 0, group: 0, presence: 1 }]);
     const r = page.getBoundingClientRect(); box.classList.add('flying'); page.style.visibility = 'hidden'; const fly = world.fold({ x: r.x, y: r.y, w: r.width, h: Math.max(r.height, r.width * 1.2) }, id, { how: 'soar', onstep: k => { if (k >= 0 && k < 5) play('crease'); if (k === 6) play('wings'); } });
-    await Promise.race([fly, wait(2600)]); await wait(250); play('clear'); box.classList.remove('flying'); await show(line(el('span', null, 'It will be back ', el('em', null, 'tomorrow.'))), el('p.lead', null, 'Then you say how well you remembered. The better you did, the farther it may fly: over the next ridge, to next week, next month, next season.'), button('Good', three, { kind: 'main' }));
+    await Promise.race([fly, wait(2600)]); await wait(250); play('clear'); world.go('start', { speed: 1.2 }); box.classList.remove('flying'); await show(line(el('span', null, 'It will be back ', el('em', null, 'tomorrow.'))), el('p.lead', null, 'Then you say how well you remembered. The better you did, the farther it may fly: over the next ridge, to next week, next month, next season.'), button('Good', three, { kind: 'main' }));
   }
   async function three() {
     const can = await sync.load(); if (!can) return end();

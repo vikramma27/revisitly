@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -80,7 +81,7 @@ const val HOME = "https://vikramma27.github.io/revisitly/"
         Canvas(Modifier.fillMaxSize()) { fun spot(m: Float): Offset { val u = (m - 300) / 1080; return Offset(size.width * (.08f + .84f * u), size.height * (.86f - .62f * sin(PI * u).toFloat())) }; val path = Path(); for (k in 0..48) spot(300 + k * 22.5f).let { if (k == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) }; drawPath(path, ink.copy(alpha = .55f), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 6.dp.toPx()))))
             val c = spot(at.toFloat()); val r = 25.dp.toPx(); fun star(k: Float) = Path().apply { for (n in 0..8) { val a = PI * 2 * n / 9 + at / 240.0; val x = c.x + (cos(a) * r * k).toFloat(); val y = c.y + (sin(a) * r * k).toFloat(); if (n == 0) moveTo(x, y) else lineTo(x, y) }; close() }
             val lit = if (at >= 1200 || at < 330) Color(0xFFF7F3E4) else Color(0xFFFFD98A); drawPath(star(1f), lit); drawPath(star(.62f), Color.White.copy(alpha = .5f)) }
-        T(clock(at), Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp), 52f, 620, ink, cut = true) } }
+        Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp).drawBehind { val s = 14.dp.toPx(); drawPath(Path().apply { moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width, size.height - s); lineTo(size.width - s, size.height); lineTo(0f, size.height); close() }, Color(0xFFFCFCFA)) }.padding(horizontal = 20.dp, vertical = 5.dp)) { T(clock(at), size = 46f, weight = 620, color = Color(0xFF10211F), cut = true) } } }
 private fun isDark(desk: Desk, h: Double): Boolean { val c = desk.app.files.sky.at(h)["mid"]; return .2126 * c[0] + .7152 * c[1] + .0722 * c[2] < .55 }
 
 // ---------- everything in one archive, and back

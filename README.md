@@ -1,0 +1,39 @@
+<p align="center"><img src="web/icons/icon.svg" width="112" height="112" alt=""></p>
+<h1 align="center">Revisitly</h1>
+<p align="center"><b>Save what matters. Find it again when it matters.</b></p>
+<p align="center"><a href="https://vikramma27.github.io/revisitly/">Website</a> · <a href="https://vikramma27.github.io/revisitly/app/">Open it in the browser</a> · <a href="https://github.com/vikramma27/revisitly/releases/latest/download/revisitly.apk">Download for Android</a></p>
+
+Links, videos, files and thoughts fold into paper birds. They fly off over the mountains and return just before you would forget them. The nearest ridge is tomorrow, the farthest is next year.
+
+<p align="center"><img src="web/shots/today.webp" width="190" alt="Today"> <img src="web/shots/visit.webp" width="190" alt="A thing asks its question"> <img src="web/shots/back.webp" width="190" alt="The back of a sheet"> <img src="web/shots/search.webp" width="190" alt="Search"></p>
+
+## What it does
+
+- **Saves everything**: links, videos, photos, recordings, PDF, Excel, Word, PowerPoint, OpenDocument, EPUB, CSV, Markdown, and your own words. From the share menu, by pasting, or by dropping files in.
+- **Brings it back in time**: each thing returns with a question. You say *Forgotten*, *Hazy* or *Clear*, and that decides how far it flies. The rule behind it is [FSRS-5](https://github.com/open-spaced-repetition).
+- **Fits the time you have**: three minutes are three minutes. Nothing piles up, nothing is overdue, there are no streaks.
+- **Finds every word**: also inside files and saved pages, on Android in photos too, and by wishes such as "PDF from May".
+- **Opens it right there**: every kind has its own calm reader, and you can mark the second, the page, the paragraph or the cell that matters.
+- **Lets go**: whoever has skipped something three times is asked whether it may leave.
+- **Is yours**: everything stays on your device and leaves in one file that opens without this app.
+
+It is free, has no advertising, no tracking and no server of its own. [Privacy](https://vikramma27.github.io/revisitly/privacy.html)
+
+## How it is built
+
+| Part | What it is |
+|---|---|
+| `web/` | The website, the app for the browser (`web/app/`), and the rules both share (`web/core/`). Plain modules, no build step, no packages. |
+| `web/world/` | The paper world: ridges, birds, light. One set of numbers and one shader for WebGL 2 and OpenGL ES 3. |
+| `android/` | The Android app in Kotlin and Compose. It draws the same world and follows the same rules. |
+| `tests/` | The rules as recorded answers that both versions must give, and a script that uses the web app as a person would. |
+| `tools/device/` | Uses the Android app on GitHub's emulator, photographs every screen, and measures memory and work. |
+
+**Light on the phone.** While you read, the world behind the paper is not drawn. When nobody touches the screen, the birds sit down, and after a minute nothing is drawn at all. Every build is measured.
+
+```sh
+node tests/make-vectors.mjs --check   # do both versions still follow the same rules?
+node tests/web-app.mjs                # uses the web app in a hidden browser
+```
+
+The Android app is built and tested by [GitHub Actions](.github/workflows/android.yml).
