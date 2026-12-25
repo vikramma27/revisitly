@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,6 +111,8 @@ fun DrawScope.pleat(night: Float, strong: Float = 1f) { val w = size.width; val 
     val l = look; val ink = if (bad) l.bad else if (kind == Kind.MAIN) (if (l.night > .5f) Color(0xFF0B1D21) else Color.White) else l.ink
     Row(modifier.tap(enabled = enabled, onClick = onClick).graphicsLayer { alpha = if (enabled) 1f else .45f }.then(if (kind == Kind.TEXT) Modifier else Modifier.clip(CutShape(13.dp)).background(if (kind == Kind.MAIN) dye else if (kind == Kind.SOFT) l.paper else Color.Transparent).drawBehind { pleat(l.night, if (kind == Kind.MAIN) .8f else 1f) }).heightIn(min = if (kind == Kind.TEXT) 48.dp else 54.dp).padding(horizontal = if (kind == Kind.TEXT) 4.dp else 16.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) { if (sign != null) Sign(sign, 22.dp, ink); T(text, weight = 620, color = ink, height = 1.2f, align = TextAlign.Center, under = kind == Kind.TEXT) }
 }
+/** One line that grows smaller until it has room, instead of being cut. */
+@Composable fun Fitted(text: String, modifier: Modifier = Modifier, size: Float = 17f, weight: Int = 440, color: Color = look.ink, least: Float = 9f) = BasicText(text, modifier, type(size, weight, color, height = 1.2f, align = TextAlign.Center), maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(least.sp, size.sp, .4.sp))
 /** The colour of the topic a page is about: its buttons and marks carry it. */
 val DYE = compositionLocalOf { Color(0xFFC5341A) }
 @Composable fun Dyed(paper: Int, body: @Composable () -> Unit) = CompositionLocalProvider(DYE provides look.dye(paper), content = body)

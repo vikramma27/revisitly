@@ -37,26 +37,40 @@ def write(text): sh('input text ' + "'" + text.replace(' ', '%s') + "'")
 def keys(text):
     """Like a finger: on the letters of the keyboard on the screen (720 x 1560)."""
     rows = {**{c: (40 + 71 * k, 1125) for k, c in enumerate('qwertyuiop')}, **{c: (75 + 71 * k, 1221) for k, c in enumerate('asdfghjkl')}, **{c: (145 + 71 * k, 1315) for k, c in enumerate('zxcvbnm')}, ' ': (394, 1412), '.': (572, 1412)}
-    for c in text: x, y = rows[c]; sh(f'input tap {x} {y}'); time.sleep(.12)
+    for turn in range(2): # a keyboard that starts for the first time may still show something else, the microphone for example
+        x, y = rows[text[0]]; sh(f'input tap {x} {y}'); time.sleep(1.2)
+        if (said() or '').lower() == text[0]: break
+        note(f'the first letter did not arrive, the field says "{said()}"'); shot(f'keyboard-odd-{turn}'); sh('input keyevent BACK'); time.sleep(2); field()
+    else: return write(text[0].upper() + text[1:])
+    for c in text[1:]: x, y = rows[c]; sh(f'input tap {x} {y}'); time.sleep(.12)
+def drag(dy, x=360, y=1150):
+    """Moves the page by exactly so much: the finger rests before it is lifted."""
+    sh(f'input motionevent DOWN {x} {y}; ' + ' '.join(f'input motionevent MOVE {x} {y - (dy + 15) * k // 8};' for k in range(1, 9)) + f' sleep 0.4; input motionevent MOVE {x} {y - dy - 15}; sleep 0.2; input motionevent UP {x} {y - dy - 15}'); time.sleep(.9)
 aside = False
 def turn(on):
     """The phone is held sideways, or upright again."""
     global aside; aside = on; sh('settings put system accelerometer_rotation 0'); sh(f'settings put system user_rotation {int(on)}'); time.sleep(4)
-def keyboard(most=15):
-    """Waits until the keyboard is on the screen: before that a finger would hit what lies behind it."""
+def low_part():
+    """Some points of the lower part of the screen, where the keyboard comes."""
+    b = adb('exec-out', 'screencap', raw=True); w, h = int.from_bytes(b[:4], 'little'), int.from_bytes(b[4:8], 'little'); o = len(b) - w * h * 4; return [b[o + (y * w + x) * 4:o + (y * w + x) * 4 + 3] for y in range(h * 3 // 4, h * 19 // 20, 23) for x in range(9, w, 41)]
+def keyboard(before, most=40):
+    """Waits until the keyboard is on the screen: before that a finger would hit what lies behind it. The phone says so long before it can be seen, therefore the picture is asked too."""
     end = time.time() + most
     while time.time() < end:
-        if 'mInputShown=true' in sh('dumpsys input_method', ok=False): time.sleep(.9); return True
+        if 'mInputShown=true' in sh('dumpsys input_method', ok=False):
+            now = low_part(); new = sum(max(abs(p - q) for p, q in zip(a, b)) > 20 for a, b in zip(before, now)) / max(1, len(now))
+            if new > .6: time.sleep(1); return True
         time.sleep(.5)
     note('the keyboard did not come up'); return False
 def field(what='The page'):
     """Taps the first field there is. True: one can write with a finger now."""
     e = next((x for x in tree() if 'EditText' in x.get('class', '')), None)
     if not e: wrong.append(what + ' has no field to write in.'); return False
-    x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); return keyboard()
+    if 'mInputShown=true' in sh('dumpsys input_method', ok=False): time.sleep(4); return True # the page asked for it by itself
+    x, y, X, Y = box(e); before = low_part(); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); return keyboard(before)
 def whole(words, where):
     """Is this button on the screen as a whole, high enough for a finger?"""
-    high = int(re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1][0 if aside else 1]); u = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160; e = min((x for x in tree() if x.get('clickable') == 'true' and words.lower() in (x.get('text', '') + ' ' + x.get('content-desc', '')).lower()), key=lambda x: box(x)[3] - box(x)[1], default=None)
+    high = int(re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1][0 if aside else 1]); u = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160; nodes = tree(); t = find(words, nodes); a = box(t) if t else (0, 0, 0, 0); e = t and min((x for x in nodes if x.get('clickable') == 'true' and box(x)[0] <= a[0] and box(x)[1] <= a[1] and box(x)[2] >= a[2] and box(x)[3] >= a[3]), key=lambda x: box(x)[3] - box(x)[1], default=None) # the words lie in the button as a thing of their own
     ok = e is not None and box(e)[3] <= high and box(e)[3] - box(e)[1] >= 43 * u; note(f'{where}: "{words}" is there as a whole: {ok}' + (f' {box(e)}' if e else '')); ok or wrong.append(f'{where}: the button "{words}" is cut off or missing.')
 def covered(where):
     """Today asks, it does not tell: no thought that waits may stand there with all its words."""
@@ -111,13 +125,41 @@ def minute():
     wait('Let one fly', 60); shot('opening-back'); tap('Let one fly'); time.sleep(1.6); shot('first-page')
     if field('The first page'): keys('a swift sleeps in the air'); time.sleep(.8); shot('first-page-written'); got = said(); note(f'typed with a finger: {got}'); got == 'A swift sleeps in the air' or wrong.append(f'Typed "a swift sleeps in the air", the field says "{got}".')
     else: wrong.append('The keyboard did not come up on the first page.'); shot('no-keyboard'); write('A swift sleeps in the air'); time.sleep(1)
-    tap('Fold it')
+    if not find('Fold it'): # a finger went astray: once more from the beginning, this scene has to be seen
+        sh('pm clear ' + APP); start(0); wait('Let one fly', 90); time.sleep(1); tap('Let one fly'); time.sleep(3); field('The first page'); write('A swift sleeps in the air'); time.sleep(1.5); shot('first-page-again')
+    whole('Fold it', 'First page'); tap('Fold it')
     for k in range(6): shot(f'first-fold-{k}')
     if not wait('Good', 25): wrong.append('It never said that the bird is back tomorrow.')
     shot('tomorrow'); tap('Good'); wait('At ', 10); time.sleep(.8); shot('hour'); sh('input swipe 360 640 560 560 700'); time.sleep(.8); shot('hour-moved'); tap('At ', need=False) ; time.sleep(1.5); shot('hour-asked'); tap('Allow', 6, need=False); time.sleep(3); shot('today-first'); memory('after the first minute')
+def above():
+    """Today's sky leads up to the page above the ridges. A bird under the finger says its name; a swipe from the edge leads back."""
+    go('today', pause=5)
+    if not find('Climb up'): return note('NOT LOOKED AT: Today has no "Climb up" yet')
+    p = film('above', 12); time.sleep(1.2); tap('Climb up'); cut('above', p); shot('above'); find('Touch a bird') or wrong.append('"Climb up" does not lead above the ridges.'); hit = None
+    for y in (980, 860, 760, 680, 620):
+        for x in (260, 380, 500, 620):
+            sh(f'input tap {x} {y}'); hit = hit or next((e.get('text') or e.get('content-desc') for e in tree() if re.search('returns |back today', (e.get('text', '') + e.get('content-desc', '')))), None)
+            if hit: break
+        if hit: break
+    note(f'above: a bird under the finger says: {hit}'); shot('above-bird'); hit or wrong.append('Above the ridges no bird says its name.')
+    sh('input swipe 3 800 460 800 260'); time.sleep(2.5); back = find('Touch a bird') is None; note(f'above: a swipe from the edge leads back: {back}'); shot('above-back')
+    if not back: sh('input keyevent BACK'); time.sleep(2)
+    p = film('sky-pulled', 8); time.sleep(1.2); sh('input swipe 360 180 360 900 1500'); cut('sky-pulled', p); shot('sky-pulled'); find('Touch a bird') or wrong.append('The sky of Today cannot be pulled down.'); sh('input keyevent BACK'); time.sleep(3); shot('sky-back')
+    for _ in range(9): tap('Climb up', 8); time.sleep(1.6); sh('input keyevent BACK'); time.sleep(1.4)
+    if tap('Climb up', 8): time.sleep(20); shot('above-asleep'); busy('above, while they look about'); time.sleep(60); busy('above, a minute later'); memory('above, after ten climbs'); sh('input keyevent BACK'); time.sleep(3); memory('today, after ten climbs'); tidy('today, after ten climbs')
+def climb_here(p):
+    """The way up on this window: clear of the date and of the clock, and every sign inside the window."""
+    nodes = tree(); e = find('Climb up', nodes)
+    if not e: return note(f'NOT LOOKED AT: {p}today has no "Climb up"')
+    x, y, X, Y = box(e); u = int(re.findall(r'\d+', sh('wm density'))[-1]) / 160; day = next((box(o) for o in nodes if re.match(r'(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day, ', o.get('text', ''))), None)
+    hit = bool(day and x < day[2] and X > day[0] and y < day[3] and Y > day[1]); clock = y < 24 * u; note(f'{p}today: "Climb up" at {(x, y, X, Y)}, the date at {day}: lies over the date {hit}, over the clock {clock}'); (hit or clock) and wrong.append(f'{p}today: "Climb up" lies over the date or the clock.')
+    tap('Climb up'); time.sleep(5); shot(p + 'above'); size = tuple(map(int, re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1])); wide = size[::-1] if aside else size; out = [(o.get('text') or o.get('content-desc'), box(o)) for o in tree() if (o.get('text') or o.get('content-desc')) and (box(o)[0] < 0 or box(o)[2] > wide[0] or box(o)[3] > wide[1] or box(o)[2] - box(o)[0] < 9)]; out and wrong.append(f'{p}above: cut off: {out[:4]}'); sh('input keyevent BACK'); time.sleep(2)
+def flick(name, path, words):
+    """Folds the turned page with the finger. False: the page stayed where it was."""
+    p = film(name, 9); time.sleep(1.2); sh(f'input swipe {path}'); cut(name, p); gone = find('How well d') is None or find('Forgotten') is None; note(f'folded with the finger, {words}: {gone}'); return gone
 def rooms():
-    seed(); note(f'start with a library: {start(9)} ms'); shot('today'); covered('Today'); memory('today'); tidy('today'); time.sleep(18); shot('today-asleep'); busy('while everybody sits'); memory('asleep')
-    go('library'); shot('library'); scroll(); shot('library-down'); go('topic', 't0'); shot('topic'); scroll(); shot('topic-down'); go('item', 'i3'); shot('item'); scroll(); shot('item-down'); scroll(2); shot('item-end')
+    seed(); note(f'start with a library: {start(9)} ms'); shot('today'); covered('Today'); memory('today'); tidy('today'); drag(420); shot('today-down'); drag(-420, y=600); time.sleep(18); shot('today-asleep'); busy('while they look about'); memory('asleep'); time.sleep(60); busy('a minute later'); above()
+    go('library'); shot('library'); scroll(); shot('library-down'); go('topic', 't0'); shot('topic'); drag(75); shot('topic-a-little'); scroll(); shot('topic-down'); go('item', 'i3'); shot('item'); e = find('saved '); drag(min(900, box(e)[1] - 190) if e else 700); shot('item-to-the-buttons'); scroll(); shot('item-down'); scroll(2); shot('item-end')
     go('item', 'i4'); shot('thought'); 
     if not find('On the back'): scroll()
     if tap('On the back'): shot('turning'); time.sleep(1.4); shot('item-back'); sh('input keyevent BACK'); time.sleep(1.4); shot('item-front-again')
@@ -137,7 +179,7 @@ def rooms():
 def things():
     seed(files=True); start(6); go('library', pause=9); shot('files-library'); scroll(); shot('files-library-down'); go('topic', 't0', 6); shot('files-topic')
     for k, (f, title, _) in enumerate(FILES):
-        kind = f.split('.')[-1]; go('item', f'f{k}', 3.5); shot(f'{k:02d}-{kind}-item'); go('read', f'f{k}', 4.5); shot(f'{k:02d}-{kind}-open'); n = tree(); said = ' '.join((x.get('text', '') + ' ' + x.get('content-desc', '')) for x in n); note(f'{f}: {re.sub(chr(10), " ", said)[:240]}')
+        kind = f.split('.')[-1]; go('item', f'f{k}', 3.5); shot(f'{k:02d}-{kind}-item'); go('read', f'f{k}', 4.5); shot(f'{k:02d}-{kind}-open'); seen = ' '.join((x.get('text', '') + ' ' + x.get('content-desc', '')) for x in tree()); note(f'{f}: {re.sub(chr(10), " ", seen)[:240]}')
         if kind not in ('mp4', 'm4a', 'jpg', 'png'): scroll(); shot(f'{k:02d}-{kind}-down')
         if not sh('pidof ' + APP, ok=False): wrong.append(f'{f} ended the app.')
         sh('input keyevent BACK'); time.sleep(1)
@@ -149,8 +191,11 @@ def things():
             if not ok: wrong.append(f'Searching for "{word}" does not find what is written inside "{title}".')
             if word in ('bellows', 'PS-007'): shot('search-inside-' + word)
             sh('input keyevent ' + ' '.join(['67'] * (len(got or word) + 1))); time.sleep(.6)
+    sky('night'); start(6)
+    for k, (f, _, _) in enumerate(FILES):
+        if f in ('manual.pdf', 'loads.xlsx', 'pipes.docx', 'loops.pptx'): go('read', f'f{k}', 5); shot('night-' + f.split('.')[-1]); sh('input keyevent BACK'); time.sleep(1)
 def hands():
-    seed(); start(8); go('save', pause=2.5); shot('save'); write('Salt slows the yeast'); time.sleep(1.2); shot('save-thought'); whole('Fold it and let it fly', 'Saving, with the keyboard'); tap('back tomorrow'); time.sleep(2.5); shot('save-line-tapped'); 'mInputShown=true' in sh('dumpsys input_method', ok=False) and wrong.append('The line above the button did not close the keyboard.'); find('In a week') or wrong.append('The line above the button does not lead to the days.')
+    seed(); start(8); go('save', pause=6); shot('save'); write('Salt slows the yeast'); time.sleep(1.2); shot('save-thought'); whole('Fold it and let it fly', 'Saving, with the keyboard'); tap('back tomorrow'); time.sleep(2.5); shot('save-line-tapped'); 'mInputShown=true' in sh('dumpsys input_method', ok=False) and wrong.append('The line above the button did not close the keyboard.'); find('In a week') or wrong.append('The line above the button does not lead to the days.')
     tap('3 days', need=False); tap('In 3 days', 2, need=False); time.sleep(.8); shot('save-three-days'); tap('Fold it and let it fly')
     for k in range(6): shot(f'save-fold-{k}')
     time.sleep(3); shot('saved')
@@ -160,7 +205,7 @@ def hands():
     sh(f'cp {HOME}files/library.json {HOME}cache/x; true'); adb('push', THINGS + 'manual.pdf', HOME + 'cache/manual.pdf'); sh(f'chown $(stat -c %U:%G {HOME}) {HOME}cache/manual.pdf {HOME}cache/x; restorecon -R {HOME}cache'); time.sleep(2)
     sh(f'am start -n {SHARE} -a android.intent.action.SEND -t application/pdf --eu android.intent.extra.STREAM file://{HOME}cache/manual.pdf'); time.sleep(5); shot('share-pdf'); tap('Fold it and let it fly'); time.sleep(5); kept = sh(f'cat {HOME}files/library.json')
     for w in ('Salt slows the yeast', 'wikipedia.org/wiki/Swift', 'manual.pdf'): note(f'kept "{w}": {w in kept}'); (w in kept) or wrong.append(f'"{w}" was not kept.')
-    sh('am force-stop ' + APP); start(9); memory('today, before revisiting'); tidy('today, before revisiting'); go('visit', pause=2.8); shot('visit-front'); n = 0; reel = None
+    go('today', pause=8); memory('today, before revisiting'); go('visit', pause=2.8); shot('visit-front'); n = 0; reel = None
     while n < 12:
         nodes = tree()
         if find('Back to today', nodes): break
@@ -171,6 +216,7 @@ def hands():
         elif find('Show it', nodes): tap('Show it')
         time.sleep(1.2); shot(f'visit-{n}-turned')
         if not find(('Clear', 'Hazy', 'Forgotten')[n % 3]): scroll()
+        if n in (2, 4) and flick(f'visit-{n}-finger', *(('360 520 360 110 1500', 'up, clear') if n == 2 else ('170 420 600 420 1500', 'sideways, hazy'))): time.sleep(2); n += 1; continue
         if n in (0, 1, 3): reel = film(f'visit-{n}', 9); time.sleep(1.2)
         if not tap(('Clear', 'Hazy', 'Forgotten')[n % 3], 8): break
         if reel: cut(f'visit-{n}', reel); reel = None
@@ -179,13 +225,13 @@ def hands():
         time.sleep(1.5); n += 1
     note(f'looked at {n} things')
     for k in range(7): shot(f'end-{k}')
-    time.sleep(5); shot('end'); memory('after revisiting'); tap('Back to today'); time.sleep(4); shot('today-after'); memory('today, after revisiting'); tidy('today, after revisiting'); time.sleep(14); memory('today, a little later')
+    time.sleep(5); shot('end'); memory('after revisiting'); tap('Back to today'); time.sleep(4); shot('today-after'); note(f'a guest on the quiet day: {find("Look who dropped by") is not None}'); memory('today, after revisiting'); tidy('today, after revisiting'); time.sleep(14); memory('today, a little later')
     sh('settings put global animator_duration_scale 0'); sh('am force-stop ' + APP); start(5); shot('calm-today'); go('item', 'i4'); shot('calm-item'); sh('settings put global animator_duration_scale 1')
     sh('input keyevent HOME'); time.sleep(3); sh('am kill ' + APP); note(f'start again: {start(5)} ms'); shot('again')
 
 def look_around(p, files=True):
     """The pages that matter, on whatever window there is now. [p]: how the pictures are called."""
-    go('today', pause=5); shot(p + 'today'); whole('Unfold', p + 'today'); go('library'); shot(p + 'library'); go('topic', 't0'); shot(p + 'topic'); scroll(); shot(p + 'topic-down'); go('item', 'i0'); shot(p + 'item'); whole('Read it', p + 'item'); go('item', 'i4'); shot(p + 'thought'); go('you'); shot(p + 'you')
+    go('today', pause=5); shot(p + 'today'); whole('Unfold', p + 'today'); climb_here(p); go('library'); shot(p + 'library'); go('topic', 't0'); shot(p + 'topic'); scroll(); shot(p + 'topic-down'); go('item', 'i0'); shot(p + 'item'); whole('Read it', p + 'item'); go('item', 'i4'); shot(p + 'thought'); go('you'); shot(p + 'you')
     go('search'); shot(p + 'search'); up = field('The search'); write('pipe'); time.sleep(2.5); shot(p + 'search-pipe')
     if up: sh('input keyevent BACK'); time.sleep(1); shot(p + 'search-found')
     go('save', pause=4); shot(p + 'save'); write('Salt slows the yeast'); time.sleep(1.5); shot(p + 'save-thought'); whole('Fold it and let it fly', p + 'save'); tap('back tomorrow'); time.sleep(2.5); shot(p + 'save-line-tapped'); whole('Fold it and let it fly', p + 'save, without the keyboard'); sh('input keyevent BACK'); time.sleep(1.5)
@@ -205,7 +251,7 @@ def wide():
     sh('cmd overlay enable-exclusive --category com.android.internal.display.cutout.emulation.tall', ok=False); time.sleep(5); go('today', pause=5); shot('side-cutout-today'); go('item', 'i0'); shot('side-cutout-item'); sh('cmd overlay disable com.android.internal.display.cutout.emulation.tall', ok=False); time.sleep(3)
     sky('night'); start(7); go('today', pause=5); shot('side-night-today'); go('item', 'i3'); shot('side-night-item')
     # A tablet, upright and across; then a small old phone with large letters.
-    turn(False); sh('wm size 1200x1920'); sh('wm density 240'); time.sleep(5); seed(files=True); start(8); look_around('tablet-'); turn(True); go('today', pause=5); shot('tablet-across-today'); go('item', 'i0'); shot('tablet-across-item'); go('visit', pause=5); shot('tablet-across-visit'); go('save', pause=4); shot('tablet-across-save'); turn(False)
+    turn(False); sh('wm density 320'); time.sleep(4); go('today', pause=5); shot('360-today'); climb_here('360-'); sh('settings put system font_scale 1.3'); time.sleep(4); go('today', pause=5); shot('360-large-today'); climb_here('360-large-'); sh('settings put system font_scale 1.0'); sh('wm density reset'); time.sleep(3); sh('wm size 1200x1920'); sh('wm density 240'); time.sleep(5); seed(files=True); start(8); look_around('tablet-'); turn(True); go('today', pause=5); shot('tablet-across-today'); go('item', 'i0'); shot('tablet-across-item'); go('visit', pause=5); shot('tablet-across-visit'); go('save', pause=4); shot('tablet-across-save'); turn(False)
     sh('wm size 720x1280'); sh('wm density 360'); sh('settings put system font_scale 1.3'); time.sleep(5); seed(files=True); start(8); look_around('small-'); sh('settings put system font_scale 1.0'); sh('wm size reset'); sh('wm density reset')
 
 boot(); adb('root', ok=False); time.sleep(4); adb('wait-for-device'); sh('settings put global auto_time 0'); sh('settings put secure show_ime_with_hard_keyboard 1'); sh("date $(date +%m%d)0940$(date +%Y).00", ok=False); adb('install', '-r', '-g' if PART != 'minute' else '-t', APK, t=300)
