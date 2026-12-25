@@ -48,7 +48,7 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     @get:Synchronized var time = 0.0; private set
     var w = 1.0; private set; var h = 2.0; private set; private var unit = 1.0
     private var place = places["today"] ?: places.values.first(); private val cx = Follow(place.eye[0], 2.3); private val cy = Follow(place.eye[1], 2.3); private val cz = Follow(place.eye[2], 2.3); private val cYaw = Follow(place.yaw, 2.3); private val cHorizon = Follow(place.horizon, 2.6); private val cZoom = Follow(1.0, 2.3)
-    private val tiltX = Follow(0.0, 4.0); private val tiltY = Follow(0.0, 4.0); private val slide = Follow(0.0, 9.0); private val hourNow = Follow(12.0, 1.6); private val all = arrayOf(cx, cy, cz, cYaw, cHorizon, cZoom, tiltX, tiltY, slide, hourNow)
+    private val tiltX = Follow(0.0, 4.0); private val tiltY = Follow(0.0, 4.0); private val slide = Follow(0.0, 9.0); private val hourNow = Follow(12.0, 1.6); private val sunk = Follow(0.0, 5.0); private val all = arrayOf(cx, cy, cz, cYaw, cHorizon, cZoom, tiltX, tiltY, slide, hourNow, sunk)
     private val light = Light(); private var lightFor = 12.0; private val sun = DoubleArray(3)
     /** The camera: where it stands and what is right, up and behind for it. */
     val eye = DoubleArray(3); val right = DoubleArray(3); val up = DoubleArray(3); val back = DoubleArray(3); private val m = DoubleArray(16); private val un = DoubleArray(16)
@@ -64,6 +64,8 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     @get:Synchronized @set:Synchronized var still = false; set(x) { if (field == x) return; field = x; settled = false; if (x) finishAll(); changed() }
     /** A page lies over all of it: nothing is drawn. */
     @get:Synchronized @set:Synchronized var covered = false; set(x) { if (field == x) return; field = x; last = 0; if (!x) { stir(); changed() } }
+    /** Somebody has the sun in the hand, on the dial of the hour: the one in the sky is down behind the ridges meanwhile. */
+    @get:Synchronized @set:Synchronized var sunDown = false; set(x) { if (field == x) return; field = x; sunk.to = if (x) 1.0 else 0.0; wake(2.0) }
     /** The ridge that is spoken of (0 to 4), -1 none. */
     @get:Synchronized @set:Synchronized var call = -1; set(x) { if (field == x) return; field = x; wake(.6); changed() }
     /** What is known well, in the order it got there. */
@@ -318,7 +320,7 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
         val t2 = -(b[0] * eye[0] + b[1] * eye[1] + b[2] * eye[2]); m[12] = -a * (r[0] * eye[0] + r[1] * eye[1] + r[2] * eye[2]); m[13] = -y * (u[0] * eye[0] + u[1] * eye[1] + u[2] * eye[2]); m[14] = c * t2 + d; m[15] = -t2
         // Back from the picture into the world, for the sky (a point on the far side is enough).
         val w = 1 / FAR; for (i in 0..2) { un[i] = r[i] / a; un[4 + i] = u[i] / y; un[12 + i] = -b[i] + eye[i] * w }; un[15] = w
-        val az = light.sun[0] * (if (aspect < 1) .62 else 1.5); val el = light.sun[1]; val ce = cos(el); set(sun, sin(az) * ce, sin(el), -cos(az) * ce)
+        val az = light.sun[0] * (if (aspect < 1) .62 else 1.5); val el = mix(light.sun[1], -.2, sunk.x); val ce = cos(el); set(sun, sin(az) * ce, sin(el), -cos(az) * ce)
     }
     /** The point of the world that lies [d] metres behind this point of the screen. */
     fun at(x: Double, y: Double, d: Double, out: DoubleArray = DoubleArray(3)): DoubleArray { val tan = tan(fov / 2); val nx = (x / w * 2 - 1) * tan * aspect * d; val ny = (1 - y / h * 2) * tan * d; for (i in 0..2) out[i] = eye[i] + right[i] * nx + up[i] * ny - back[i] * d; return out }

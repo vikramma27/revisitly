@@ -31,6 +31,9 @@ class WorldTest {
         val s = Shot(); w.frozen = true; w.frame(s); same("view", steps["view"], s.view, 1e-4); same("unview", steps["unview"], s.unview, 1e-5); same("eye", steps["eye"], w.eye, 1e-9); same("sun", steps["sun"], s.sun, 1e-6); same("put", steps["put"], s.data.copyOfRange(13 * 18, 14 * 18), 1e-4)
         for (k in 0..4) { val p = w.sign(k, .3)!!; assertEquals(steps["signs"][k][0].d, p.x, 1e-4); assertEquals(steps["signs"][k][1].d, p.y, 1e-4) }; val p = steps["pick"]; assertEquals(p[2].s, w.pick(p[0].d, p[1].d)); assertNull(w.pick(-500.0, -500.0))
     }
+    /** Below -.15 the sky draws no round any more (web/world/world.glsl). */
+    @Test fun oneSunOnly() { val w = fresh(); val s = Shot(); w.frozen = true; fun height(): Float { w.go(60); w.frame(s); return s.sun[1] }; val before = height(); assertTrue("$before", before > .1f); w.sunDown = true; val down = height(); assertTrue("$down", down < -.15f); w.sunDown = false; assertEquals(before, height(), .01f)
+        w.still = true; w.sunDown = true; w.frame(s); assertTrue("without movement at once: ${s.sun[1]}", s.sun[1] < -.15f) }
     private val cards = Card(18.0, 150.0, 376.0, 600.0)
     @Test fun folding() { for (f in steps["folds"].jsonArray) { val w = fresh(); w.go(30); val said = ArrayList<Int>(); var done = false; w.act(true, cards, "b1", How.valueOf(f["how"].s.uppercase()), .9, { said += it }) { done = true }; val b = w.flock.birds[1]
         f["at"].jsonArray.forEachIndexed { k, x -> w.go(10, 1 / 60.0); bird("${f["how"]} $k", x, b) }; assertEquals(listOf(-1) + f["steps"].jsonArray.map { it.i }, said); w.go(30, 1 / 60.0); assertTrue("${f["how"]} ends", done); assertEquals(Mode.FLY, b.mode); assertEquals(.9, b.presence, 0.0) } }

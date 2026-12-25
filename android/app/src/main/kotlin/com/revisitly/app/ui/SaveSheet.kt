@@ -86,7 +86,7 @@ fun Desk.save(text: String = "", title: String = "", note: String = "", topic: S
     var text by mutableStateOf(from.text); var title by mutableStateOf(from.title); var note by mutableStateOf(from.note); var topic by mutableStateOf(from.topic.ifEmpty { given.topic }); var byHand by mutableStateOf(topic.isNotEmpty())
     var back by mutableIntStateOf(if (from.back < 0 && from.on < System.currentTimeMillis()) 1 else from.back); var on by mutableLongStateOf(from.on); var files by mutableStateOf(from.files.map { Draft(File(store.coming, it.file), it.name) })
     /** The title was written by hand; it says something and stays. */
-    var typed by mutableStateOf(title.isNotBlank()); var mine by mutableStateOf(typed); var found by mutableStateOf<Looks.Found?>(null); var busy by mutableStateOf(false); var afresh by mutableStateOf(left == null); var secs by mutableIntStateOf(-1); var coming by mutableStateOf(""); var shot: File? = null
+    var typed by mutableStateOf(title.isNotBlank()); var mine by mutableStateOf(typed); var found by mutableStateOf<Looks.Found?>(null); var busy by mutableStateOf(false); var afresh by mutableStateOf(left == null); var secs by mutableIntStateOf(-1); /** There are words that somebody wrote and that stand nowhere else: their field comes right below what is saved. */ var above by mutableStateOf(note.isNotBlank()); var coming by mutableStateOf(""); var shot: File? = null
     private val mic = Mic(desk) { if (secs >= 0) record() }
     val doubled: Item? by derivedStateOf { val u = Words.shared(text).url; if (u.isEmpty() || files.isNotEmpty()) null else { val k = Words.pageKey(u); store.lib.shown.find { it.url.isNotEmpty() && Words.pageKey(it.url) == k } } }
     init { if (files.isNotEmpty() && !typed) name() }
@@ -94,14 +94,14 @@ fun Desk.save(text: String = "", title: String = "", note: String = "", topic: S
     private fun name() { title = files.firstOrNull()?.bare.orEmpty(); mine = title.isNotEmpty() && !NAMELESS.matches(title) }
     /** Words that have no place above any more go down to the reason. */
     fun beside(words: String) { if (words.isEmpty() || words in note) return; note = if (note == put) words else listOf(words, note.trim()).filter { it.isNotEmpty() }.joinToString("\n"); put = words }
-    fun take(l: List<Draft>): Boolean { if (l.isEmpty()) return false; beside(text.trim()); text = ""; files = files + l; if (!typed) name(); if (gone) return aside(); desk.play("tap"); desk.feel(); return true }
+    fun take(l: List<Draft>): Boolean { if (l.isEmpty()) return false; beside(text.trim()); text = ""; above = above || note.isNotBlank(); files = files + l; if (!typed) name(); if (gone) return aside(); desk.play("tap"); desk.feel(); return true }
     /** One of the files is taken out again, or all of them. */
     fun out(d: Draft? = null) { val l = if (d == null) files else listOf(d); files = files.filter { it !in l }; if (files.isEmpty()) typed = false; if (!typed) name(); l.forEach { it.file.delete() } }
-    fun startAfresh() { afresh = true; text = ""; note = ""; put = ""; typed = false; out(); store.begun.drop(id) }
+    fun startAfresh() { afresh = true; text = ""; note = ""; above = false; put = ""; typed = false; out(); store.begun.drop(id) }
     /** Copies what was chosen. It goes on when the sheet is closed meanwhile. */
     fun uris(l: List<Uri>, given: Boolean = false) { if (l.isEmpty()) return; desk.app.scope.launch { var full = false; val got = ArrayList<Draft>(); for ((k, u) in l.withIndex()) { coming = if (l.size > 1) "Taking them in, ${k + 1} of ${l.size} …" else "Taking it in …"; desk.draft(u) { full = true }?.let { got += it }; if (full) break }; coming = ""; val rest = l.size - got.size; if (given) first = first.copy(files = got.map { Pick(it.file.name, it.name) }); val waits = take(got)
         if (rest > 0) desk.say(if (full) (if (l.size == 1) "The phone has no room for this file." else "The phone has no room for $rest of the ${l.size} files.") else if (l.size == 1) "This file could not be read." else "$rest of the ${l.size} files could not be read.") else if (gone && waits) offer("Not saved. It waits here for you.") } }
-    fun paste(t: String) { val old = if (files.isNotEmpty()) note else text; val all = listOf(old.trim(), t).filter { it.isNotEmpty() }.joinToString("\n"); if (files.isNotEmpty()) note = all else text = all }
+    fun paste(t: String) { val old = if (files.isNotEmpty()) note else text; val all = listOf(old.trim(), t).filter { it.isNotEmpty() }.joinToString("\n"); if (files.isNotEmpty()) { note = all; above = true } else text = all }
     fun listen() { if (mic.start()) { secs = 0; desk.feel() } else desk.say("The microphone is busy.") }
     /** The end of a recording. */
     fun record() { secs = -1; val f = mic.stop(); if (f == null) desk.say("Nothing was recorded.") else take(listOf(Draft(f, "Voice note ${stamp()}.m4a"))) }
@@ -191,9 +191,9 @@ fun Desk.save(text: String = "", title: String = "", note: String = "", topic: S
         Btn("Fold it and let it fly", Modifier.fillMaxWidth(), Kind.MAIN, enabled = !h.busy && h.coming.isEmpty() && (h.text.isNotBlank() || one != null)) { h.keep(sheet) } } }
     Dyed(paper) {
         if (low) Row(Modifier.weight(1f, false).clipToBounds()) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 14.dp), Arrangement.spacedBy(12.dp)) { what(); list(); if (!given) sources(); why(); if (given) sources() }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 14.dp), Arrangement.spacedBy(12.dp)) { what(); if (h.above) why(); list(); if (!given) sources(); if (!h.above) why(); if (given) sources() }
             Column(Modifier.weight(1f).clipToBounds()) { Column(Modifier.weight(1f, false).verticalScroll(scroll).padding(horizontal = 24.dp), Arrangement.spacedBy(8.dp)) { topics(); days() }; foot() }
-        } else { Column(Modifier.weight(1f, false).drawWithContent { drawContent(); if (scroll.canScrollForward) { val s = 18.dp.toPx(); drawRect(Brush.verticalGradient(listOf(shade.copy(alpha = 0f), shade), size.height - s, size.height), Offset(0f, size.height - s), Size(size.width, s)) } }.verticalScroll(scroll).padding(horizontal = 24.dp).padding(top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(16.dp)) { what(); list(); if (!given) sources(); topics(); days(); why(); if (given) sources() }; foot() }
+        } else { Column(Modifier.weight(1f, false).drawWithContent { drawContent(); if (scroll.canScrollForward) { val s = 18.dp.toPx(); drawRect(Brush.verticalGradient(listOf(shade.copy(alpha = 0f), shade), size.height - s, size.height), Offset(0f, size.height - s), Size(size.width, s)) } }.verticalScroll(scroll).padding(horizontal = 24.dp).padding(top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(16.dp)) { what(); if (h.above) why(); list(); if (!given) sources(); topics(); days(); if (!h.above) why(); if (given) sources() }; foot() }
     }
 }
 /** Something one can do about the words beside it. */
