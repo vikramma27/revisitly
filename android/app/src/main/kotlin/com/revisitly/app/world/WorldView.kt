@@ -1,5 +1,6 @@
 package com.revisitly.app.world
 
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.SurfaceTexture
 import android.opengl.GLSurfaceView
@@ -27,13 +28,15 @@ fun loadWorld(c: Context): WorldFiles { fun read(n: String) = c.assets.open(n).u
  * [front]: a clear layer of the same size and place above the pages; without it, what is folded is drawn behind them. Whoever shows it calls [onResume] and [onPause] with its screen.
  */
 class WorldView(c: Context, val world: World, files: WorldFiles, private val front: FrontView? = null) : GLSurfaceView(c) {
-    private val painter = Painter(world, files) { queueEvent(it) }; private val clock = Choreographer.getInstance(); private var awake = false; private var sharp = 0.0; private val beat = Choreographer.FrameCallback { ns -> pulse(ns / 1_000_000) }; private val hand = Handler(Looper.getMainLooper())
+    private val painter = Painter(world, files) { queueEvent(it) }; private val clock = Choreographer.getInstance(); private var awake = false; private var sharp = 0.0; private val memo = c.getSharedPreferences("screen", Context.MODE_PRIVATE); private val beat = Choreographer.FrameCallback { ns -> pulse(ns / 1_000_000) }; private val hand = Handler(Looper.getMainLooper())
     /** At most so many pixels for each dp; the screen makes up the rest, which costs nothing. */
     var density = 2.0; set(x) { field = x; sharp = 0.0; fit() }
     var printer: Printer? by painter::printer
     val drawn get() = painter.drawn; val chip get() = painter.chip
 
     init {
+        // What this phone could do the last time. After two weeks it may try once more with a sharper picture.
+        val had = memo.getFloat("sharp", if ((c.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).isLowRamDevice) .66f else 1f); val since = System.currentTimeMillis() - memo.getLong("since", 0); world.sharp = if (had < 1 && since > 14 * 86_400_000L && memo.contains("since")) 1.0 else had.toDouble()
         setEGLContextClientVersion(3); setEGLConfigChooser(Chooser); preserveEGLContextOnPause = true; setRenderer(painter); renderMode = RENDERMODE_WHEN_DIRTY; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         world.post = { f -> hand.post { f() } }; world.onWake = { hand.post { kick() } }; if (front != null) { world.hasFront = true; front.join(this) }
     }
@@ -41,12 +44,14 @@ class WorldView(c: Context, val world: World, files: WorldFiles, private val fro
     private fun kick() { if (!awake) return; clock.removeFrameCallback(beat); clock.postFrameCallback(beat) }
     private fun pulse(now: Long) {
         if (!awake) return; if (world.due(now) == 0L) requestRender(); val wait = world.due(now).let { if (it == 0L) 1 else it }
-        if (sharp != world.sharp) fit(); val pane = front?.keep(world.wantsFront, now) == true
+        if (sharp != world.sharp) { if (told != world.sharp) { told = world.sharp; memo.edit().putFloat("sharp", told.toFloat()).putLong("since", System.currentTimeMillis()).apply() }; if (world.covered) fit() }; val pane = front?.keep(world.wantsFront, now) == true
         val next = if (pane) min(wait, 1300) else wait; if (next == World.NEVER) return; if (next > 16) clock.postFrameCallbackDelayed(beat, next - 12) else clock.postFrameCallback(beat)
     }
     internal val scale get() = min(resources.displayMetrics.density.toDouble(), density) * world.sharp / resources.displayMetrics.density
     private fun fit() { if (width == 0 || height == 0) return; sharp = world.sharp; holder.setFixedSize((width * scale).roundToInt(), (height * scale).roundToInt()) }
     override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) { super.onSizeChanged(w, h, oldW, oldH); world.size(w.toDouble(), h.toDouble(), resources.displayMetrics.density.toDouble()); fit() }
+    private var told = -1.0
+    override fun surfaceDestroyed(holder: SurfaceHolder) { super.surfaceDestroyed(holder); if (sharp != world.sharp) fit() }
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) { super.surfaceChanged(holder, format, w, h); if (Build.VERSION.SDK_INT >= 30) runCatching { holder.surface.setFrameRate(60f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT) } }
     override fun onResume() { super.onResume(); if (!awake) { awake = true; world.stir(); kick() } }
     override fun onPause() { awake = false; clock.removeFrameCallback(beat); world.finishAll(); front?.keep(false, Long.MAX_VALUE); super.onPause() }

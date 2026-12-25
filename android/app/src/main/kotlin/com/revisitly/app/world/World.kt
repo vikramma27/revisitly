@@ -81,8 +81,8 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     @get:Synchronized @set:Synchronized var actor: ((Double) -> Unit)? = null; set(x) { field = x; wake(); changed() }
     /** Is there a layer in front of the pages? It tells when it can be drawn on ([frontUp]). */
     @Volatile var hasFront = false; @Volatile var frontUp = false
-    /** How sharp the picture is: goes down when a phone is too slow. */
-    @Volatile var sharp = 1.0; private set; var adaptive = true; private var slow = 0.0
+    /** How sharp the picture is: goes down when a phone is too slow. The view follows when nobody can see it: a surface that changes its size stands in a corner for a moment. */
+    @Volatile var sharp = 1.0; var adaptive = true; private var slow = 0.0; private var tired = false; private var often = 0
     /** Called when there is something new to draw while nobody was drawing. Any thread. */
     var onWake: () -> Unit = {}
     /** Runs a piece of work on the screen's thread. */
@@ -96,11 +96,11 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
 
     init { gather(); sky.at(12.0, light); look() }
     private fun changed() { dirty = true; if (asleep) lookNow = true; if (idle) { idle = false; onWake() } }
-    /** How many ms until the next picture is wanted: 0 now, [NEVER] only when something changes. Sixty pictures a second while something happens, thirty while they only fly, none while everybody sits. */
+    /** How many ms until the next picture is wanted: 0 now, [NEVER] only when something changes. Sixty pictures a second while something happens (thirty on a phone that cannot keep up), thirty while they only fly, none while everybody sits. */
     @Synchronized fun due(now: Long): Long {
         val d = if (covered && !wantsFront) NEVER else if (still) (if (dirty) 0 else NEVER) else if (frozen) (if (dirty || waiting()) 0 else NEVER)
             else if (asleep) { if (lookNow) { lookNow = false; napAt = now - NAP; looks = min(looks, 4) }; val n = now - napAt; if (looks > 4) NEVER else if (n > NAP + 1500) { napAt = now; if (++looks > 4) NEVER else NAP } else if (n < NAP) NAP - n else max(0, 48 - (now - asked)) } // everybody sits: a still picture. Five times somebody looks about, then nothing is drawn any more.
-            else max(0, (if (busy) 10 else 30) - (now - asked))
+            else max(0, (if (busy && !tired) 10 else 30) - (now - asked))
         if (d == 0L) asked = now; idle = d > 60; return d
     }
     /** The front layer is not there yet, or nobody has seen its first picture: the word that it is on the screen may come before the drawing thread has noted it, then the next picture brings it. */
@@ -110,9 +110,9 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
         if (still) { if (dirty || !settled) settle() } else if (frozen) { for (i in heroes.indices.reversed()) { val x = heroes[i]; if (!x.begun && (x.ready || !hasFront)) { begin(x); heroStep(x, 0.0) } }; look(); spots() } else {
             val ms = if (last == 0L) 34 else asked - last; last = asked
             if (ms <= 0) { look(); spots() } else {
-                if (ms < 200 && adaptive) { slow = mix(slow, if (ms > 26 && busy) 1.0 else 0.0, .03); if (slow > .7 && sharp > .5) { sharp = max(.5, sharp - .17); slow = .2 } }
+                if (ms < 200 && adaptive) { slow = mix(slow, if (ms > (if (tired) 45 else 26) && busy) 1.0 else 0.0, .03); if (slow > .7) { slow = .2; if (often++ > 0 && sharp > .5) sharp = max(.5, sharp - .17); tired = true } }
                 step(min(ms / 1000.0, .05))
-                if (!busy && time - lastTouch > (if (sitting != null) 2.0 else patience)) { if (!roosting || sitting == null && anyFree()) roost() else if (!asleep && allSit()) { asleep = true; napAt = asked; looks = 0 } }
+                if (!busy && time - lastTouch > (if (sitting != null) 2.0 else patience)) { if (!roosting || sitting == null && anyFree()) roost() else if (!asleep && allSit()) { asleep = true; tired = false; napAt = asked; looks = 0 } }
             }
         }
         dirty = false; fill(s)
