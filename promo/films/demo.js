@@ -19,7 +19,7 @@ export default {
   /** The library of the app that is being filmed. */
   async lib(S) { const d = S.frame.contentDocument; if (!S.w.__lib) { await new Promise((ok, no) => { const e = d.createElement('script'); e.type = 'module'; e.src = '/promo/inside/app.js'; e.onload = ok; e.onerror = no; d.head.append(e); }); } return S.w.__lib; },
   /** Opens the app at a day and an hour, and holds its time. */
-  async load(S, date) { window.__date = date; const f = S.frame; await new Promise(r => { f.onload = r; f.src = '/web/app/index.html?at=' + date + '#/today'; }); const w = f.contentWindow; for (let k = 0; k < 400 && !w.ready; k++) await sleep(40); S.w = w; const c = new w.CSSStyleSheet(); c.replaceSync(':focus-visible { outline: none !important; }'); f.contentDocument.adoptedStyleSheets = [c]; w.__hold(); await this.pass(S, 2500); },
+  async load(S, date) { window.__date = date; const f = S.frame; await new Promise(r => { f.onload = r; f.src = '/web/app/index.html?at=' + date + '#/today'; }); const w = f.contentWindow; for (let k = 0; k < 4000 && !w.ready; k++) await sleep(40); S.w = w; const c = new w.CSSStyleSheet(); c.replaceSync(':focus-visible { outline: none !important; }'); f.contentDocument.adoptedStyleSheets = [c]; w.__hold(); await this.pass(S, 2500); },
   /** The app's time goes on by so much, without pictures of it. */
   async pass(S, ms) { for (let k = 0; k < ms / 50; k++) { await S.w.__step(50); if (k % 6 === 0) await sleep(8); } },
   async till(S, f) { for (let k = 0; k < 240; k++) { if (f()) return; await S.w.__step(40); await sleep(12); } throw new Error('the app did not get there: ' + f); },
