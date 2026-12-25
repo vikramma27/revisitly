@@ -45,13 +45,14 @@ export async function browser({ size = [412, 892, 2], dark = false, still = fals
     child.stderr.on('data', d => { s += d; const m = s.match(/ws:\/\/\S+/); if (m) { clearTimeout(t); ok(m[0]); } });
   });
   const sock = new WebSocket(ws); await new Promise(r => sock.onopen = r);
-  let id = 0; const open = new Map(), logs = [], hooks = [];
+  let id = 0; const open = new Map(), logs = [], hooks = [], asked = []; // asked: what the page asked in a window of the browser itself ("Leave site?"); it is answered with yes, or everything after it would wait forever
   sock.onmessage = e => {
     const m = JSON.parse(e.data);
-    if (m.id) { const p = open.get(m.id); open.delete(m.id); m.error ? p.no(new Error(m.error.message)) : p.ok(m.result); return; }
+    if (m.id) { const p = open.get(m.id); open.delete(m.id); if (!p) return; m.error ? p.no(new Error(m.error.message)) : p.ok(m.result); return; }
     if (m.method === 'Runtime.consoleAPICalled') logs.push(`[${m.params.type}] ` + m.params.args.map(a => a.value ?? a.description ?? '').join(' '));
     if (m.method === 'Runtime.exceptionThrown') logs.push('[ERROR] ' + (m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text));
     if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') logs.push(`[log] ${m.params.entry.text} ${m.params.entry.url ?? ''}`);
+    if (m.method === 'Page.javascriptDialogOpening') { asked.push(m.params.type); sock.send(JSON.stringify({ id: ++id, method: 'Page.handleJavaScriptDialog', params: { accept: true }, sessionId: m.sessionId })); }
     hooks.forEach(h => h(m));
   };
   const send = (method, params = {}, sessionId) => new Promise((ok, no) => { open.set(++id, { ok, no }); sock.send(JSON.stringify({ id, method, params, sessionId })); });
@@ -70,7 +71,7 @@ export async function browser({ size = [412, 892, 2], dark = false, still = fals
     return r.result.value;
   };
   return {
-    logs, S, js, wait, resize, hooks,
+    logs, asked, S, js, wait, resize, hooks,
     /** Chooses files in an <input type=file>, as a person would. */
     files: async (selector, paths) => { const { result } = await S('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(selector)})` }); await S('DOM.setFileInputFiles', { files: paths.map(p => resolve(p)), objectId: result.objectId }); },
     go: async url => { const done = new Promise(r => { const h = m => { if (m.method === 'Page.loadEventFired') { hooks.splice(hooks.indexOf(h), 1); r(); } }; hooks.push(h); }); await S('Page.navigate', { url }); let t; await Promise.race([done, new Promise(r => t = setTimeout(r, 15000))]); clearTimeout(t); },
