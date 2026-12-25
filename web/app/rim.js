@@ -23,7 +23,7 @@ export function rim({ number = '', back = -1, seed = 5, tall = 120, tone = -1 } 
       const t = document.createElement('canvas'); t.width = c.width; t.height = c.height; const y = t.getContext('2d'); y.scale(k, k); y.translate(0, 24); y.font = x.font; y.letterSpacing = x.letterSpacing; if (night) { const g = y.createLinearGradient(0, Y - z * .75, 0, Y); g.addColorStop(0, '#FFE3AE'); g.addColorStop(1, '#F39A56'); y.fillStyle = g; y.fillText(number, X, Y); }
       y.save(); y.setTransform(1, 0, 0, 1, 0, 0); y.shadowColor = night ? 'rgba(90,30,0,.55)' : 'rgba(2,16,20,.62)'; y.shadowBlur = 16 * k; y.shadowOffsetX = 2 * k; y.shadowOffsetY = 9 * k; y.drawImage(c, 0, 0); y.restore(); y.globalCompositeOperation = 'destination-in'; y.fillStyle = '#000'; y.fillText(number, X, Y); x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(t, 0, 0); x.scale(k, k); x.translate(0, 24); }
   };
-  all.add(node); new ResizeObserver(() => { node.draw(); node.ondrawn?.(); }).observe(node); document.fonts?.ready.then(() => node.isConnected && node.draw()); return node;
+  all.add(node); const eye = new ResizeObserver(() => { if (!node.isConnected) { all.delete(node); eye.disconnect(); c.width = c.height = 0; node.ondrawn = null; return; } node.draw(); node.ondrawn?.(); }); eye.observe(node); document.fonts?.ready.then(() => node.isConnected && node.draw()); return node;
 }
 /** The same crest as a cut for something else (a picture that reaches to the edge). */
 export const cutPath = (w, seed, high = 34) => `polygon(${crestLine(w, seed, high).map(([x, y]) => `${(x / w * 100).toFixed(2)}% ${(y - 4).toFixed(1)}px`).join()}, 100% 100%, 0 100%)`;

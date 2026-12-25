@@ -45,21 +45,21 @@ class Birds {
     this.size = size; this.slots = Array.from({ length: layers }, () => ({ id: null, sign: '', used: 0 })); this.tick = 0; this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.floor(Math.log2(size)) + 1, gl.RGBA8, size, size, layers);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); const any = gl.getExtension('EXT_texture_filter_anisotropic'); if (any) gl.texParameterf(gl.TEXTURE_2D_ARRAY, any.TEXTURE_MAX_ANISOTROPY_EXT, 4);
   }
-  /** Which layer holds the print of this thing. Loads it when it is not there; -1 while there is none. */
-  layer(id, printer, long = 0) {
-    const s = this.slots.find(s => s.id === id); this.tick++; if (s) { s.used = this.tick; return s.ready ? this.slots.indexOf(s) : -1; } if (!printer) return -1;
-    const free = this.slots.reduce((a, b) => b.used < a.used ? b : a); if (this.tick - free.used < 3 && free.id) return -1; free.id = id; free.used = this.tick; free.ready = false;
+  /** Which layer holds the print of this thing. Loads it when it is not there; -1 while there is none. A print that was seen a moment ago is never pushed out, or many birds would do that to each other all the time. */
+  layer(id, printer, long = 0, must = false) {
+    const s = this.slots.find(s => s.id === id); this.tick++; if (s) { s.used = this.tick; s.round = this.round; return s.ready ? this.slots.indexOf(s) : -1; } if (!printer) return -1;
+    const free = this.slots.reduce((a, b) => b.used < a.used ? b : a); if (free.id && !must && (free.round ?? -9) > this.round - 3) return -1; free.round = this.round; free.id = id; free.used = this.tick; free.ready = false;
     const got = printer(id, this.size, long); const lay = c => { if (free.id !== id) return; if (!c) { free.none = true; return; } this.lay(this.slots.indexOf(free), c); free.ready = true; }; got?.then ? got.then(lay, () => {}) : lay(got); return free.ready ? this.slots.indexOf(free) : -1;
   }
   lay(k, c) { const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, k, this.size, this.size, 1, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); }
   /** A thing looks different now (its picture has come, its title was changed). */
   forget(id) { for (const s of this.slots) if (s.id === id) { s.id = null; s.used = 0; s.ready = false; } }
   draw(list, set, w, printer) {
-    const gl = this.gl, { u, p } = this.bird, D = this.data, pages = []; let n = 0; if (!list.length) return; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); set(this.bird); gl.useProgram(p);
+    const gl = this.gl, { u, p } = this.bird, D = this.data, pages = []; let n = 0; if (!list.length) return; this.round = (this.round ?? 0) + 1; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); set(this.bird); gl.useProgram(p);
     gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.uPrints, 0); gl.uniform1f(u.uFace, 1); gl.uniform2fv(u.uHinge, this.files.bird.hinge); gl.uniform2fv(u.uTip, this.files.bird.tip); gl.uniform3fv(u.uSheetInk, w.sheetInk); gl.uniform4f(u.uFlap, 0, 0, 0, 0); gl.uniform4f(u.uPlane, 0, 0, 0, 0); gl.uniform3fv(u.uBack, w.back);
     for (const b of list) { if (b.hidden) continue; if (b.fold < 1) { pages.push(b); continue; } w.put(D, n++, b, this.wants(b, w) ? this.layer(b.id, printer, b.long) : -1); if (n >= MAX) break; }
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); if (n) { gl.bufferSubData(gl.ARRAY_BUFFER, 0, D, 0, n * STRIDE); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.count, n); }
-    for (const b of pages) { const k = this.layer(b.id, printer, b.long); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); w.put(D, 0, b, k); gl.uniform4f(u.uFlap, ...(b.flap4 ?? [0, 0, 0, 0])); gl.bufferSubData(gl.ARRAY_BUFFER, 0, D, 0, STRIDE); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.count, 1); }
+    for (const b of pages) { const k = this.layer(b.id, printer, b.long, true); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); w.put(D, 0, b, k); gl.uniform4f(u.uFlap, ...(b.flap4 ?? [0, 0, 0, 0])); gl.bufferSubData(gl.ARRAY_BUFFER, 0, D, 0, STRIDE); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.count, 1); }
     return pages;
   }
   wants(b, w) { return b.spot || b.mode === HELD || b.near > .3 || (b.p[2] - w.eye[2]) > -22; }
@@ -144,16 +144,17 @@ export class World {
   /** Birds that have come back sit down at these places of the screen: [{ id, x, y, size (px) }]. All others fly. */
   perch(list) {
     const sign = this.still ? list.map(s => s.id + (s.x | 0) + ',' + (s.y | 0)).join() : ''; if (this.still && sign === this.sat && !this.dirty) return; this.sat = sign;
-    const want = new Map(list.map((s, i) => [s.id, { ...s, i }]));
+    const want = new Map(list.map((s, i) => [s.id, { ...s, i }])); let moved = false;
     for (const b of this.flock.birds) {
       const s = want.get(b.id);
       if (s && b.mode !== HELD) {
         const turn = (s.i % 2 ? 1 : -1) * (1.05 + (s.i * .37 % .5));
+        const o = b.spot; if (!o || Math.abs(o.x - s.x) > .3 || Math.abs(o.y - s.y) > .3 || o.px !== (s.size ?? 62)) moved = true;
         b.roost = null; if (!b.spot) { b.mode = LAND; b.wait = this.still ? 0 : s.i * .28; }
         b.spot = { ...b.spot, x: s.x, y: s.y, px: s.size ?? 62, turn, p: b.spot?.p ?? [0, 0, 0], q: b.spot?.q ?? [0, 0, 0, 1], size: b.spot?.size ?? .5 };
-      } else if (!s && b.spot && b.mode !== HELD) { b.spot = null; b.mode = FLY; b.v = [(this.rnd() - .5) * 5, 5.5, -5]; }
+      } else if (!s && b.spot && b.mode !== HELD) { moved = true; b.spot = null; b.mode = FLY; b.v = [(this.rnd() - .5) * 5, 5.5, -5]; }
     }
-    this.dirty = true;
+    if (moved || this.still) this.dirty = true;
   }
   /** Search: the ones that match come close, the others drift back. null: nothing is searched. */
   focus(ids) { this.stir(); const s = ids && new Set(ids); for (const b of this.flock.birds) b.nearTo = !s ? 0 : s.has(b.id) ? 1 : -1; this.dirty = true; }
@@ -263,11 +264,15 @@ export class World {
     if (c.width !== W || c.height !== H) { c.width = W; c.height = H; this.dirty = true; }
     if (this.w !== w || this.h !== h) { this.w = w; this.h = h; this.gather(); this.look(); this.dirty = true; }
   }
-  start() { if (this.running) return; this.running = true; this.last = 0; const f = now => { if (!this.running) return; this.raf = requestAnimationFrame(f); this.tick(now); }; this.raf = requestAnimationFrame(f); }
-  stop() { this.running = false; cancelAnimationFrame(this.raf); }
-  wake(s = 2.5) { this.awake = Math.max(this.awake ?? 0, this.time + s); }
+  start() { if (this.running) return; this.running = true; this.last = 0; const f = now => { if (!this.running) return; this.raf = 0; this.tick(now); if (this.raf || this.doze) return; if (this.resting) this.doze = setTimeout(this.again, this.still ? 120 : 250); else this.raf = requestAnimationFrame(f); };
+    this.again = () => { clearTimeout(this.doze); this.doze = 0; if (this.running && !this.raf) this.raf = requestAnimationFrame(f); }; this.raf = requestAnimationFrame(f); }
+  /** Nothing moves: the screen is not asked for its next picture, somebody only looks in now and then. Whatever changes something calls at once. */
+  get resting() { return !this.changed && (this.still || this.asleep && (this.looks > 4 || this.nap < 6.5)); }
+  get dirty() { return this.changed; } set dirty(v) { this.changed = v; if (v && this.doze) this.again(); }
+  stop() { this.running = false; cancelAnimationFrame(this.raf); clearTimeout(this.doze); this.raf = this.doze = 0; }
+  wake(s = 2.5) { this.awake = Math.max(this.awake ?? 0, this.time + s); if (this.doze) this.again?.(); }
   /** Somebody is here: touches, scrolls, types. The flock takes off again. */
-  stir() { this.lastTouch = this.time; if (this.asleep) { this.asleep = false; this.last = 0; } if (this.roosting && !this.sitting) { this.roosting = false; for (const b of this.flock.birds) if (b.roost) b.roost.leave = this.rnd() * 1.6; } }
+  stir() { this.lastTouch = this.time; if (this.doze) this.again(); if (this.asleep) { this.asleep = false; this.last = 0; } if (this.roosting && !this.sitting) { this.roosting = false; for (const b of this.flock.birds) if (b.roost) b.roost.leave = this.rnd() * 1.6; } }
   /** Nobody has touched anything for a while: they come down on the ridges, one after the other. */
   roost() {
 this.roosting = true; const tan = Math.tan(this.fov / 2) * this.aspect, sit = this.sitting, m = sit?.map ?? this.order;
