@@ -1,21 +1,20 @@
 // The world behind Revisitly: one landscape, one camera that never cuts, one bird for each saved thing.
 // WebGL 2, no libraries. The Android app draws the same world from the same three files (bird.json, sky.json, world.glsl).
-import { clamp, mix, smooth, easeInOut, easeOut, easeIn, TAU, seeded, Follow, len, qMix, qMul, qAxis, qBasis, skyAt, rgb } from './math.js';
+import { clamp, mix, smooth, easeInOut, TAU, seeded, Follow, len, qMix, qMul, qAxis, qBasis, qFly, skyAt, rgb } from './math.js';
 import { Flock, Bird, FLY, LAND, REST, HELD } from './flock.js';
 
-const RIDGES = [ // near to far: distance, lowest and highest crest, width of a facet
-  { z: 15, low: -1.2, high: 1.5, step: 2.3, deep: 5 }, { z: 25, low: .4, high: 3.4, step: 3.1, deep: 7 }, { z: 41, low: 1.8, high: 6.6, step: 4.2, deep: 9 },
-  { z: 66, low: 4.2, high: 11.5, step: 5.6, deep: 12 }, { z: 104, low: 7.5, high: 21, step: 7.4, deep: 17 },
-];
+/** The land is the time that lies ahead: five ridges of folded paper. line: where the ridge begins as seen from the eye, rise: how high its peaks go (both per metre of distance). */
+export const RIDGES = [{ z: 15, line: -.085, rise: .075, name: 'tomorrow' }, { z: 25, line: -.052, rise: .088, name: 'this week' }, { z: 41, line: -.012, rise: .094, name: 'this month' }, { z: 66, line: .03, rise: .102, name: 'this season' }, { z: 104, line: .07, rise: .118, name: 'later' }];
+const EYE = 3.4;
 /** Where the camera stands on each page. horizon: how far down the picture the horizon lies (0 top, 1 bottom). */
 export const PLACES = {
-  dawn:    { eye: [0, 3.2, 6],    yaw: 0,    horizon: .62, centre: [0, 10.5, -26],  spread: 1.0 },
-  today:   { eye: [0, 3.4, 0],    yaw: 0,    horizon: .37, centre: [0, 9.2, -30],   spread: .95 },
-  library: { shift: .22, eye: [5, 6.4, -3],   yaw: -.14, horizon: .25, centre: [9, 11, -34],    spread: 1.15 },
-  topic:   { shift: .2, eye: [-6, 8.6, -9],  yaw: .16,  horizon: .31, centre: [-10.6, 12, -36], spread: .7 },
-  item:    { eye: [-7.5, 9, -11], yaw: .2,   horizon: .2,  centre: [-14, 13.5, -40], spread: .9 },
-  search:  { shift: .16, eye: [1, 9.5, -6],   yaw: .02,  horizon: .44, centre: [1, 13, -34],    spread: 1.1 },
-  you:     { shift: .22, eye: [-3, 4.6, 3],   yaw: .1,   horizon: .28, centre: [-7, 10.5, -30], spread: 1.0 },
+  dawn:    { eye: [0, 3.6, 5],     yaw: 0,    horizon: .66 },
+  today:   { eye: [0, 3.4, 0],     yaw: 0,    horizon: .40 },
+  library: { eye: [4.5, 4.4, -2],  yaw: -.10, horizon: .25 },
+  topic:   { eye: [-4, 5, -4],     yaw: .10,  horizon: .24 },
+  item:    { eye: [-6, 6, -6],     yaw: .15,  horizon: .22 },
+  search:  { eye: [1, 5.4, -3],    yaw: .02,  horizon: .27 },
+  you:     { eye: [-3, 9, 2],      yaw: .06,  horizon: .16 },
 };
 const FAR = 400, REACH = 9; // REACH: how far from the eye birds sit and pages unfold
 
@@ -23,10 +22,57 @@ export async function loadWorld(base) {
   const [bird, sky, glsl] = await Promise.all([fetch(base + 'bird.json').then(r => r.json()), fetch(base + 'sky.json').then(r => r.json()), fetch(base + 'world.glsl').then(r => r.text())]);
   return { bird, sky, glsl };
 }
+function programs(gl, glsl) {
+  const parts = Object.fromEntries(glsl.split(/^\/\/@ /m).slice(1).map(s => { const n = s.indexOf('\n'); return [s.slice(0, n).trim(), s.slice(n + 1)]; }));
+  return name => {
+    const p = gl.createProgram();
+    for (const [kind, ext] of [[gl.VERTEX_SHADER, 'vert'], [gl.FRAGMENT_SHADER, 'frag']]) { const s = gl.createShader(kind); gl.shaderSource(s, parts.common + parts[`${name}.${ext}`]); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(name + '.' + ext + ': ' + gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
+    gl.linkProgram(p); const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
+    return { p, u };
+  };
+}
+const STRIDE = 18, MAX = 900;
+/** Draws paper birds and the pages they are made of. The world has one, the layer in front of the pages another. */
+class Birds {
+  constructor(gl, make, files, layers, size) {
+    this.gl = gl; this.files = files; this.bird = make('bird'); const mesh = birdMesh(files.bird); this.count = mesh.length / 9;
+    this.vao = gl.createVertexArray(); gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, mesh, gl.STATIC_DRAW);
+    [[0, 3, 0], [1, 3, 12], [2, 3, 24]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 36, o); });
+    this.data = new Float32Array(MAX * STRIDE); this.buffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
+    [[3, 4, 0], [4, 4, 4], [5, 4, 8], [6, 4, 12], [7, 2, 16]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, STRIDE * 4, o * 4); gl.vertexAttribDivisor(i, 1); }); gl.bindVertexArray(null);
+    // Prints: what is on the paper. A few layers, the one used longest ago gives way.
+    this.size = size; this.slots = Array.from({ length: layers }, () => ({ id: null, sign: '', used: 0 })); this.tick = 0; this.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, Math.floor(Math.log2(size)) + 1, gl.RGBA8, size, size, layers);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); const any = gl.getExtension('EXT_texture_filter_anisotropic'); if (any) gl.texParameterf(gl.TEXTURE_2D_ARRAY, any.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  }
+  /** Which layer holds the print of this thing. Loads it when it is not there; -1 while there is none. */
+  layer(id, printer, long = 0) {
+    const s = this.slots.find(s => s.id === id); this.tick++; if (s) { s.used = this.tick; return s.ready ? this.slots.indexOf(s) : -1; } if (!printer) return -1;
+    const free = this.slots.reduce((a, b) => b.used < a.used ? b : a); if (this.tick - free.used < 3 && free.id) return -1; free.id = id; free.used = this.tick; free.ready = false;
+    const got = printer(id, this.size, long); const lay = c => { if (free.id !== id) return; if (!c) { free.none = true; return; } this.lay(this.slots.indexOf(free), c); free.ready = true; }; got?.then ? got.then(lay, () => {}) : lay(got); return free.ready ? this.slots.indexOf(free) : -1;
+  }
+  lay(k, c) { const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, k, this.size, this.size, 1, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D_ARRAY); }
+  /** A thing looks different now (its picture has come, its title was changed). */
+  forget(id) { for (const s of this.slots) if (s.id === id) { s.id = null; s.used = 0; s.ready = false; } }
+  draw(list, set, w, printer) {
+    const gl = this.gl, { u, p } = this.bird, D = this.data, pages = []; let n = 0; if (!list.length) return; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); set(this.bird); gl.useProgram(p);
+    gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.uPrints, 0); gl.uniform1f(u.uFace, 1); gl.uniform2fv(u.uHinge, this.files.bird.hinge); gl.uniform2fv(u.uTip, this.files.bird.tip); gl.uniform3fv(u.uSheetInk, w.sheetInk); gl.uniform4f(u.uFlap, 0, 0, 0, 0); gl.uniform4f(u.uPlane, 0, 0, 0, 0); gl.uniform3fv(u.uBack, w.back);
+    for (const b of list) { if (b.hidden) continue; if (b.fold < 1) { pages.push(b); continue; } w.put(D, n++, b, this.wants(b, w) ? this.layer(b.id, printer, b.long) : -1); if (n >= MAX) break; }
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); if (n) { gl.bufferSubData(gl.ARRAY_BUFFER, 0, D, 0, n * STRIDE); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.count, n); }
+    for (const b of pages) { const k = this.layer(b.id, printer, b.long); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex); w.put(D, 0, b, k); gl.uniform4f(u.uFlap, ...(b.flap4 ?? [0, 0, 0, 0])); gl.bufferSubData(gl.ARRAY_BUFFER, 0, D, 0, STRIDE); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.count, 1); }
+    return pages;
+  }
+  wants(b, w) { return b.spot || b.mode === HELD || b.near > .3 || (b.p[2] - w.eye[2]) > -22; }
+  /** The shadow a page and its bird throw on the page behind them. */
+  shadow(list, set, w) {
+    const gl = this.gl, { u, p } = this.bird, D = this.data; gl.bindVertexArray(this.vao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); set(this.bird); gl.useProgram(p); gl.uniform2fv(u.uHinge, this.files.bird.hinge); gl.uniform2fv(u.uTip, this.files.bird.tip); gl.uniform3fv(u.uBack, w.back);
+    for (const b of list) { if (b.hidden || !(b.shade > .01)) continue; w.put(D, 0, b, -1); D[15] = b.shade; gl.uniform4f(u.uFlap, ...(b.flap4 ?? [0, 0, 0, 0])); gl.bufferSubData(gl.ARRAY_BUFFER, 0, D, 0, STRIDE); for (let k = 0; k < 7; k++) { gl.uniform4f(u.uPlane, REACH * 1.012, .05 + k * .03 + (k % 2) * .02, -.24 - k * .035 + (k % 3) * .02, .028); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.count, 1); } }
+  }
+}
 
 export class World {
-  constructor(canvas, files, { still = false, places = PLACES, density = 2, seed = 7 } = {}) {
-    this.canvas = canvas; this.files = files; this.places = places; this.density = density; this.still = still;
+  /** front: a second, clear canvas over the pages. Only what is being folded or unfolded is drawn there. */
+  constructor(canvas, files, { still = false, places = PLACES, density = 2, seed = 7, front = null } = {}) {
+    this.canvas = canvas; this.front = front; this.printer = null; this.call = -1; this.patience = 14; this.files = files; this.places = places; this.density = density; this.still = still;
     const gl = this.gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'low-power' });
     if (!gl) throw new Error('no webgl2');
     this.rnd = seeded(seed); this.flock = new Flock(seeded(seed + 1)); this.time = 0;
@@ -36,32 +82,24 @@ export class World {
     this.place = p; this.hour = 12; this.hourNow = new Follow(12, 1.6); this.light = skyAt(files.sky, 12);
     this.heroes = []; this.offset = 0; this.onframe = null; this.running = false; this.dirty = true; this.slow = 0; this.sharp = 1;
     this.build(); canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.build(); this.dirty = true; });
+    front?.addEventListener('webglcontextlost', e => { e.preventDefault(); this.frontLost = true; for (const h of [...this.heroes]) h.done(); }); front?.addEventListener('webglcontextrestored', () => { this.frontLost = false; this.buildFront(); });
   }
 
   // ---- drawing things that never change
   build() {
-    const gl = this.gl, parts = Object.fromEntries(this.files.glsl.split(/^\/\/@ /m).slice(1).map(s => { const n = s.indexOf('\n'); return [s.slice(0, n).trim(), s.slice(n + 1)]; }));
-    const program = name => {
-      const p = gl.createProgram();
-      for (const [kind, ext] of [[gl.VERTEX_SHADER, 'vert'], [gl.FRAGMENT_SHADER, 'frag']]) { const s = gl.createShader(kind); gl.shaderSource(s, parts.common + parts[`${name}.${ext}`]); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(name + '.' + ext + ': ' + gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
-      gl.linkProgram(p); const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
-      return { p, u };
-    };
-    this.sky = program('sky'); this.ridge = program('ridge'); this.bird = program('bird');
+    const gl = this.gl, make = programs(gl, this.files.glsl); this.sky = make('sky'); this.ridge = make('ridge'); this.birds = new Birds(gl, make, this.files, 20, 256);
     this.empty = gl.createVertexArray();
     // The land: folded paper, five sheets deep.
     const land = ridgeMesh(); this.landCount = land.length / 10;
     this.landVao = gl.createVertexArray(); gl.bindVertexArray(this.landVao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, land, gl.STATIC_DRAW);
     [[0, 3, 0], [1, 4, 12], [2, 3, 28]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 40, o); });
-    // The bird.
-    const mesh = birdMesh(this.files.bird); this.birdCount = mesh.length / 9; this.MAX = 3000;
-    this.birdVao = gl.createVertexArray(); gl.bindVertexArray(this.birdVao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, mesh, gl.STATIC_DRAW);
-    [[0, 3, 0], [1, 3, 12], [2, 3, 24]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, 36, o); });
-    this.data = new Float32Array(this.MAX * 16); this.buffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
-    [3, 4, 5, 6].forEach((i, k) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 64, k * 16); gl.vertexAttribDivisor(i, 1); });
-    gl.bindVertexArray(null); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE);
+    gl.bindVertexArray(null); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); this.buildFront();
     this.papers = this.files.sky.papers.map(p => rgb(p.sheet)); this.sheetInk = [.99, .99, .98];
   }
+
+  buildFront() { if (!this.front) return; const gl = this.frontGl = this.front.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true, powerPreference: 'low-power' }); if (!gl) { this.front = null; return; } this.frontBirds = new Birds(gl, programs(gl, this.files.glsl), this.files, 6, 1024); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); }
+  /** A thing looks different now: its print is made anew. */
+  forget(id) { this.birds.forget(id); this.frontBirds?.forget(id); this.dirty = true; }
 
   // ---- what the app tells the world
   get aspect() { return this.w / this.h || .5; }
@@ -70,20 +108,21 @@ export class World {
   go(name, { now = false, speed = 2.3 } = {}) {
     const p = this.place = this.places[name] ?? this.place, c = this.cam;
     for (const [f, v] of [[c.x, p.eye[0]], [c.y, p.eye[1]], [c.z, p.eye[2]], [c.yaw, p.yaw], [c.horizon, p.horizon], [c.zoom, p.zoom ?? 1]]) { f.speed = speed; now || this.still ? f.jump(v) : f.to = v; }
-    this.gather(); this.dirty = true;
+    this.gather(); this.dirty = true; this.stir(); if (!now) this.wake();
   }
+  /** Every ridge has its own flock above it: the near ones are large and few, the far ones a mist of small wings. */
   gather() {
-    // The flock keeps to the open sky: between the top of the picture and the horizon of this place.
-    const p = this.place, tan = Math.tan((this.aspect < 1 ? .86 : .66) / 2), far = p.eye[2] - p.centre[2], half = tan * this.aspect * far, sky = p.horizon * 2 * tan * far, S = clamp(half * .62, 3.2, Math.max(3.6, sky * .85)) * p.spread, n = this.groups ?? 1, y = p.eye[1] + sky * (p.lift ?? .46);
-    this.flock.spread = n > 1 ? S * .62 : S;
-    this.flock.centres = Array.from({ length: n }, (_, i) => { const a = n > 1 ? i / n * TAU + .6 : 0, r = n > 1 ? 1 : 0; return [p.centre[0] + (this.offset + (this.aspect < 1 ? p.shift ?? 0 : 0)) * half * 2 + Math.cos(a) * r * half * .55, y + Math.sin(a * 2.3) * r * 1.8 + (i % 2) * r * .8, p.centre[2] + Math.sin(a) * r * 7]; });
+    const half = Math.tan((this.aspect < 1 ? .86 : .66) / 2) * this.aspect; this.flock.centres = RIDGES.map((R, k) => { const x = [.42, -.36, .34, -.3, .2][k] * half * R.z + this.offset * half * 2 * R.z; return [x, EYE + R.z * (R.line + R.rise * [1.25, 1.3, 1.25, 1.2, 1.15][k]), -R.z + 1.5]; });
+    this.flock.spreads = RIDGES.map(R => Math.max(1.5, half * R.z * .42)); this.flock.spread = this.flock.spreads[1];
   }
+  /** Where a ridge can be spoken of: a place on its slope, in pixels. */
+  sign(k, at) { const R = RIDGES[k], tan = Math.tan(this.fov / 2), d = R.z + this.eye[2], x = this.eye[0] + ((at * 2 - 1) * tan * this.aspect) * d - Math.sin(this.cam.yaw.x) * d, y = crestAt(k, x); const p = this.project([x, y, -R.z]); return p && { x: p[0], y: p[1] }; }
   /** One bird for each: { id, paper, presence, group }. New ones join from far away, missing ones leave. */
   setBirds(list, { from } = {}) {
     const old = new Map(this.flock.birds.map(b => [b.id, b])), max = this.max ?? 420, rnd = this.rnd;
     this.flock.birds = list.slice(0, max).map(it => {
       let b = old.get(it.id);
-      if (!b) { b = new Bird(it.id, it.paper, rnd); const c = this.flock.centres[0], s = this.flock.spread; const k = from ?? 1; b.p = [c[0] + (rnd() - .5) * s * 3 * k, c[1] + (rnd() - .3) * s * k, c[2] + (rnd() - .5) * s * 3 * k]; b.v = [(rnd() - .5) * 6, 0, (rnd() - .5) * 6]; }
+      if (!b) { b = new Bird(it.id, it.paper, rnd); const g = (it.group ?? 0) % this.flock.centres.length, c = this.flock.centres[g], s = this.flock.spreads[g]; const k = from ?? .5; b.p = [c[0] + (rnd() - .5) * s * 3 * k, c[1] + (rnd() - .3) * s * k, c[2] + (rnd() - .5) * s * 3 * k]; b.v = [(rnd() - .5) * 6, 0, (rnd() - .5) * 6]; }
       b.paper = it.paper; b.presence = it.presence ?? 1; b.group = it.group ?? 0; return b;
     });
     for (const h of this.heroes) if (!this.flock.birds.includes(h.bird)) this.flock.birds.push(h.bird);
@@ -97,58 +136,62 @@ export class World {
       const s = want.get(b.id);
       if (s && b.mode !== HELD) {
         const turn = (s.i % 2 ? 1 : -1) * (1.05 + (s.i * .37 % .5));
-        if (!b.spot) { b.mode = LAND; b.wait = this.still ? 0 : s.i * .28; }
+        b.roost = null; if (!b.spot) { b.mode = LAND; b.wait = this.still ? 0 : s.i * .28; }
         b.spot = { ...b.spot, x: s.x, y: s.y, px: s.size ?? 62, turn, p: b.spot?.p ?? [0, 0, 0], q: b.spot?.q ?? [0, 0, 0, 1], size: b.spot?.size ?? .5 };
       } else if (!s && b.spot && b.mode !== HELD) { b.spot = null; b.mode = FLY; b.v = [(this.rnd() - .5) * 5, 5.5, -5]; }
     }
     this.dirty = true;
   }
   /** Search: the ones that match come close, the others drift back. null: nothing is searched. */
-  focus(ids) { const s = ids && new Set(ids); for (const b of this.flock.birds) b.nearTo = !s ? 0 : s.has(b.id) ? 1 : -1; this.dirty = true; }
-  startle(x, y, r = 7) { this.flock.scare = { p: this.at(x, y, 27), r, left: .8 }; }
+  focus(ids) { this.stir(); const s = ids && new Set(ids); for (const b of this.flock.birds) b.nearTo = !s ? 0 : s.has(b.id) ? 1 : -1; this.dirty = true; }
+  startle(x, y, r = 7) { this.stir(); this.flock.scare = { p: this.at(x, y, 27), r, left: .8 }; }
   tilt(x, y) { this.tiltX.to = clamp(x, -1, 1); this.tiltY.to = clamp(y, -1, 1); }
   scroll(px) { this.slide.to = px; this.dirty = true; }
   /** Which bird is under the finger. */
   pick(x, y, reach = 34) { let best = null, d = reach; for (const b of this.flock.birds) { const s = this.project(b.p); if (!s) continue; const r = Math.hypot(s[0] - x, s[1] - y) - (b.spot ? 14 : 0); if (r < d) { d = r; best = b; } } return best?.id ?? null; }
 
   // ---- the page that becomes a bird, and the bird that becomes a page
-  /** Folds the page at `rect` (px) into the bird `id` and lets it go. Resolves when the bird is free. */
-  fold(rect, id, { away = 1, hold = 0, time = 1.25 } = {}) { return this.act('fold', rect, id, { away, hold, time }); }
+  /** Folds the page at `rect` (px) into the bird `id` and lets it go. Resolves when the bird is free. how: 'drop' (it was gone), 'waver' (hazy), 'soar' (clear), 'off'. onstep(k): crease k is being made, 6: the first wing beat. */
+  fold(rect, id, o = {}) { return this.act('fold', rect, id, o); }
   /** The bird `id` comes and unfolds into a page exactly at `rect`. Resolves when the page lies flat. */
-  unfold(id, rect, { time = 1.05 } = {}) { return this.act('unfold', rect, id, { time }); }
+  unfold(id, rect, o = {}) { return this.act('unfold', rect, id, o); }
   act(kind, rect, id, o) {
     const b = this.flock.birds.find(b => b.id === id); if (!b || this.lost) return Promise.resolve(); this.heroes.find(h => h.bird === b)?.done();
-    if (this.still) { if (kind === 'fold') { b.mode = FLY; b.spot = null; } this.dirty = true; return Promise.resolve(); }
-    const from = { p: [...b.p], q: [...b.q], s: b.scale, rest: b.rest }; b.mode = HELD; b.spot = null;
-    return new Promise(ok => { const h = { kind, rect, bird: b, t: 0, from, ...o, done: () => { if (kind === 'fold') { b.fold = 1; b.mode = FLY; } this.heroes = this.heroes.filter(x => x !== h); ok(); } }; this.heroes.push(h); this.wake(); });
+    if (this.still) { if (kind === 'fold') { b.mode = FLY; b.spot = null; b.hidden = false; b.fold = 1; } this.dirty = true; return Promise.resolve(); }
+    this.frontBirds?.forget(id); const from = { p: [...b.p], q: [...b.q], s: b.scale, rest: b.rest }; b.mode = HELD; b.spot = b.roost = null; const f = this.cardPose(rect).flap; b.long = this.front ? f[1] || -f[0] : 0; b.hidden = false;
+    return new Promise(ok => { const h = { kind, rect, bird: b, t: 0, from, rate: 1, crease: -1, ...o, done: () => { if (!this.heroes.includes(h)) return; this.heroes = this.heroes.filter(x => x !== h); b.shade = 0; b.flap4 = null; b.long = 0; if (kind === 'fold') { b.fold = 1; b.mode = FLY; b.presence = h.presence ?? b.presence; } else { b.fold = 0; b.scale = this.cardPose(rect).s; b.hidden = true; } ok(); } }; this.heroes.push(h); this.wake(); });
   }
-  /** Puts the flat page away when the app no longer needs it (it is hidden behind the real page anyway). */
-  release(id) { const b = this.flock.birds.find(b => b.id === id); if (b && b.mode === HELD && !this.heroes.some(h => h.bird === b)) { b.fold = 1; b.scale = b.size; b.mode = FLY; const c = this.flock.centres[b.group % this.flock.centres.length]; b.p = [c[0], c[1] + 2, c[2] - 6]; b.hidden = false; } }
+  /** Somebody touched the screen: what is under way ends quickly. */
+  hurry() { this.stir(); for (const h of this.heroes) if (h.kind === 'fold' || h.t > .25) h.rate = 3.4; }
+  /** The bird of a page that is not shown any more goes back to its flock. */
+  release(id) { const b = this.flock.birds.find(b => b.id === id); if (!b) return; const h = this.heroes.find(h => h.bird === b); if (h) { if (h.kind === 'fold') return; h.done(); } if (b.mode === HELD || b.hidden) { b.fold = 1; b.scale = b.size; b.mode = FLY; b.hidden = false; b.shade = 0; b.flap4 = null; b.long = 0; const c = this.flock.centres[b.group % this.flock.centres.length]; b.p = [...c]; b.v = [0, 1, -1]; } }
 
+  /** The page as a sheet in the world: the square part of it, and how much longer it is than that. */
   cardPose(rect) {
-    const p = this.at(rect.x + rect.w / 2, rect.y + rect.h / 2, REACH), hw = rect.w / this.h * Math.tan(this.fov / 2) * REACH;
-    const R = this.right, U = this.up, k = Math.SQRT1_2, B = [-this.back[0], -this.back[1], -this.back[2]];
-    return { p, q: qBasis(R.map((r, i) => (r - U[i]) * k), B, R.map((r, i) => (r + U[i]) * k)), s: hw / k, card: [rect.w / 2, rect.h / 2] };
+    const m = Math.min(rect.w, rect.h), p = this.at(rect.x + m / 2, rect.y + m / 2, REACH), s = m / this.h * Math.tan(this.fov / 2) * REACH, R = this.right, U = this.up, k = Math.SQRT1_2;
+    return { p, q: qBasis(R.map((r, i) => (U[i] - r) * k), this.back, R.map((r, i) => (r + U[i]) * k)), s: s / k, flap: [(rect.w - m) / m * 2, (rect.h - m) / m * 2] };
   }
   heroStep(h, dt) {
-    const b = h.bird, c = this.cardPose(h.rect); h.t += dt / h.time; b.card = c.card; b.hidden = false;
-    if (h.kind === 'fold') {
-      const t = Math.max(0, (h.t * h.time - h.hold) / h.time), f = easeInOut(clamp(t / .66)), u = clamp((t - .16) / .84), go = easeIn(u);
-      const lift = Math.sin(clamp(t / .8) * Math.PI) * .5, end = this.flock.centres[b.group % this.flock.centres.length];
-      const T = [mix(c.p[0], end[0], .42 * h.away), mix(c.p[1], end[1], .62), mix(c.p[2], end[2], .5 * h.away)];
-      b.p = [0, 1, 2].map(i => mix(c.p[i], T[i], go) + this.up[i] * lift + this.right[i] * Math.sin(u * 3.1) * .7 * (1 - go));
-      const dir = [T[0] - c.p[0], T[1] - c.p[1] + .6, T[2] - c.p[2]], l = len(...dir);
-      const away = qBasis(this.right, cross(dir.map(x => x / l), this.right), dir.map(x => x / l));
-      b.q = qMix(c.q, qMul(away, qAxis(0, 0, 1, Math.sin(u * 5) * .35)), smooth(.12, .74, t));
-      b.fold = f; b.scale = mix(c.s, mix(1.25, b.size, go), smooth(.1, .75, t)); b.rest = 0;
-      this.flock.wings(b, dt, .62); const w = smooth(.55, .8, t); b.flap *= w; b.tip *= w; b.v = dir.map(x => x / l * 9);
-      if (t >= 1) h.done();
+    const b = h.bird, c = this.cardPose(h.rect); h.t += dt * h.rate; const long = c.flap[0] + c.flap[1] > .02; b.hidden = false;
+    if (h.kind === 'fold') { // seconds: 0 the page lifts, .13 its lower part turns behind, .18-.72 six creases, stillness, .84 one deep wing beat, then away
+      const t = h.t, T0 = long ? .24 : .06, F = clamp((t - T0) / .58), beat = T0 + .70, fly = beat + .06, len1 = { drop: 1.0, waver: 1.25, soar: 1.05 }[h.how] ?? 1.1, u = clamp((t - fly) / len1), go = u < .5 ? 2 * u * u * .9 + u * .1 : 1 - (2 - 2 * u) ** 2 / 2;
+      const crease = t < .02 ? -1 : t < T0 ? 0 : F < .3 ? 1 : F < .5 ? 2 : F < .72 ? 3 : F < 1 ? 4 : t < beat ? 5 : 6; if (crease !== h.crease) { h.crease = crease; h.onstep?.(crease); }
+      const end = this.flock.centres[b.group % this.flock.centres.length], held = this.at(h.rect.x + h.rect.w / 2, Math.min(h.rect.y + h.rect.h * .42, this.h * .62), REACH - 1.6), up = easeInOut(clamp(t / (fly * .9)));
+      const S = [0, 1, 2].map(i => mix(c.p[i], held[i], up)); const wave = h.how === 'waver' ? Math.sin(u * 13) * .8 * Math.sin(u * Math.PI) : 0, high = h.how === 'drop' ? -1.3 * Math.sin(clamp(u / .55) * Math.PI) : h.how === 'soar' ? 1.7 * Math.sin(u * Math.PI) : 1.0 * Math.sin(u * Math.PI);
+      const at = v => [0, 1, 2].map(i => mix(S[i], end[i], v)); b.p = at(go).map((x, i) => x + this.up[i] * (high * Math.min(1, 1.4 - go * .8)) + this.right[i] * (wave * 1.6 + Math.sin(u * 3.1) * .9 * (1 - go)));
+      const dir = [0, 1, 2].map(i => end[i] - S[i] + this.up[i] * (h.how === 'drop' ? -3 : 2) * Math.cos(u * 2.6)), l = len(...dir) || 1;
+      // While it is folded it turns to show its profile, then it looks where it flies.
+      const R = this.right, U = this.up, B = this.back, side = facing(R.map((r, i) => r * .86 - B[i] * .5 + U[i] * .12), [0, 1, 2].map(i => U[i] * .84 + B[i] * .54)), nose = dir.map(x => x / l), away = qFly(nose[0], nose[1], nose[2], Math.sin(u * 5 + 1) * .4 + wave * .5);
+      b.q = qMix(qMix(c.q, side, smooth(.16, .92, F)), away, smooth(0, .3, u)); b.fold = F * .999 + (F >= 1 ? .001 : 0); b.scale = mix(mix(c.s, c.s * .62, smooth(.2, 1, F)), b.size, easeInOut(clamp(u / .8))); b.rest = 0;
+      b.flap4 = long ? [...c.flap, turned(clamp(t / .25)), 1] : null; b.shade = t < fly + .5 ? smooth(0, .12, t) * (1 - smooth(.1, .5, u)) : 0;
+      const first = clamp((t - beat) / .2); if (t < beat) { b.flap = .16; b.tip = -.05; } else if (first < 1) { b.flap = .16 + Math.sin(first * TAU) * -1.0; b.tip = Math.sin(first * TAU - .9) * .5; b.phase = 0; b.amp = .8; } else this.flock.wings(b, dt, h.how === 'drop' ? .95 : .72);
+      b.v = nose.map(x => x * 6); if (u >= 1) h.done();
     } else {
-      const t = clamp(h.t), g = easeInOut(clamp(t / .72)), f = 1 - easeInOut(clamp((t - .3) / .7));
-      const arc = Math.sin(g * Math.PI);
-      b.p = [0, 1, 2].map(i => mix(h.from.p[i], c.p[i], g) + this.up[i] * arc * .9 - this.back[i] * arc * -.6);
-      b.q = qMix(h.from.q, c.q, smooth(.18, .86, t)); b.scale = mix(h.from.s, c.s, easeInOut(clamp((t - .08) / .84))); b.fold = f; b.rest = h.from.rest * (1 - smooth(0, .2, t));
-      this.flock.wings(b, dt, .9); const w = 1 - smooth(.3, .6, t); b.flap *= w; b.tip *= w;
+      const T = 1.02, t = clamp(h.t / T), g = easeInOut(clamp(t / .58)), F = 1 - clamp((t - .30) / .50), f = F; const crease = F >= 1 ? -1 : F > .74 ? 0 : F > .5 ? 1 : F > .3 ? 2 : F > 0 ? 3 : 4; if (crease !== h.crease) { h.crease = crease; h.onstep?.(crease); }
+      const arc = Math.sin(g * Math.PI); b.p = [0, 1, 2].map(i => mix(h.from.p[i], c.p[i], g) + this.up[i] * arc * .7 + this.back[i] * arc * .5);
+      const R = this.right, U = this.up, B = this.back, side = facing(R.map((r, i) => r * .86 - B[i] * .5 + U[i] * .12), [0, 1, 2].map(i => U[i] * .84 + B[i] * .54));
+      b.q = qMix(qMix(h.from.q, side, smooth(.05, .4, t)), c.q, smooth(.36, .9, t)); b.scale = mix(h.from.s, c.s, easeInOut(clamp((t - .06) / .8))); b.fold = Math.min(f, .9999); b.rest = h.from.rest * (1 - smooth(0, .2, t)); b.shade = smooth(.1, .4, t) * (1 - smooth(.9, 1, t));
+      b.flap4 = long ? [...c.flap, 1 - turned(clamp((t - .80) / .20)), 1] : null; this.flock.wings(b, dt, .9); const w = 1 - smooth(.2, .4, t); b.flap = mix(.16, b.flap, w); b.tip = mix(-.05, b.tip, w);
       if (t >= 1) { b.fold = 0; h.done(); }
     }
   }
@@ -179,15 +222,23 @@ export class World {
   }
   start() { if (this.running) return; this.running = true; this.last = 0; const f = now => { if (!this.running) return; this.raf = requestAnimationFrame(f); this.tick(now); }; this.raf = requestAnimationFrame(f); }
   stop() { this.running = false; cancelAnimationFrame(this.raf); }
-  wake() { this.awake = this.time + 2.5; }
+  wake(s = 2.5) { this.awake = Math.max(this.awake ?? 0, this.time + s); }
+  /** Somebody is here: touches, scrolls, types. The flock takes off again. */
+  stir() { this.lastTouch = this.time; if (this.asleep) { this.asleep = false; this.last = 0; } if (this.roosting) { this.roosting = false; for (const b of this.flock.birds) if (b.roost) b.roost.leave = this.rnd() * 1.6; } }
+  /** Nobody has touched anything for a while: they come down on the ridges, one after the other. */
+  roost() {
+    this.roosting = true; const tan = Math.tan(this.fov / 2) * this.aspect; for (const b of this.flock.birds) { if (b.mode !== FLY || b.near > .05) continue; const k = b.group % RIDGES.length, d = RIDGES[k].z + this.eye[2], x = clamp(b.p[0] + (this.rnd() - .5) * d * tan * .5, this.eye[0] - d * tan * .92, this.eye[0] + d * tan * .92), [y, z] = crest(k, x), a = (this.rnd() < .5 ? 1 : -1) * (1.2 + this.rnd() * .7), size = b.size * (1 + k * .12); b.roost = { p: [x, y + size * .1, z], q: qAxis(0, 1, 0, a), size, leave: -1 }; b.wait = this.rnd() * 3.2; b.mode = LAND; }
+  }
   get busy() { return this.heroes.length > 0 || this.time < (this.awake ?? 3) || !this.cam.x.resting || !this.cam.horizon.resting || !this.slide.resting; }
   tick(now) {
     if (this.lost) return; const ms = this.last ? now - this.last : 34;
     if (this.still) { this.last = now; this.size(); this.onframe?.(this); if (this.dirty) { this.settle(); this.draw(); this.dirty = false; } return; }
-    if (!this.busy && ms < 30) return;                       // quiet: thirty pictures a second are enough
+    if (this.asleep) { if (this.nap < 6.5) { this.nap += ms / 1000; this.last = now; return; } if (ms >= 48) this.nap += ms / 1000; if (this.nap > 8) this.nap = 0; }    // everybody sits: a still picture. Now and then somebody looks about.
+    if (!this.busy && ms < (this.asleep ? 48 : 30)) return;                       // quiet: thirty pictures a second are enough
     this.last = now; this.size();
     if (ms < 200) { this.slow = mix(this.slow, ms > 26 && this.busy ? 1 : 0, .03); if (this.slow > .7 && this.sharp > .5) { this.sharp = Math.max(.5, this.sharp - .17); this.slow = .2; } }
-    this.step(Math.min(ms / 1000, .05)); this.draw(); this.dirty = false; this.onframe?.(this);
+    this.step(Math.min(ms / 1000, .05)); this.draw(); this.dirty = false; this.onframe?.(this); this.drawn = (this.drawn ?? 0) + 1;
+    if (!this.busy && this.time - (this.lastTouch ?? 0) > this.patience) { if (!this.roosting) this.roost(); else if (!this.asleep && this.flock.birds.every(b => b.hidden || b.mode === REST)) { this.asleep = true; this.nap = 0; } }
   }
   /** Without movement: everything is simply in its place. */
   settle() {
@@ -201,27 +252,32 @@ export class World {
     this.look(); this.spots(); this.flock.step(dt); for (const h of [...this.heroes]) this.heroStep(h, dt);
   }
   spots() {
-    for (const b of this.flock.birds) if (b.spot) { const s = b.spot, k = s.px / this.h * Math.tan(this.fov / 2) * 2 * REACH; s.size = k * .62; s.p = this.at(s.x, s.y - s.px * .02, REACH); const a = s.turn, c = Math.cos(a), n = Math.sin(a), R = this.right, B = this.back; s.q = qBasis([0, 1, 2].map(i => R[i] * c + B[i] * n), this.up, [0, 1, 2].map(i => -R[i] * n + B[i] * c)); }
+    for (const b of this.flock.birds) if (b.spot) { const s = b.spot, k = s.px / this.h * Math.tan(this.fov / 2) * 2 * REACH; s.size = k * .62; s.p = this.at(s.x, s.y - s.px * .11, REACH); const a = s.turn, c = Math.cos(a), n = Math.sin(a), R = this.right, B = this.back; s.q = qBasis([0, 1, 2].map(i => R[i] * c + B[i] * n), this.up, [0, 1, 2].map(i => -R[i] * n + B[i] * c)); }
   }
+  use({ p, u }, gl = this.gl) { const L = this.light; gl.useProgram(p); gl.uniformMatrix4fv(u.uView, false, this.m); gl.uniform3fv(u.uEye, this.eye); gl.uniform3fv(u.uSunDir, this.sun); for (const n of ['zenith', 'mid', 'horizon', 'haze', 'far', 'near', 'light', 'ambient']) { const k = 'u' + n[0].toUpperCase() + n.slice(1); if (u[k]) gl.uniform3fv(u[k], L[n]); } gl.uniform1f(u.uGlow, L.glow); gl.uniform1f(u.uMoon, L.moon); gl.uniform1f(u.uTime, this.time); gl.uniform1f(u.uGrain, .022); return u; }
   draw() {
-    const gl = this.gl, L = this.light, c = this.canvas; gl.viewport(0, 0, c.width, c.height); gl.clear(gl.DEPTH_BUFFER_BIT);
-    const use = ({ p, u }) => { gl.useProgram(p); gl.uniformMatrix4fv(u.uView, false, this.m); gl.uniform3fv(u.uEye, this.eye); gl.uniform3fv(u.uSunDir, this.sun); for (const n of ['zenith', 'mid', 'horizon', 'haze', 'far', 'near', 'light', 'ambient']) { const k = 'u' + n[0].toUpperCase() + n.slice(1); if (u[k]) gl.uniform3fv(u[k], L[n]); } gl.uniform1f(u.uGlow, L.glow); gl.uniform1f(u.uMoon, L.moon); gl.uniform1f(u.uTime, this.time); gl.uniform1f(u.uGrain, .022); return u; };
-    gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(this.empty); gl.uniformMatrix4fv(use(this.sky).uUnview, false, this.un); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.enable(gl.DEPTH_TEST); gl.bindVertexArray(this.landVao); use(this.ridge); gl.drawArrays(gl.TRIANGLES, 0, this.landCount);
-    const B = this.flock.birds, D = this.data; const pages = []; let n = 0;
-    for (const b of B) { if (b.hidden) continue; if (b.fold < 1) { pages.push(b); continue; } this.put(D, n++, b); if (n >= this.MAX) break; }
-    gl.bindVertexArray(this.birdVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer); const u = use(this.bird);
-    gl.uniform2fv(u.uHinge, this.files.bird.hinge); gl.uniform2fv(u.uTip, this.files.bird.tip); gl.uniform3fv(u.uSheetInk, this.sheetInk); gl.uniform2f(u.uCard, 0, 0);
-    if (n) { gl.bufferSubData(gl.ARRAY_BUFFER, 0, D, 0, n * 16); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.birdCount, n); }
-    for (const page of pages) { this.put(D, 0, page); gl.uniform2f(u.uCard, ...(page.card ?? [0, 0])); gl.bufferSubData(gl.ARRAY_BUFFER, 0, D, 0, 16); gl.drawArraysInstanced(gl.TRIANGLES, 0, this.birdCount, 1); }
+    const gl = this.gl, c = this.canvas; gl.viewport(0, 0, c.width, c.height); gl.clear(gl.DEPTH_BUFFER_BIT); const held = this.front && !this.frontLost ? this.heroes.map(h => h.bird) : [];
+    gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(this.empty); gl.uniformMatrix4fv(this.use(this.sky).uUnview, false, this.un); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.DEPTH_TEST); gl.bindVertexArray(this.landVao); gl.uniform1f(this.use(this.ridge).uCall, this.call); gl.drawArrays(gl.TRIANGLES, 0, this.landCount);
+    this.birds.draw(held.length ? this.flock.birds.filter(b => !held.includes(b)) : this.flock.birds, p => this.use(p), this, this.printer); if (this.front && !this.frontLost) this.drawFront(held);
   }
-  put(D, n, b) {
-    const o = n * 16, near = b.near, k = near > 0 ? near * .45 : 0; // the searched ones come towards the eye
+  /** What is being folded is drawn over everything: over the page, the title, the bar. The rest of the time this layer is empty. */
+  drawFront(held) {
+    const f = this.front, gl = this.frontGl; if (!held.length) { if (this.frontOn) { this.frontOn = false; f.style.visibility = 'hidden'; } return; }
+    if (f.width !== this.canvas.width || f.height !== this.canvas.height) { f.width = this.canvas.width; f.height = this.canvas.height; } if (!this.frontOn) { this.frontOn = true; f.style.visibility = 'visible'; }
+    gl.viewport(0, 0, f.width, f.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); const set = p => this.use(p, gl);
+    gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.frontBirds.shadow(held, set, this); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); this.frontBirds.draw(held, set, this, this.printer);
+  }
+  put(D, n, b, layer = -1) {
+    const o = n * STRIDE, near = b.near, k = near > 0 ? near * .45 : 0; // the searched ones come towards the eye
     D[o] = mix(b.p[0], this.eye[0] - this.back[0] * 13, k); D[o + 1] = mix(b.p[1], this.eye[1] - this.back[1] * 13 + 1.6, k); D[o + 2] = mix(b.p[2], this.eye[2] - this.back[2] * 13, k);
     D[o + 3] = b.scale; D.set(b.q, o + 4); D[o + 8] = b.fold; D[o + 9] = b.flap; D[o + 10] = b.tip; D[o + 11] = b.rest;
-    D.set(this.papers[b.paper % 8], o + 12); D[o + 15] = clamp(b.spot || b.mode === HELD ? 1 : mix(.42, 1, b.presence) + Math.min(near, 0) * .75);
+    D.set(this.papers[b.paper % 8], o + 12); D[o + 15] = clamp(b.spot || b.mode === HELD ? 1 : mix(.42, 1, b.presence) + Math.min(near, 0) * .75); D[o + 16] = layer; D[o + 17] = b.long;
   }
 }
+/** Looking along z, with its back towards `up`. */
+const unit = v => { const l = len(...v) || 1; return v.map(x => x / l); }, facing = (z, up) => { z = unit(z); const x = unit(cross(up, z)); return qBasis(x, cross(z, x), z); };
+const turned = t => t * t * (3 - 2 * t);
 const b_near = birds => { for (const b of birds) b.near = b.nearTo; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
@@ -233,23 +289,21 @@ export function birdMesh(j) {
     if (area * side > 0) c = [c[0], c[2], c[1]];                                   // seen from the coloured side, always the same way round
     c.forEach((p, i) => out.push(p.sheet[0] * side, p.sheet[1], p.wing, p.bird[0] === 0 ? side * 1e-6 : p.bird[0] * side, p.bird[1], p.bird[2], +(i === 0), +(i === 1), +(i === 2)));
   }
+  for (const [o, x] of [[0, -1], [1, -1], [1, 1], [0, -1], [1, 1], [0, 1]]) out.push(o, 0, 9, x, 0, 0, 1, 1, 1); // the flap of a long page
   return new Float32Array(out);
 }
 
-/** Mountains of folded paper: a crest line and three rows of creases below it. */
+/** The mountains of ridge k: { x, z, w half width, a where the top is, h height, fold: number of pleats, r their small irregularities }. */
+const HILLS = RIDGES.map((R, k) => { const rnd = seeded(41 + k * 29), out = [], reach = R.z * 1.9 + 20; for (let x = -reach; x < reach;) { const w = R.z * (.105 + rnd() * .075), n = 8 + Math.floor(rnd() * 4) * 2; out.push({ x, z: -R.z + (out.length % 3 - 1) * R.z * .05 + rnd() * R.z * .015, w, a: (rnd() - .5) * .44, h: .45 + rnd() * .55, n, r: Array.from({ length: n + 1 }, () => rnd()) }); x += w * (.82 + rnd() * .42); } return out; });
+const height = (m, s) => { const d = s < m.a ? (m.a - s) / (1 + m.a) : (s - m.a) / (1 - m.a); return m.h * (1 - d) ** 1.34; };
+/** The highest paper of ridge k at x: [height, how deep it stands]. */
+export function crest(k, x) { const R = RIDGES[k]; let top = 0, z = -R.z; for (const m of HILLS[k]) { const s = (x - m.x) / m.w; if (s > -1 && s < 1) { const h = height(m, s); if (h > top) { top = h; z = m.z; } } } return [EYE + R.z * (R.line + R.rise * top), z]; }
+export const crestAt = (k, x) => crest(k, x)[0];
+/** Mountains of paper folded like fans: every pleat runs from the crest down to the foot. */
 export function ridgeMesh() {
-  const out = [];
-  RIDGES.forEach((R, k) => {
-    const rnd = seeded(90 + k * 17), half = R.z * 1.25 + 26, n = Math.ceil(half * 2 / R.step), back = k / (RIDGES.length - 1), rows = 4;
-    const crest = x => { const a = x / R.z * 6.2 + k * 2.4; const h = .5 + .28 * Math.sin(a) + .2 * Math.sin(a * 2.3 + 1.3 + k) + .1 * Math.sin(a * 4.9 + k * 3); return mix(R.low, R.high, clamp(h, -.05, 1.1)); };
-    const P = Array.from({ length: rows }, (_, r) => Array.from({ length: n + 1 }, (_, i) => {
-      const x = -half + (i + (r % 2) * .5 + (rnd() - .5) * .62) * R.step, top = crest(x) + (rnd() - .35) * (R.high - R.low) * .2 * (r === 0), d = r / (rows - 1);
-      return [x, top - R.deep * d * (.75 + rnd() * .5) - (r === rows - 1 ? 30 : 0), -R.z + d * R.step * 1.1 + (rnd() - .5) * R.step * .9 * (r > 0), d];
-    }));
-    const tri = (a, b, c) => { const u = b.map((x, i) => x - a[i]), v = c.map((x, i) => x - a[i]); let N = cross(u, v); const l = len(...N) || 1; N = N.map(x => x / l); if (N[2] < 0) N = N.map(x => -x); const s = rnd() - .5; for (const p of [a, b, c]) out.push(p[0], p[1], p[2], ...N, s, back, p[3], 0); };
-    for (let r = 0; r < rows - 1; r++) for (let i = 0; i < n; i++) { const a = P[r][i], b = P[r][i + 1], c = P[r + 1][i], d = P[r + 1][i + 1]; if (r % 2) { tri(a, b, d); tri(a, d, c); } else { tri(a, b, c); tri(b, d, c); } }
-  });
-  // far ones first
-  const per = [], F = new Float32Array(out), size = 30; for (let i = 0; i < F.length; i += size) per.push(F.subarray(i, i + size)); per.sort((a, b) => a[2] - b[2]);
-  const S = new Float32Array(F.length); per.forEach((p, i) => S.set(p, i * size)); return S;
+  const all = []; RIDGES.forEach((R, k) => { const back = k / (RIDGES.length - 1); for (const m of HILLS[k]) {
+    const top0 = Math.round((m.a + 1) / 2 * m.n), P = m.r.map((r, i) => { const s = i === top0 ? m.a : i < top0 ? mix(-1, m.a, (i + (i ? (r - .5) * .3 : 0)) / top0) : mix(m.a, 1, (i - top0 + (i < m.n ? (r - .5) * .3 : 0)) / (m.n - top0)), zig = i % 2 ? 1 : -1, top = EYE + R.z * (R.line + R.rise * (height(m, s) + (i % 2 ? .012 : -.012) * (i && i < m.n && i !== top0 ? 1 : 0))), deep = R.z * (k ? .3 : 1.3), low = k ? 1.55 : 2.6; return { a: [m.x + s * m.w, top, m.z + zig * m.w * .05], b: [m.x + (m.a + (s - m.a) * low) * m.w, EYE + R.z * R.line - deep, m.z + zig * m.w * .17 + deep * .1] }; });
+    const out = []; for (let i = 0; i < m.n; i++) { const { a, b } = P[i], { a: c, b: d } = P[i + 1]; const u = c.map((x, q) => x - a[q]), v = b.map((x, q) => x - a[q]); let N = cross(v, u); const l = len(...N) || 1; N = N.map(x => x / l); if (N[2] < 0) N = N.map(x => -x); const shade = m.r[i] - .5; for (const [p, down, side] of [[a, 0, 0], [c, 0, 1], [b, 1, 0], [c, 0, 1], [d, 1, 1], [b, 1, 0]]) out.push(...p, ...N, shade, back, down, side); }
+    all.push({ z: m.z, out }); } });
+  all.sort((a, b) => a.z - b.z); return new Float32Array(all.flatMap(x => x.out));
 }

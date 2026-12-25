@@ -10,7 +10,7 @@ export class Bird {
     this.p = [0, 0, 0]; this.v = [0, 0, 0]; this.q = [0, 0, 0, 1];
     this.size = .36 * (.86 + rnd() * .3); this.scale = this.size; this.fold = 1; this.rest = 0;
     this.phase = rnd() * TAU; this.beat = 9.5 + rnd() * 3; this.amp = .5; this.lean = 0; this.mood = rnd() * 100;
-    this.mode = FLY; this.spot = null; this.wait = 0; this.near = 0; this.nearTo = 0; this.flap = 0; this.tip = 0;
+    this.mode = FLY; this.spot = this.roost = null; this.long = 0; this.wait = 0; this.near = 0; this.nearTo = 0; this.flap = 0; this.tip = 0;
   }
 }
 
@@ -22,7 +22,7 @@ function air(x, y, z, t, out) {
 }
 
 export class Flock {
-  constructor(rnd) { this.rnd = rnd; this.birds = []; this.time = 0; this.centres = [[0, 9, -30]]; this.spread = 5; this.pace = 5; this.scare = null; this.floor = 1.5; this.w = [0, 0, 0]; }
+  constructor(rnd) { this.rnd = rnd; this.birds = []; this.time = 0; this.centres = [[0, 9, -30]]; this.spreads = [5]; this.spread = 5; this.pace = 5; this.scare = null; this.floor = 1.5; this.w = [0, 0, 0]; }
 
   /** One centre for each group, moving slowly so that the flock keeps turning. */
   step(dt) {
@@ -37,7 +37,7 @@ export class Flock {
   }
 
   fly(b, dt, t, grid, a) {
-    const c = this.centres[b.group % this.centres.length], k = b.group * 2.1, S = this.spread;
+    const g1 = b.group % this.centres.length, c = this.centres[g1], k = b.group * 2.1 + (b.mood % 7) * .12, S = this.spreads[g1];
     const gx = c[0] + Math.sin(t * .23 + k) * S * .9, gy = c[1] + Math.sin(t * .31 + k * 1.7) * S * .28, gz = c[2] + Math.cos(t * .19 + k) * S * .8;
     let ax = 0, ay = 0, az = 0;
     const dx = gx - b.p[0], dy = gy - b.p[1], dz = gz - b.p[2], d = len(dx, dy, dz) || 1, pull = smooth(S * .25, S * 1.3, d) * 3.4 + smooth(S * 2, S * 6, d) * 9;
@@ -50,7 +50,7 @@ export class Flock {
     }
     if (n) { ax += (vx / n - b.v[0]) * 1.1; ay += (vy / n - b.v[1]) * 1.1; az += (vz / n - b.v[2]) * 1.1; }
     air(b.p[0], b.p[1], b.p[2], t, a); ax += a[0] * 1.5; ay += a[1] * 1.3; az += a[2] * 1.5;
-    if (b.p[1] < this.floor + 2) ay += (this.floor + 2 - b.p[1]) * 5;
+    const low = c[1] - S * .3 - .5; if (b.p[1] < low) ay += (low - b.p[1]) * 5;
     if (this.scare) { const s = this.scare, x = b.p[0] - s.p[0], y = b.p[1] - s.p[1], z = (b.p[2] - s.p[2]) * .4, r = len(x, y, z) || 1; if (r < s.r) { const f = (1 - r / s.r) * 46 * s.left; ax += x / r * f; ay += y / r * f; az += z / r * f; } }
     b.v[0] += ax * dt; b.v[1] += ay * dt; b.v[2] += az * dt;
     const sp = len(...b.v) || 1, want = this.pace * (1 + .18 * Math.sin(b.mood)), f = mix(1, clamp(sp, want * .7, want * (this.scare ? 2.1 : 1.35)) / sp, 1 - Math.exp(-dt * 5));
@@ -72,7 +72,8 @@ export class Flock {
 
   /** Coming down to a spot: fast at first, then slower, wings spread wide just before the feet touch. */
   land(b, dt, t) {
-    const s = b.spot; if (!s) { b.mode = FLY; return; }
+    const s = b.spot ?? b.roost; if (!s) { b.mode = FLY; return; }
+    if (s.leave >= 0 && (s.leave -= dt) <= 0) { b.roost = null; b.mode = FLY; b.v = [(this.rnd() - .5) * 4, 4.5, (this.rnd() - .5) * 3]; return; }
     if (b.wait > 0) { b.wait -= dt; b.p[0] += b.v[0] * dt; b.p[1] += b.v[1] * dt; b.p[2] += b.v[2] * dt; this.wings(b, dt, .5); return; }
     const dx = s.p[0] - b.p[0], dy = s.p[1] - b.p[1], dz = s.p[2] - b.p[2], d = len(dx, dy, dz);
     b.scale += (s.size - b.scale) * (1 - Math.exp(-dt * 2.6));

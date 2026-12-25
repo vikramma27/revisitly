@@ -20,7 +20,7 @@ vec3 skyColour(vec3 d){
   for (int i = 1; i <= 4; i++){ float r = .085 * pow(float(i), 1.45) + .045; float s = (r - a) * 60.; rings += smoothstep(-.5, .5, s) * .04 - exp(-pow(max(-s, 0.) * .45, 2.)) * step(s, 0.) * .022; }
   c += uLight * (halo * uGlow * .55 + rings * uGlow);
   c = c / (1. + max(c - .9, 0.) * 1.1);
-  float disc = smoothstep(.0035, -.0035, a - mix(.062, .05, uMoon));
+  float disc = smoothstep(.0012, -.0012, a - mix(.062, .05, uMoon));
   vec3 lamp = mix(vec3(1., .985, .94), vec3(.93, .985, .96), uMoon);
   float face = uMoon * (noise(d.xy * 42.) - .5) * .07;
   c = mix(c, lamp + face, disc * smoothstep(-.09, .02, uSunDir.y + .06));
@@ -40,85 +40,116 @@ void main(){
   float band = noise(vec2(d.x * 2.2 + uTime * .004, e * 17.)) * .6 + noise(vec2(d.x * 5. - uTime * .006, e * 34. + 9.)) * .4;
   float cloud = smoothstep(.56, .8, band) * smoothstep(.03, .12, e) * smoothstep(.62, .2, e);
   c = mix(c, mix(uHorizon, uLight, .4), cloud * .2);
-  o = vec4(grain(c + tooth(gl_FragCoord.xy / 900.) * .012, gl_FragCoord.xy), 1.);
+  o = vec4(grain(c, gl_FragCoord.xy), 1.);
 }
 //@ ridge.vert
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec4 aFace;   // facet normal, own shade
-layout(location=2) in vec3 aDepth;  // how far back (0 near, 1 far), height within the ridge, sway
-out vec3 vW; flat out vec4 vFace; out vec3 vDepth;
-void main(){ vW = aPos; vFace = aFace; vDepth = aDepth; gl_Position = uView * vec4(aPos, 1.); }
+layout(location=2) in vec3 aDepth;  // how far back (0 near, 1 far), below the crest (0 crest, 1 foot), across the pleat (0 to 1)
+out vec3 vW, vDepth; flat out vec4 vFace; out float vCrest;
+void main(){ vW = aPos; vCrest = aDepth.x < .1 ? 20. : length(aPos.xz) * .33; vFace = aFace; vDepth = aDepth; gl_Position = uView * vec4(aPos, 1.); }
 //@ ridge.frag
-in vec3 vW; flat in vec4 vFace; in vec3 vDepth;
+in vec3 vW, vDepth; flat in vec4 vFace; in float vCrest;
+uniform float uCall;                // the ridge that is spoken of (0 to 4), -1 none
 out vec4 o;
 void main(){
-  float back = vDepth.x;
-  vec3 base = mix(uNear, uFar, pow(back, .72));
-  float lit = dot(vFace.xyz, normalize(uSunDir + vec3(0., .35, .25)));
-  float through = pow(max(dot(normalize(vW - uEye), uSunDir), 0.), 6.);
-  vec3 c = base * (1. + lit * mix(.34, .16, back) + vFace.w * mix(.16, .07, back));
-  c += uLight * (max(lit, 0.) * mix(.05, .09, back) + through * uGlow * mix(.03, .2, back));
-  c = mix(c, uHaze, smoothstep(.0, 1., vDepth.y) * mix(.18, .82, back));           // mist lies in the valleys
-  c += tooth(vW.xy * mix(.05, .012, back)) * mix(.035, .02, back);
+  // A sheet of paper folded like a fan and lit from behind: every second pleat turns to the lamp.
+  float back = vDepth.x, down = vDepth.y, dist = length(vW - uEye);
+  vec3 base = mix(uNear, uFar, pow(back, .8)), toLamp = normalize(vec3(uSunDir.x * 1.6, .35, .55));
+  float lit = dot(vFace.xyz, toLamp) - .42, side = lit * 2.2 + vFace.w * .22;
+  float foot = 1. - exp(-down * mix(1.7, 2.6, back)), through = pow(max(dot(normalize(vW - uEye), uSunDir), 0.), 9.);
+  vec3 c = base * (1. + side * mix(.62, .40, back));
+  c += uLight * max(side, 0.) * mix(.06, .07, back) * (.4 + uGlow);
+  c += uLight * through * uGlow * mix(.05, .34, back) * (1. - foot);                      // thin paper lets the lamp shine through
+  float edge = min(vDepth.z, 1. - vDepth.z), wide = fwidth(vDepth.z);
+  c *= 1. - .16 * smoothstep(wide * 2.2 + .05, 0., edge);                                  // the crease
+  float px = max(fwidth(vW.y), 1e-4);                       // metres under the cut edge, metres in a pixel
+  c += (uLight * .6 + uHorizon * .3) * (smoothstep(px * 2.2, 0., down * vCrest) * .34 + exp(-down * vCrest / (dist * .012)) * .10) * (.45 + .55 * uGlow);   // the cut edge of the sheet
+  c = mix(c, uHaze, foot * mix(.05, .80, sqrt(back)));                                       // light lies between the sheets
+  if (abs(uCall - floor(back * 4. + .5)) < .5) c = mix(c, uLight, .16 * (1. - foot));
+  c += tooth(vW.xy * mix(.05, .012, back)) * mix(.03, .018, back);
   o = vec4(grain(c, gl_FragCoord.xy), 1.);
 }
 //@ bird.vert
-layout(location=0) in vec3 aSheet;  // x, z on the flat square; wing
+layout(location=0) in vec3 aSheet;  // x, z on the flat square; part: 1 wing, 2 wing tip, -1 neck, -2 tail, 0 body, 9 the flap of a long page
 layout(location=1) in vec3 aBird;
 layout(location=2) in vec3 aEdge;
 layout(location=3) in vec4 iPos;    // where, size
 layout(location=4) in vec4 iTurn;   // quaternion
 layout(location=5) in vec4 iFold;   // folded 0..1, wing beat angle, tip angle, resting 0..1
 layout(location=6) in vec4 iPaper;  // colour, presence (1 = here, 0 = lost in the haze)
-uniform vec2 uCard, uHinge, uTip;   // sheet: half width and height of the card it was, 0 = a square
-out vec3 vW, vEdge; out vec2 vSheet; flat out vec4 vPaper; out float vFold;
+layout(location=7) in vec2 iPrint;  // which print, -1 none; how much longer than its square the printed page is (down, or minus: across)
+uniform vec2 uHinge, uTip;
+uniform vec4 uFlap;                 // long page: how much longer than wide (x across, y down), how far the flap is folded behind (0 to 1), 1 = there is a flap
+uniform vec4 uPlane;                // for shadows: distance of the page from the eye, 0 = no shadow; direction in which it falls; how soft
+uniform vec3 uBack;
+out vec3 vW, vEdge; out vec2 vSheet, vUv; flat out vec4 vPaper; flat out vec2 vPrint; out float vFold;
+const float PI = 3.14159265;
 vec2 rot(vec2 p, float a){ float s = sin(a), c = cos(a); return vec2(p.x * c - p.y * s, p.x * s + p.y * c); }
 vec3 turn(vec4 q, vec3 v){ return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
+float part(float a, float b, float f){ return smoothstep(0., 1., clamp((f - a) / (b - a), 0., 1.)); }
+float snap(float a, float b, float f){ float u = clamp((f - a) / (b - a), 0., 1.) - 1.; return 1. + u * u * (2.1 * u + 1.1); }   // a crease goes a little too far and comes back
+vec2 arc(vec2 from, vec2 to, float r, float t){ // turning around a crease, never cutting the corner
+  float a = atan(from.y, from.x), d = atan(to.y, to.x) - a; d -= floor(d / (2. * PI) + .5) * 2. * PI; float R = mix(length(from), length(to), r); return R * vec2(cos(a + d * t), sin(a + d * t)); }
 void main(){
-  float fold = iFold.x, side = sign(aBird.x), wing = aSheet.z;
-  vec3 b = vec3(abs(aBird.x), aBird.yz);
-  if (wing > .5){
+  float fold = iFold.x, side = sign(aBird.x), wing = max(aSheet.z, 0.);
+  vec3 b = vec3(abs(aBird.x), aBird.yz); vec2 s = aSheet.xy, uv;
+  if (wing > .5 && wing < 3.){
     float up = iFold.w * 1.12;                                                       // at rest the wings stand up and lean back
     if (wing > 1.5) b.xy = rot(b.xy - uTip, iFold.z * (1. - iFold.w) + iFold.w * .12) + uTip;
     b.xy = rot(b.xy - uHinge, iFold.y * (1. - iFold.w) + up) + uHinge;
     b.z -= iFold.w * .2 * wing;
   }
-  b.x *= side;
-  float half1 = smoothstep(0., .5, fold), rest = smoothstep(.3 + .1 * min(wing, 1.), 1., fold);
-  // First the sheet closes like a book over its diagonal, then the corners find their places.
-  float a = half1 * 1.32;
-  vec2 s = aSheet.xy;
-  if (uCard.x > 0.){                                                                 // a card is a square that was pulled long
-    vec2 q = vec2(s.x + s.y, s.y - s.x); q *= mix(uCard / max(uCard.x, .0001), vec2(1.), smoothstep(0., .45, fold)); s = vec2(q.x - q.y, q.x + q.y) * .5;
+  vec3 p = vec3(b.x * side, b.yz);
+  uv = vec2(s.y - s.x, s.y + s.x); // the page as it lies before the reader: x to the right, y up
+  if (aSheet.z > 8.){ // the lower (or right) part of a long page; it turns behind the square first. aSheet.x: 0 at the crease, 1 at the end; aBird.x: along the crease
+    float a = uFlap.z * PI, there = uFlap.w > .5 && fold < .004 ? 1. : 0.; bool low = uFlap.y > uFlap.x; float L = aSheet.x * max(uFlap.x, uFlap.y), out1 = L * cos(a), deep = -L * sin(a) - .006 * uFlap.z;
+    vec2 f = low ? vec2(aBird.x, -1. - out1) : vec2(1. + out1, -aBird.x); uv = low ? vec2(aBird.x, -1. - L) : vec2(1. + L, -aBird.x);
+    p = vec3((f.y - f.x) * .5, deep, (f.x + f.y) * .5) * there;
+  } else if (fold < 1.){
+    float a = part(.0, .36, fold) * 1.5, tuck = part(.26, .56, fold);
+    vec3 book = vec3(abs(s.x) * cos(a), -abs(s.x) * sin(a), s.y);
+    if (wing > .5) { vec2 w = uHinge + arc(book.xy - uHinge + vec2(1e-4, 0.), b.xy - uHinge, tuck, snap(.58, .97, fold)); p = vec3(w, mix(book.z, b.z, tuck)); }
+    else if (aSheet.z < -.5) { // neck and tail: first drawn out long, then they snap up
+      vec2 h = aSheet.z < -1.5 ? vec2(-.46, .1) : vec2(.46, .17); vec2 r = b.zy - h; float far1 = length(r) * sign(h.x), t = aSheet.z < -1.5 ? snap(.44, .7, fold) : snap(.5, .78, fold);
+      vec2 straight = h + vec2(far1, -.02), z = h + arc(straight - h, r, 1., t); p = mix(book, vec3(b.x, z.y, z.x), tuck); }
+    else p = mix(book, b, tuck);
+    p.x *= side;
   }
-  vec3 book = vec3(s.x * cos(a), -abs(s.x) * sin(a) + half1 * .25, s.y);
-  vec3 p = mix(book, b, rest);
-  p.y += sin(fold * 3.14159) * .12 * wing;
+  uv = uv * .5 + .5; uv = vec2(uv.x / (1. + max(-iPrint.y, 0.) * .5), 1. - (1. - uv.y) / (1. + max(iPrint.y, 0.) * .5));
   vec3 w = iPos.xyz + turn(iTurn, p * iPos.w);
-  vW = w; vEdge = aEdge; vSheet = aSheet.xy; vPaper = iPaper; vFold = fold;
+  vW = w; vEdge = aEdge; vSheet = aSheet.xy; vPaper = iPaper; vFold = fold; vPrint = iPrint; vUv = vec2(uv.x, 1. - uv.y);
+  if (uPlane.x > 0.){ vec3 r = w - uEye; float d = max(-dot(r, uBack), .01), high = max(uPlane.x - d, 0.); w = uEye + r * (uPlane.x / d); w += cross(uBack, vec3(0., 1., 0.)) * uPlane.y * high + vec3(0., 1., 0.) * uPlane.z * high; }
   gl_Position = uView * vec4(w, 1.);
 }
 //@ bird.frag
-in vec3 vW, vEdge; in vec2 vSheet; flat in vec4 vPaper; in float vFold;
-uniform vec3 uSheetInk;             // the colour of a sheet that is still flat (the page it came from)
+precision highp sampler2DArray;
+in vec3 vW, vEdge; in vec2 vSheet, vUv; flat in vec4 vPaper; flat in vec2 vPrint; in float vFold;
+uniform vec4 uPlane;
+uniform vec3 uSheetInk;             // the colour of a sheet that has no print
+uniform float uFace;                // which side is printed: 1 or -1
+uniform sampler2DArray uPrints;
 out vec4 o;
 void main(){
-  vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), v = normalize(uEye - vW);
+  if (uPlane.x > 0.) { o = vec4(0., 0., 0., uPlane.w * vPaper.a); return; }
+  vec3 n = normalize(cross(dFdx(vW), dFdy(vW))), v = normalize(uEye - vW); bool front = gl_FrontFacing == (uFace > 0.);
   if (dot(n, v) < 0.) n = -n;
-  vec3 paper = gl_FrontFacing ? vPaper.rgb : mix(vec3(1., .985, .95), vPaper.rgb, .78);  // origami paper: the back is paler
+  float tips = max(abs(vSheet.x), abs(vSheet.y)), flat1 = 1. - smoothstep(.0, .12, vFold); vec3 paper = vPaper.rgb, print = uSheetInk;
+  if (vPrint.x >= 0.) { vec4 t = texture(uPrints, vec3(vUv, vPrint.x)); if (t.a < .5) discard; print = t.rgb; }
+  if (front) paper = mix(vPrint.x >= 0. ? mix(print, print * paper * 1.25, .22) : mix(uSheetInk, paper, 1. - flat1), vPaper.rgb, smoothstep(.70, .73, tips) * smoothstep(.1, .5, vFold));  // the page itself, with corners of the topic's paper
+  else paper = mix(vec3(1., .985, .95), paper, .86);
   vec3 l = normalize(uSunDir + vec3(0., .22, .1));
-  float d = dot(n, l), front = max(d, 0.), through = max(-d, 0.);
+  float d = dot(n, l), lit = max(d, 0.), through = max(-d, 0.);
   vec3 sky = mix(uHaze, uAmbient, .5 + .5 * n.y) * .9;
-  sky = mix(sky, vec3(dot(sky, vec3(.3, .55, .15))), .55) * (1. + .55 * uMoon) + .06;   // by moonlight colours stay colours
-  vec3 c = paper * (sky * .82 + uLight * front * .5) + paper * paper * uLight * through * (.3 + .55 * uGlow);
+  sky = mix(sky, vec3(dot(sky, vec3(.3, .55, .15))), .55) * (1. + .55 * uMoon) + .08;   // by moonlight colours stay colours
+  vec3 c = paper * (sky * .84 + uLight * lit * .52) + paper * paper * uLight * through * (.32 + .55 * uGlow);
   c = c / (1. + max(c - .8, 0.));
   float dist = length(vW - uEye);
   float e = min(min(vEdge.x, vEdge.y), vEdge.z), wide = fwidth(e);
-  c += (smoothstep(wide * 1.6, 0., e) * .11 - smoothstep(.09, 0., e) * .035) * smoothstep(60., 6., dist);  // creases catch the light
-  c += tooth(vSheet * .8) * .06 * smoothstep(26., 4., dist);
-  float haze = 1. - exp(-max(dist - 7., 0.) * .0125);
-  c = mix(c, mix(uHaze, uHorizon, .35), clamp(haze + (1. - vPaper.a) * .82, 0., .94));
-  float flat1 = 1. - smoothstep(.0, .16, vFold);
-  c = mix(c, uSheetInk + tooth(vSheet) * .02, flat1);
-  o = vec4(grain(c, gl_FragCoord.xy), 1.);
+  c += (smoothstep(wide * 1.6, 0., e) * .13 - smoothstep(.09, 0., e) * .04) * smoothstep(60., 6., dist) * (1. - flat1);  // creases catch the light
+  c += tooth(vSheet * .8) * .06 * smoothstep(26., 4., dist) * (1. - flat1);
+  float haze = 1. - exp(-max(dist - 9., 0.) * .0085);
+  c = mix(c, mix(uHaze, uHorizon, .35), clamp(haze + (1. - vPaper.a) * .78, 0., .9));
+  if (front) c = mix(c, print, flat1);
+  o = vec4(flat1 > .99 ? c : grain(c, gl_FragCoord.xy), 1.);
 }
