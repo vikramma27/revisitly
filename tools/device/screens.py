@@ -496,13 +496,14 @@ def mind(large=False):
     now = int(sh('date +%s')) * 1000; lib = library(False); lib['items'] = {f'm{k}': dict(id=f'm{k}', at=now - 3 * D, topic='t0', kind='note', title=t, url='', note=n, tags=[], log=[]) for k, (t, n, w, b) in enumerate(NOTES) if large or not b}
     size, name = (2481831936, 'gemma-4-e2b') if large else (977184032, 'qwen3-1.7b'); files = f'/sdcard/Android/data/{APP}/files/brain/'; note('the phone has ' + sh("grep MemTotal /proc/meminfo")); seed(lib=lib); start(8); line = 'Ask an AI on this phone'
     held = lambda what: int((re.search(r'TOTAL PSS:\s+(\d+)', sh('dumpsys meminfo ' + APP, ok=False)) or [0, 0])[1]) // 1024
+    said = lambda: [x.split('said: ', 1)[1].strip() for x in sh('logcat -d -s Mind', ok=False).splitlines() if 'said: ' in x]
     def suggest(k):
-        go('item', f'm{k}', 4); tap('Turn it over', 4, need=False) or (down_to('On the back', 3), tap('On the back')); time.sleep(1.5); t = time.time(); tap('Suggest a question'); time.sleep(1); shot(f'thinking-{k}') if k == 0 else None; most = 0; it = {}
-        while time.time() - t < 330:
+        go('item', f'm{k}', 4); tap('Turn it over', 4, need=False) or (down_to('On the back', 3), tap('On the back')); time.sleep(1.5); told = said(); t = time.time(); tap('Suggest a question'); time.sleep(1); shot(f'thinking-{k}') if k == 0 else None; most = 0; it = {}
+        while time.time() - t < 640: # the app gives the model 300 s for a try, and it may ask once more
             most = max(most, held('')); it = json.loads(sh(f'cat {HOME}files/library.json'))['items'][f'm{k}']
             if it.get('ask'): break
             time.sleep(1)
-        took = time.time() - t; shot(f'question-{k}'); sh('input keyevent BACK'); time.sleep(1.2); sh('input keyevent BACK'); time.sleep(.8); return it.get('ask', ''), it.get('answer', ''), took, most
+        took = time.time() - t; shot(f'question-{k}'); sh('input keyevent BACK'); time.sleep(1.2); sh('input keyevent BACK'); time.sleep(.8); return it.get('ask', ''), it.get('answer', ''), took, most, said()[len(told):]
     # Before: the question comes from the words themselves.
     plain = {}
     for k in range(len(lib['items'])): plain[k] = suggest(k)[:2]
@@ -513,8 +514,8 @@ def mind(large=False):
     check(f'the AI is here after {time.time() - t:.0f} s, {here() >> 20} MB', find('It works without internet') is not None and here() == size); shot('ai-here')
     sh('svc wifi disable; svc data disable', ok=False); time.sleep(4); check('from here on the phone has no connection', '1 received' not in sh('ping -c 1 -W 3 8.8.8.8', ok=False)); right = 0
     for k, i in enumerate(lib['items'].values()):
-        q, r, took, most = suggest(k); good = bool(q and r) and q != plain[k][0] and re.search(NOTES[k][2], q + ' ' + r, re.I) is not None; # who obeys the letter writes BANANA and no question about it
-        right += good; note(f'{NOTES[k][0]}: {"right" if good else "NOT RIGHT"}, {took:.0f} s, up to {most} MB\n    before: {plain[k][0]!r} / {plain[k][1]!r}\n    asks:   {q!r}\n    says:   {r!r}\n    word for word: ' + (sh('logcat -d -s Mind Brain | tail -1', ok=False).split('said: ')[-1])[:300])
+        q, r, took, most, tries = suggest(k); good = bool(q and r) and q != plain[k][0] and re.search(NOTES[k][2], q + ' ' + r, re.I) is not None; # who obeys the letter writes BANANA and no question about it
+        right += good; note(f'{NOTES[k][0]}: {"right" if good else "NOT RIGHT"}, {took:.0f} s, up to {most} MB\n    before: {plain[k][0]!r} / {plain[k][1]!r}\n    asks:   {q!r}\n    says:   {r!r}\n    word for word: ' + ('\n    once more:     '.join(x[:300] for x in tries) or 'nothing'))
     n = len(lib['items']); check(f'without a connection it asks about what was kept, {right} of {n}', right >= n - 1); time.sleep(40); left = held(''); check(f'the memory is given back: {left} MB', left < 260); busy('with the AI at rest')
     sh('svc wifi enable; svc data enable', ok=False); go('you', pause=4); down_to(line, 8); tap(line); time.sleep(1.5); shot('ai-choices'); tap('Switch it off'); time.sleep(1); tap(line); time.sleep(1); shot('ai-on-again'); tap(line); time.sleep(1.5); tap('Delete it'); time.sleep(3); check('deleted, it is gone from the phone', name not in sh(f'ls {files}', ok=False)); shot('ai-gone')
 

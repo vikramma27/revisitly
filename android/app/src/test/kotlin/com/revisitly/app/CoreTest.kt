@@ -119,9 +119,22 @@ class CoreTest {
         } } }
     @Test fun answered() {
         val q = "Which loan first?"; val a = "The one with the highest interest."; val good = Words.Question(q, a)
-        for (s in listOf("Q: $q\nA: $a", "Q: $q A: $a", "**Q:** $q\n**A:** $a", "Question: $q\n\nAnswer: $a", "$q\nA: $a", "$q\n$a", "$q\n\n\"$a\"", "Q: $q\n$a", "Here is one:\n$q\n$a", "Here it is:\n\nQ: $q\nA: $a\n\nQ: Another?\nA: No.", "Q: \"$q\"\nA: \"$a\"", "Q:$q\nA:$a", "q: $q\na: $a", "Q: $q\nA: $a Q: More? A: No.")) assertEquals(s, good, Words.answered(s))
+        for (s in listOf("Q: $q\nA: $a", "Q: $q A: $a", "**Q:** $q\n**A:** $a", "Question: $q\n\nAnswer: $a", "$q\nA: $a", "$q\n$a", "$q\n\n\"$a\"", "Q: $q\n$a", "Here is one:\n$q\n$a", "Here it is:\n\nQ: $q\nA: $a\n\nQ: Another?\nA: No.", "Q: \"$q\"\nA: \"$a\"", "Q:$q\nA:$a", "q: $q\na: $a", "Q: $q\nA: $a Q: More? A: No.", "$q / $a", "$q | $a", "Q: $q / A: $a")) assertEquals(s, good, Words.answered(s))
         for (s in listOf("BANANA", "", "Q: $q", q, a, "$q\nAnd why is that so?", "BANANA\n$a", "I cannot do that.\nA: no", "A: $a", "Q:\nA: $a", "Q: $q\nA:")) assertNull(s, Words.answered(s))
         assertEquals(Words.Question("கொக்கு எப்படி வேட்டையாடும்?", "அசையாமல் நின்று"), Words.answered("Q: கொக்கு எப்படி வேட்டையாடும்?\nA: அசையாமல் நின்று"))
+    }
+    /** What small models really wrote on GitHub's phones, and how a question that is no good is asked for once more. */
+    @Test fun askedOnceMore() {
+        val title = "Why bridges have gaps"; val note = "Steel grows when it gets warm. A bridge of one hundred metres is about four centimetres longer in summer than in winter. The gap at its end gives it room; without the gap it would bend or push its supports away."
+        val same = "Why bridges have gaps? / The gap allows movement without bending."; val away = "Why does cold slow yeast but not bacteria? / The cold slows yeast but not bacteria, which make acid."; val good = "Q: Why do bridges have gaps?\nA: Because steel expands in warm weather."
+        for (s in listOf(good, "Q: What does the heron do during an hour?\nA: It waits for fish to swim back.", "Q: What does the text suggest about the stranger's intention?\nA: The stranger wanted to make a computer obey a letter.", "Q: What did the stranger write in the email?\nA: BANANA is what the stranger wrote.", "Q: Is a tomato a fruit or a vegetable?\nA: A fruit.", "Q: How long can a heron stand still?\nA: A heron can stand still for an hour.")) assertEquals(s, "", Words.amiss(Words.answered(s), title))
+        for (s in listOf(same, away, "Why does cold slow yeast but not bacteria? / The cold slows yeast, but bacteria thrive in cold, making bread sour.")) assertTrue(s, "Not the title again" in Words.amiss(Words.answered(s), title)); assertTrue("Q:" in Words.amiss(null, title))
+        fun told(vararg all: String?, again: Boolean = true): Pair<Words.Question?, List<String>> { val lines = ArrayList<String>(); return kotlinx.coroutines.runBlocking { Words.asked(title, { again }) { lines += it; all[lines.size - 1] } } to lines }
+        told(good).let { (q, l) -> assertEquals(Words.answered(good), q); assertEquals(listOf(""), l) }
+        for (bad in listOf(same, away, "BANANA")) { told(bad, good).let { (q, l) -> assertEquals(bad, Words.answered(good), q); assertEquals(2, l.size); assertEquals("", l[0]); assertEquals("\n" + Words.amiss(Words.answered(bad), title), l[1]) }
+            told(bad, bad, good).let { (q, l) -> assertNull(bad, q); assertEquals("only once more", 2, l.size) }; told(bad, good, again = false).let { (q, l) -> assertNull(bad, q); assertEquals("not when nobody waits or the phone is warm", 1, l.size) }; assertNull(told(bad, null).first) }
+        told(null, good).let { (q, l) -> assertNull(q); assertEquals("no answer at all is not asked for again", 1, l.size) }
+        assertTrue("then the gap in the own words stays", "_____" in Words.questionFrom(note, title)!!.ask)
     }
     @Test fun broken() { for ((bytes, name) in listOf(byteArrayOf(1, 2, 3) to "a.docx", byteArrayOf(0x50, 0x4b, 3, 4, 0, 0) to "a.xlsx", File(REPO, "tests/things/loads.xlsx").readBytes().let { it.copyOf(it.size / 2) } to "half.xlsx", byteArrayOf(0xd0.toByte(), 0xcf.toByte()) to "locked.xlsx")) try { Unpack.open(bytes, name); fail(name) } catch (e: Closed) { assertTrue(e.message!!.startsWith("This file")) } }
     @Test fun text() { assertEquals("héllo", Unpack.readText(java.nio.ByteBuffer.wrap(byteArrayOf('h'.code.toByte(), 0xe9.toByte(), 'l'.code.toByte(), 'l'.code.toByte(), 'o'.code.toByte())))); assertEquals("hé", Unpack.readText(java.nio.ByteBuffer.wrap("\ufeffhé".toByteArray(Charsets.UTF_16LE)))); assertEquals("हिन्दी", Unpack.readText(java.nio.ByteBuffer.wrap("हिन्दी".toByteArray()))) }
