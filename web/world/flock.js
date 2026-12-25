@@ -38,7 +38,8 @@ export class Flock {
 
   fly(b, dt, t, grid, a) {
     const g1 = b.group % this.centres.length, c = this.centres[g1], k = b.group * 2.1 + (b.mood % 7) * .12, S = this.spreads[g1];
-    const gx = c[0] + Math.sin(t * .23 + k) * S * .9, gy = c[1] + Math.sin(t * .31 + k * 1.7) * S * .28, gz = c[2] + Math.cos(t * .19 + k) * S * .8;
+    const wing = b.size * 1.7, under = z => this.eye[1] + this.roof * (this.eye[2] - z) - wing; // the highest a bird may fly there, its raised wings counted
+    const gx = c[0] + Math.sin(t * .23 + k) * S * .9, gz = c[2] + Math.cos(t * .19 + k) * S * .8, gy = Math.min(c[1] + Math.sin(t * .31 + k * 1.7) * S * .28, under(gz) - .5);
     let ax = 0, ay = 0, az = 0;
     const dx = gx - b.p[0], dy = gy - b.p[1], dz = gz - b.p[2], d = len(dx, dy, dz) || 1, pull = smooth(S * .25, S * 1.3, d) * 3.4 + smooth(S * 2, S * 6, d) * 9;
     ax += dx / d * pull; ay += dy / d * pull * 1.2; az += dz / d * pull;
@@ -50,11 +51,11 @@ export class Flock {
     }
     if (n) { ax += (vx / n - b.v[0]) * 1.1; ay += (vy / n - b.v[1]) * 1.1; az += (vz / n - b.v[2]) * 1.1; }
     air(b.p[0], b.p[1], b.p[2], t, a); ax += a[0] * 1.5; ay += a[1] * 1.3; az += a[2] * 1.5;
-    const low = c[1] - S * .3 - .5; if (b.p[1] < low) ay += (low - b.p[1]) * 5; const top = this.eye[1] + this.roof * (this.eye[2] - b.p[2]); if (b.p[1] > top) ay -= (b.p[1] - top) * 9;
+    const top = under(b.p[2]), low = Math.min(c[1] - S * .3 - .5, top - 1); if (b.p[1] < low) ay += (low - b.p[1]) * 5; if (b.p[1] > top) ay -= (b.p[1] - top) * 9;
     if (this.scare) { const s = this.scare, x = b.p[0] - s.p[0], y = b.p[1] - s.p[1], z = (b.p[2] - s.p[2]) * .4, r = len(x, y, z) || 1; if (r < s.r) { const f = (1 - r / s.r) * 46 * s.left; ax += x / r * f; ay += y / r * f; az += z / r * f; } }
     b.v[0] += ax * dt; b.v[1] += ay * dt; b.v[2] += az * dt;
     const sp = len(...b.v) || 1, want = this.pace * (1 + .18 * Math.sin(b.mood)), f = mix(1, clamp(sp, want * .7, want * (this.scare ? 2.1 : 1.35)) / sp, 1 - Math.exp(-dt * 5));
-    b.v[0] *= f; b.v[1] *= f; b.v[2] *= f;
+    b.v[0] *= f; b.v[1] *= f; b.v[2] *= f; if (b.p[1] > top && !this.scare) b.v[1] = Math.min(b.v[1], (top - b.p[1]) * 3);
     b.p[0] += b.v[0] * dt; b.p[1] += b.v[1] * dt; b.p[2] += b.v[2] * dt;
     // Lean into the curve; beat when climbing, glide when sinking.
     const side = (ax * b.v[2] - az * b.v[0]) / (sp || 1);

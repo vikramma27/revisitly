@@ -216,7 +216,7 @@ private val DAYS = listOf(Day(1, "Tomorrow", "Tomorrow", 66f), Day(3, "In 3 days
 }
 /** One panel of a strip that lies across. */
 fun Modifier.side(k: Int, night: Float) = drawBehind { val even = k % 2 == 1; val dark = Color(0xFF143438); val pale = Color(0xFF96CDCD); drawRect(Brush.horizontalGradient(if (night > .5f) (if (even) listOf(Color.Black.copy(alpha = .2f), pale.copy(alpha = .06f)) else listOf(pale.copy(alpha = .07f), Color.Black.copy(alpha = .2f))) else if (even) listOf(dark.copy(alpha = .07f), dark.copy(alpha = .01f)) else listOf(dark.copy(alpha = .015f), dark.copy(alpha = .085f)))) }
-private fun stamp() = LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM HHmm", Locale.ENGLISH))
+private fun stamp() = LocalDateTime.now().format(DateTimeFormatter.ofPattern("d MMM h.mm a", Locale.ENGLISH)).replace("AM", "am").replace("PM", "pm")
 
 /** Records a voice note, an hour at most: then it tells [full], and what was said until then is kept. */
 private class Mic(private val desk: Desk, private val full: () -> Unit) { private var r: MediaRecorder? = null; private var f: File? = null; private var over = false

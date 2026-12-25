@@ -96,12 +96,12 @@ object Words {
     /** A question from the person's own words: the key word of the best sentence is left out. null when there is too little. */
     fun questionFrom(note: String, title: String = ""): Question? {
         val parts = Regex("[^.!?。]+[.!?。]?").findAll(note.replace(GAPS, " ")).map { it.value.strip() }.filter { it.split(' ').size in 5..40 }.toList(); if (parts.isEmpty()) return null
-        val key = keywords("$note $title", 12); val inTitle = strong(title).toSet(); var bs: String? = null; var bw = ""; var top = 0.0
+        val key = keywords("$note $title", 24).filter { it !in DULL }.take(12); val inTitle = strong(title).toSet(); var bs: String? = null; var bw = ""; var top = 0.0
         for (s in parts) { val ws = strong(s); val w = key.find { it in ws && it !in inTitle } ?: key.find { it in ws } ?: continue; val score = ws.count { it in key } / sqrt(ws.size.toDouble()); if (bs == null || score > top + 1e-9) { bs = s; bw = w; top = score } }
         val s = bs ?: return null; val found = WORD.findAll(s).map { it.value }.firstOrNull { fold(it) == bw } ?: return null; return Question(WORD.replace(s) { if (fold(it.value) == bw) "_____" else it.value }, found)
     }
 
-    private val DULL = "behind under over without within stay stays stayed keep keeps kept goes come comes take takes took put puts use used uses using need needs want wants very really always never often sometimes every different same thing things way ways until while also into onto upon there their they them these those which where whose".split(' ').toSet()
+    private val DULL = "behind under over without within stay stays stayed keep keeps kept goes come comes take takes took put puts use used uses using need needs want wants very really always never often sometimes every different same thing things way ways until while also into onto upon there their they them these those which where whose right better well something anything nothing everything someone anyone everyone somebody anybody everybody nobody none somewhere anywhere everywhere nowhere somehow anyway another others else instead maybe perhaps almost quite rather enough even ever yet still though although actually already usually simply mostly together around away back little lot lots several various bit ones cannot getting give gives given going gone done seem seems become becomes became happen happens said says tell tells know knows known think thinks look looks means try tries myself yourself himself herself ourselves themselves don doesn didn isn aren wasn weren won wouldn couldn shouldn hasn haven hadn".split(' ').toSet()
     /** The word of a thought that is folded away when it comes back, another one each time: from, to. null: there is too little to ask about. */
     fun gap(text: String, turn: Int = 0): Pair<Int, Int>? {
         class One(val a: Int, val b: Int, val w: String, val k: Int) { var v = 0.0 }

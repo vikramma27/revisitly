@@ -40,13 +40,13 @@ export function guessTopic(text, topics, items) {
 /** A question from the person's own words: the key word of the best sentence is left out. null when there is too little. */
 export function questionFrom(note, title = '') {
   const parts = (note ?? '').replace(/\s+/g, ' ').match(/[^.!?。]+[.!?。]?/g)?.map(s => s.trim()).filter(s => { const n = s.split(' ').length; return n >= 5 && n <= 40; }) ?? []; if (!parts.length) return null;
-  const key = keywords(note + ' ' + title, 12), inTitle = new Set(strong(title)); let best = null;
+  const key = keywords(note + ' ' + title, 24).filter(w => !DULL.has(w)).slice(0, 12), inTitle = new Set(strong(title)); let best = null;
   for (const s of parts) { const ws = strong(s); const w = key.find(k => ws.includes(k) && !inTitle.has(k)) ?? key.find(k => ws.includes(k)); if (!w) continue; const score = ws.filter(x => key.includes(x)).length / Math.sqrt(ws.length); if (!best || score > best.score + 1e-9) best = { s, w, score }; }
   if (!best) return null; const found = best.s.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu).find(x => fold(x) === best.w);
   return { ask: best.s.replace(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu, x => fold(x) === best.w ? '_____' : x), answer: found }; // everywhere, or the sentence would give it away
 }
 
-const DULL = new Set('behind under over without within stay stays stayed keep keeps kept goes come comes take takes took put puts use used uses using need needs want wants very really always never often sometimes every different same thing things way ways until while also into onto upon there their they them these those which where whose'.split(' '));
+const DULL = new Set('behind under over without within stay stays stayed keep keeps kept goes come comes take takes took put puts use used uses using need needs want wants very really always never often sometimes every different same thing things way ways until while also into onto upon there their they them these those which where whose right better well something anything nothing everything someone anyone everyone somebody anybody everybody nobody none somewhere anywhere everywhere nowhere somehow anyway another others else instead maybe perhaps almost quite rather enough even ever yet still though although actually already usually simply mostly together around away back little lot lots several various bit ones cannot getting give gives given going gone done seem seems become becomes became happen happens said says tell tells know knows known think thinks look looks means try tries myself yourself himself herself ourselves themselves don doesn didn isn aren wasn weren won wouldn couldn shouldn hasn haven hadn'.split(' '));
 /** The word of a thought that is folded away when it comes back, another one each time: [from, to]. null: there is too little to ask about. */
 export function gap(text, turn = 0) {
   const all = [...text.matchAll(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu)].map((m, k) => ({ a: m.index, b: m.index + m[0].length, w: fold(m[0]), k })); if (all.length < 3) return null; const count = new Map(); for (const x of all) count.set(x.w, (count.get(x.w) ?? 0) + 1);
