@@ -2,7 +2,9 @@ package com.revisitly.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
+import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -16,11 +18,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import com.revisitly.app.core.*
 import com.revisitly.app.data.Store
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
@@ -37,7 +43,10 @@ import kotlin.math.sqrt
     var thinking by remember { mutableStateOf(false) }; var behind by rememberSaveable { mutableStateOf(false) }; val flip = remember { Animatable(0f) }; val list = rememberLazyListState(); val scope = rememberCoroutineScope(); val paper = t?.paper ?: 7
     // One thing is a sheet: in front what it is, on its back why it was kept.
     val turn: () -> Unit = { if (!flip.isRunning) { player?.pause(); nav.play("crease"); nav.feel(); scope.launch { val to = if (behind) 90f else -90f; if (!nav.still) flip.animateTo(to, tween(220, easing = FastOutLinearInEasing)); behind = !behind; list.scrollToItem(0); if (!nav.still) { flip.snapTo(-to); flip.animateTo(0f, spring(.74f, 210f)) } } } }
-    val low = ROOM.current.low
+    val low = ROOM.current.low; val high = screenHeight(); val wide = ROOM.current.column
+    // A page without a picture: its own title is the picture. A real picture may be so high that the button below it is still seen.
+    val titled = kind in setOf("page", "post") && known?.picture != true && (known?.pages ?: 0) == 0; val most = minOf(wide, high * .5f, maxOf(170.dp, high - 400.dp - with(LocalDensity.current) { 34.sp.toDp() }))
+    val ground by produceState<ImageBitmap?>(null, id, i.title, i.url, paper, i.log.size, titled) { value = if (!titled) null else withContext(Dispatchers.Default) { Bitmap.createBitmap(720, 720, Bitmap.Config.ARGB_8888).also { Cover.paint(android.graphics.Canvas(it), 720.0, i, null, null, paper, stage = true) }.asImageBitmap() } }
     BackHandler(behind && here && nav.sheets.isEmpty() && nav.reading == null && nav.visiting == null) { turn() }
     Dyed(paper) { PaperPage(nav, 74.dp, if (behind) Edge(seed = 31, tone = paper) else Edge(if (kind == "audio") 60.dp else 8.dp, 31), { }, list, words = false, flip = { flip.value }, first = if (behind || thought || low) 2 else 3, tools = { Tools(nav, "library", "More", leave = if (behind) turn else null) { nav.scope.launch { more(nav, i) } } }) {
         if (behind) {
@@ -53,12 +62,15 @@ import kotlin.math.sqrt
         }
         val stage: @Composable () -> Unit = {
             if (thought) Box(Modifier.fillMaxWidth().offset(y = (-12).dp).background(Color(0xFFFCFCFA)).drawBehind { corner(SHEETS[paper and 7], 62.dp.toPx()) }.padding(24.dp, 40.dp, 24.dp, 46.dp)) { CompositionLocalProvider(LocalLook provides lookAt(0f)) { Field(title.value, { title.value = it }, "Title", "", show = false, bare = true, style = type(38f, 660, height = 1.12f, own = true)) } }
-            else if (player != null) Player(nav, i, player) else Box(Modifier.fillMaxWidth().offset(y = (-12).dp).drawWithCache { val p = Rim.cut(size, density, 31); onDrawWithContent { drawContext.canvas.save(); drawContext.canvas.clipPath(p); drawContent(); drawContext.canvas.restore() } }.tap(openLabel(i), sink = 0.dp) { nav.open(i) }) { Cover(nav, i, 412.dp, Modifier.fillMaxWidth().then(if (low) Modifier else Modifier.heightIn(max = screenHeight() * .5f)).aspectRatio(1f, true), bare = true) }
+            else if (titled) { val on = Color(Cover.ON[paper and 7]); val cut = Modifier.drawWithCache { val p = Rim.cut(size, density, 31); onDrawWithContent { drawContext.canvas.save(); drawContext.canvas.clipPath(p); drawContent(); drawContext.canvas.restore() } }
+                Box(Modifier.fillMaxWidth().offset(y = (-12).dp).then(cut).background(SHEETS[paper and 7]).heightIn(min = maxOf(170.dp, high * .3f))) { ground?.let { Image(it, null, Modifier.matchParentSize(), Alignment.BottomCenter, ContentScale.Crop) }
+                    CompositionLocalProvider(LocalLook provides lookAt(0f).copy(ink = on, ink2 = on, ink3 = on), DYE provides on) { Box(Modifier.padding(24.dp, 44.dp, 24.dp, 38.dp)) { Field(title.value, { title.value = it }, "Title", "Title", show = false, bare = true, style = type(if (low) 28f else 38f, 660, height = 1.08f, own = true)) } } } }
+            else if (player != null) Player(nav, i, player) else Box(Modifier.fillMaxWidth().offset(y = (-12).dp).drawWithCache { val p = Rim.cut(size, density, 31); onDrawWithContent { drawContext.canvas.save(); drawContext.canvas.clipPath(p); drawContent(); drawContext.canvas.restore() } }.tap(openLabel(i), sink = 0.dp) { nav.open(i) }) { Cover(nav, i, 412.dp, Modifier.fillMaxWidth().then(if (low) Modifier.aspectRatio(1f, true) else Modifier.height(most)), bare = true) }
         }
         val what: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Row(Modifier.weight(1f, false).tap("Change the topic") { nav.scope.launch { moveIt(nav, i) } }.heightIn(min = 48.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { BirdSign(paper, if (i.still) Pose.FLAT else Pose.FLY, 26.dp); T(t?.name ?: "No topic", weight = 640, color = DYE.current, lines = 1) }
                 Small("saved " + ago(i.at), Modifier.padding(start = 12.dp)) }
-            if (!thought) Field(title.value, { title.value = it }, "Title", "Title", show = false, bare = true, style = type(if (low) 24f else 32f, 660, height = 1.12f, own = true))
+            if (!thought && !titled) Field(title.value, { title.value = it }, "Title", "Title", show = false, bare = true, style = type(if (low) 24f else 32f, 660, height = 1.12f, own = true))
             val facts = listOfNotNull(if (thought) null else if (i.url.isNotEmpty()) Kinds.placeOf(i.url).ifEmpty { Words.site(i.url) } else Kinds.NAMES[kind]!!.first.replaceFirstChar { it.uppercase() }, i.by.ifEmpty { null }, known?.pages?.takeIf { it > 0 }?.let { count(it, "page") }, known?.secs?.takeIf { it > 0 }?.let { Kinds.clockOf(it) }, known?.rows?.takeIf { it > 0 }?.let { count(it, "row") }, if ((known?.secs ?: 0.0) == 0.0 && (known?.pages ?: 0) == 0 && i.mins > 1) "about ${i.mins} minutes" else null).joinToString(" · "); if (facts.isNotEmpty()) Quiet(facts)
             if (thought) Field(note.value, { note.value = it }, "The rest of it", "Write on …")
             val place = Kinds.placeOf(i.url); if (player != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { if (player.timed) Btn("Mark this moment", Modifier.weight(1f), sign = "mark") { nav.mark(id, "t" + player.now().toInt()) }; if (i.url.isNotEmpty()) Btn(if (place.isNotEmpty()) "Open on $place" else "Open the web page", Modifier.weight(1f), sign = "out") { nav.outside(i) } } else if (!thought) Btn(openLabel(i), Modifier.fillMaxWidth(), Kind.MAIN) { nav.open(i) }

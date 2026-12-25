@@ -14,6 +14,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
@@ -28,12 +30,12 @@ import kotlin.math.roundToInt
     LaunchedEffect(here) { if (!here) of = null }
     // The flag follows its bird until the bird has come to rest, then nothing is asked any more.
     LaunchedEffect(of, room) { val id = of; if (id == null) { spot = null; return@LaunchedEffect }; val until = System.nanoTime() + 1_800_000_000; while (System.nanoTime() < until) withFrameNanos { spot = nav.world.where(id) } }
-    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = up() }.then(if (!here) Modifier else Modifier.pointerInput(Unit) { val reach = 54.dp.toPx().toDouble(); awaitEachGesture {
+    var roof by remember { mutableFloatStateOf(0f) }; val far = with(LocalDensity.current) { 150.dp.toPx() }; BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = up() }.veiled(nav.app, maxOf(roof * 1.15f, far)).then(if (!here) Modifier else Modifier.pointerInput(Unit) { val reach = 54.dp.toPx().toDouble(); awaitEachGesture {
         val d = awaitFirstDown(); val first = nav.world.pick(d.position.x.toDouble(), d.position.y.toDouble(), reach); val again = first != null && first == of; var far = false; show(first)
         while (true) { val p = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: break; if (!p.pressed) { if (again && !far && first != null) nav.go("item", first); break }; if ((p.position - d.position).getDistance() > viewConfiguration.touchSlop) far = true; if (far) nav.world.pick(p.position.x.toDouble(), p.position.y.toDouble(), reach)?.let { show(it) }; p.consume() } } }).semantics { paneTitle = "On their way" }) {
-        Ridges(nav, with(LocalDensity.current) { (maxHeight - if (room.low) 40.dp else 130.dp).toPx() }, places = LEFT)
-        val says = if (n == 0) "Nobody is on the way yet." else "${count(n, "thing")}. The nearest ridge is tomorrow. Touch a bird."; val head: @Composable () -> Unit = { CompositionLocalProvider(LocalLook provides sky) { H("On their way", size = big(44f)); Lead(says) } }; val back: @Composable () -> Unit = { Round("back", "Back down", paper = true) { nav.back("today") } }
-        val m = Modifier.padding(start = room.left).statusBarsPadding(); if (room.low) Row(m.padding(start = 14.dp, top = 8.dp), Arrangement.spacedBy(14.dp)) { back(); Column { head() } } else Column(m.padding(top = if (room.wide) 34.dp else 14.dp)) { Box(Modifier.padding(start = 14.dp, bottom = 8.dp)) { back() }; Column(Modifier.padding(horizontal = 24.dp), Arrangement.spacedBy(8.dp)) { head() } }
+        Ridges(nav, with(LocalDensity.current) { (maxHeight - if (room.low) 40.dp else 130.dp).toPx() }, places = LEFT, roof = roof)
+        val back0 = remember(lib) { lib.shown.any { !it.still && nav.daysTo(it) <= 0 } }; val says = if (n == 0) "Nobody is on the way yet." else "${count(n, "thing")}. The nearest ridge is ${if (back0) "today" else "tomorrow"}. Touch a bird."; val head: @Composable () -> Unit = { CompositionLocalProvider(LocalLook provides sky) { H("On their way", size = big(44f)); Lead(says) } }; val back: @Composable () -> Unit = { Round("back", "Back down", paper = true) { nav.back("today") } }
+        val m = Modifier.padding(start = room.left).statusBarsPadding(); if (room.low) Row(m.padding(start = 14.dp, top = 8.dp), Arrangement.spacedBy(14.dp)) { back(); Column { head() } } else Column(m.padding(top = if (room.wide) 34.dp else 14.dp)) { Box(Modifier.padding(start = 14.dp, bottom = 8.dp)) { back() }; Column(Modifier.padding(horizontal = 24.dp).onGloballyPositioned { if (!room.wide) roof = it.boundsInRoot().bottom }, Arrangement.spacedBy(8.dp)) { head() } }
         val i = of?.let { nav.store.item(it) }; val at = spot; if (i != null && at != null && at.id == i.id && here) CompositionLocalProvider(LocalLook provides paper) { Flag(nav, i, at, with(LocalDensity.current) { room.left.toPx() }) }
     }
 }

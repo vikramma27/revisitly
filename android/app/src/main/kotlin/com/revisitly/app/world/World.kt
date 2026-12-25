@@ -127,7 +127,11 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     internal val fov get() = (if (aspect < 1) .86 else .66) / cZoom.x
     /** The size of the view in pixels, and how many of them make one dp. */
     @Synchronized fun size(w: Double, h: Double, unit: Double = 1.0) { if (w < 1 || h < 1 || this.w == w && this.h == h && this.unit == unit) return; this.w = w; this.h = h; this.unit = unit; if (clear > 0) go(here, true, clear = clear) else gather(); look(); changed() }
-    @Synchronized fun setHour(h: Double, now: Boolean = false) { if (now || still) hourNow.jump(h) else { val d = h - hourNow.x; hourNow.to = hourNow.x + d - (d / 24).roundToInt() * 24 }; changed() }
+    /** The day runs forward to that hour, not back through the night; only a small step may go back. */
+    @Synchronized fun setHour(h: Double, now: Boolean = false) { if (now || still) hourNow.jump(h) else { val d = ((h - hourNow.to) % 24 + 24) % 24; hourNow.to += if (d > 20) d - 24 else d; hourNow.speed = if (hourToGo > 3) 2.6 else 1.6 }; changed() }
+    /** The hour that is shown at this moment, and how much of the day still has to pass until the one that was asked for. */
+    val hourShown: Double @Synchronized get() = hourNow.x
+    val hourToGo: Double @Synchronized get() = abs(hourNow.to - hourNow.x)
     /** [clear]: down to there (px) words stand in the sky; the mountains begin below them and no bird flies through them. */
     @Synchronized fun go(name: String, now: Boolean = false, speed: Double = 2.3, clear: Double = 0.0) {
         val p = places[name] ?: place; place = p; here = name; this.clear = clear; fun to(f: Follow, v: Double) { f.speed = speed; if (now || still) f.jump(v) else f.to = v }
@@ -227,7 +231,7 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     private fun begin(h: Hero) { val b = h.bird; set(h.p, b.p); set(h.q, b.q); h.s = b.scale; h.rest = b.rest; b.mode = Mode.HELD; b.spot = null; b.roost = null; b.hidden = false; h.begun = true; h.front = h.ready && frontUp; b.long = if (h.front) h.long else 0.0; if (!h.front && !h.told) { h.told = true; post { h.onStep(-1) } } }
     private fun finish(h: Hero) {
         if (!heroes.remove(h)) return; val b = h.bird; b.shade = 0.0; b.flap4.fill(0.0); b.long = 0.0; b.spot = null; b.roost = null
-        if (h.fold) { b.fold = 1.0; b.mode = Mode.FLY; b.hidden = false; b.presence = h.presence ?: b.presence } else { b.mode = Mode.HELD; b.fold = 0.0; cardPose(h.card); b.scale = poseS; b.hidden = true; if (h.front) linger = time + .15 }
+        if (h.fold) { b.fold = 1.0; b.mode = Mode.FLY; b.hidden = false; b.presence = h.presence ?: b.presence } else { b.mode = Mode.HELD; b.fold = 0.0; cardPose(h.card); b.scale = poseS; b.hidden = true; if (h.front) linger = time + .8 }
         val told = h.told; h.told = true; post { if (!told) h.onStep(-1); h.onDone() }
     }
     /** What is under way is over at once: nobody is looking any more. */
@@ -251,7 +255,10 @@ class World(private val sky: SkyFile, seed: Int = 7, places: Map<String, Place> 
     /** Somebody touched the screen: what is under way ends quickly. */
     @Synchronized fun hurry() { stir(); for (h in heroes) if (h.fold || h.t > .25) h.rate = max(h.rate, 3.4) }
     /** The bird of a page that is not shown any more goes back to its flock. */
+    /** The page itself stands there now: the sheet that unfolded into it may go. It waits for that, .8 seconds at most, so that there is never a moment with neither of them. */
+    @Synchronized fun pageStands() { if (linger > time + .05) linger = time + .05 }
     @Synchronized fun release(id: String) {
+        linger = 0.0
         val b = find(id) ?: return; heroes.firstOrNull { it.bird === b }?.let { if (it.fold) return; finish(it) }
         if (b.mode == Mode.HELD || b.hidden) { b.fold = 1.0; b.scale = b.size; b.mode = Mode.FLY; b.hidden = false; b.shade = 0.0; b.flap4.fill(0.0); b.long = 0.0; set(b.p, flock.centre(b)); set(b.v, 0.0, 1.0, -1.0); asleep = false; changed() }
     }

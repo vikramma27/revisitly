@@ -17,8 +17,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.time.LocalTime
-import kotlin.math.max
 import kotlin.math.pow
+
+private val LIGHT = doubleArrayOf(.2126, .7152, .0722); private val DUSK = doubleArrayOf(.03, .11, .14); private val MIST = doubleArrayOf(.99, .97, .94)
 
 /** What lives as long as the app does. Nothing starts before it is asked for. */
 class Revisitly : Application() {
@@ -48,11 +49,18 @@ class Revisitly : Application() {
     /** The phone saves its battery: birds sit down sooner. */
     val saving get() = getSystemService(PowerManager::class.java).isPowerSaveMode
     val hour: Double by derivedStateOf { minute; held ?: when (store.prefs.sky) { "day" -> 10.0; "night" -> 22.0; "system" -> if (dark) 22.0 else 10.0; else -> LocalTime.now().let { it.hour + it.minute / 60.0 } } }
-    val night by derivedStateOf { isNight(hour) }
+    /** While the day runs on for hours: the hour it has reached. The paper goes with it and turns dark when the sun is down, not before. */
+    var passing by mutableStateOf<Double?>(null)
+    val night by derivedStateOf { isNight(passing ?: hour) }
     /** The colours of words that stand in the sky: ink or white, whichever reads better at this hour. */
     fun above(l: Look): Look { val ink = if (onDark) Color(0xFFF7FBF9) else Color(0xFF10211F); return l.copy(ink = ink, ink2 = ink.copy(alpha = .92f)) }
-    val onDark by derivedStateOf { val s = files.sky.at(hour); val a = s["mid"]; val b = s["zenith"]; fun lin(v: Double) = if (v <= .04) v / 12.92 else ((v + .055) / 1.055).pow(2.4)
-    val g = (0..2).sumOf { k -> lin(a[k] + (b[k] - a[k]) * .35) * doubleArrayOf(.2126, .7152, .0722)[k] }; 1.05 / (g + .05) * .8 >= max(0.0, (g + .05) / .0635) }
+    private class Air(val white: Boolean, val veil: Color)
+    /** From the date down to the last line. At dusk neither reads well: then a breath of mist or of night lies behind the words. The same as in web/app/scene.js. */
+    private val air by derivedStateOf { val s = files.sky.at(passing ?: hour); val a = s["mid"]; val b = s["zenith"]; fun lin(v: Double) = if (v <= .04) v / 12.92 else ((v + .055) / 1.055).pow(2.4)
+        val behind = listOf(.62, .2).map { h -> val k = smooth(.12, .78, h); DoubleArray(3) { a[it] + (b[it] - a[it]) * k } }; fun reads(ink: Boolean, veil: DoubleArray, much: Double) = behind.minOf { c -> val l = (0..2).sumOf { lin(c[it] + (veil[it] - c[it]) * much) * LIGHT[it] }; if (ink) (l + .05) / .0635 else 1.05 / (l + .05) }
+        val ink = reads(true, MIST, 0.0) > reads(false, DUSK, 0.0); val veil = if (ink) MIST else DUSK; var much = 0.0; while (much < .7 && reads(ink, veil, much) < 4.6) much += .04; Air(!ink, Color(veil[0].toFloat(), veil[1].toFloat(), veil[2].toFloat(), much.toFloat())) }
+    val onDark get() = air.white
+    val veil get() = air.veil
 
     /** Once after the start, when the first picture stands: what can wait. */
     fun settle() { scope.launch { store.awaitReady(); launch(Dispatchers.IO) { sound.load() }; store.sweep(); sync.look(); if (sync.on) sync.soon(); Reminder.set(this@Revisitly, store.prefs.call); store.lib.shown.filter { it.kind == "link" }.take(60).forEach { looks.ask(it.id) } } }
