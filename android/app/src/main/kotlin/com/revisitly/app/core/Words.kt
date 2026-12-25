@@ -1,0 +1,105 @@
+package com.revisitly.app.core
+
+import java.net.IDN
+import java.text.Normalizer
+import java.util.Locale
+import kotlin.math.ln
+import kotlin.math.min
+import kotlin.math.sqrt
+
+/**
+ * Words: reading what was shared, tidy addresses, key words, a guess for the topic, a question from a note, forgiving search.
+ * No model is needed for any of this. The same as web/core/text.js; shared proofs in tests/vectors/text.json.
+ */
+object Words {
+    private val JUNK = Regex("^(utm_[A-Za-z0-9_]+|fbclid|gclid|dclid|msclkid|igshid|igsh|si|mc_cid|mc_eid|_hs[A-Za-z0-9_]+|vero_[A-Za-z0-9_]+|ref_src|ref_url|spm|s_cid|yclid|share_id|feature)$", RegexOption.IGNORE_CASE)
+    private val STOP = ("a about above after again all also am an and any are as at be because been before being below between both but by can could did do does doing down during each few for from further get gets got had has have having he her here hers him his how however i if in into is it its itself just let like made make many may me more most much must my new no nor not now of off on once one only or other our out over own per s same she should so some such t than that the their them then there these they this those through to too under until up us use used using very via was way we were what when where which while who whom why will with without would you your yours com www http https html php").split(' ').toSet()
+    private val MARKS = Regex("[\\u0300-\\u036f]"); private val WORD = Regex("[\\p{L}\\p{N}][\\p{L}\\p{M}\\p{N}]*"); private val DIGITS = Regex("^[0-9]+$"); private val GAPS = Regex("\\s+")
+    fun fold(s: String) = Normalizer.normalize(s, Normalizer.Form.NFD).replace(MARKS, "").lowercase(Locale.ROOT)
+    fun words(s: String): List<String> = WORD.findAll(fold(s)).map { it.value }.toList()
+    private fun strong(s: String) = words(s).filter { it.length > 2 && it !in STOP && !DIGITS.matches(it) }
+
+    data class Shared(val url: String, val rest: String)
+    private val LINK = Regex("https?://[^\\s<>\"]+", RegexOption.IGNORE_CASE)
+    private val BARE = Regex("^(?:www\\.)?[a-z0-9\\-]+(?:\\.[a-z0-9\\-]+)*\\.[a-z]{2,}(?:/[^\\s<>\"]*)?$", RegexOption.IGNORE_CASE)
+    private val TAIL = Regex("[).,;:!?'\\]]+$"); private val EDGES = Regex("^[\\s\\-–|:\"“”]+|[\\s\\-–|:\"“”]+$"); private val HTTP = Regex("^https?:", RegexOption.IGNORE_CASE)
+    /** Any shared text: takes out the first address and what else was said. */
+    fun shared(text: String): Shared {
+        val m = LINK.find(text)?.value ?: BARE.find(text.trim())?.value ?: return Shared("", text.trim())
+        var raw = m; val tail = TAIL.find(raw)?.value; if (tail != null && !(raw.contains('(') && tail.startsWith(")"))) raw = raw.dropLast(tail.length)
+        return Shared(cleanUrl(if (HTTP.containsMatchIn(raw)) raw else "https://$raw"), text.replaceFirst(m, " ").replace(GAPS, " ").replace(EDGES, ""))
+    }
+
+    // ---- addresses, read the way a browser reads them
+    private class Url(val scheme: String, val host: String, val port: String, val path: String, val query: String, val hash: String) { val origin get() = "$scheme://$host$port" }
+    private val PARTS = Regex("^(https?):[/\\\\]*([^/?#\\\\]*)([^?#]*)(?:\\?([^#]*))?(?:#(.*))?$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private fun escape(s: String, set: String) = buildString { for (b in s.toByteArray()) { val c = b.toInt() and 255; if (c <= 32 || c >= 127 || c.toChar() in set) append('%').append("%02X".format(Locale.ROOT, c)) else append(c.toChar()) } }
+    private fun parse(raw: String): Url? {
+        val (s, auth, p, q, h) = PARTS.find(raw.trim().replace(Regex("[\\t\\n\\r]"), ""))?.destructured ?: return null; val at = auth.substringAfterLast('@'); val m = Regex("^(\\[[0-9a-fA-F:.]+\\]|[^:]*)(?::([0-9]*))?$").find(at) ?: return null
+        val scheme = s.lowercase(Locale.ROOT); val host = runCatching { IDN.toASCII(unescape(m.groupValues[1]) ?: return null, IDN.ALLOW_UNASSIGNED).lowercase(Locale.ROOT) }.getOrNull() ?: return null
+        if (host.isEmpty() || host.any { it <= ' ' || it in "#%/:<>?@\\^|" && !host.startsWith("[") }) return null; val port = m.groupValues[2].trimStart('0'); if ((port.toIntOrNull() ?: 0) > 65535) return null
+        val out = ArrayList<String>(); val seg = p.replace('\\', '/').split('/').drop(1); seg.forEachIndexed { i, x -> val dot = x.replace("%2e", ".", true); when (dot) { "." -> if (i == seg.lastIndex) out += ""; ".." -> { out.removeLastOrNull(); if (i == seg.lastIndex) out += "" }; else -> out += x } }
+        return Url(scheme, host, if (port.isEmpty() || port == (if (scheme == "http") "80" else "443")) "" else ":$port", "/" + escape(out.joinToString("/"), "\"<>`{}^"), q, if (h.isEmpty()) "" else "#" + escape(h, "\"<>`"))
+    }
+    private fun unescape(s: String, plus: Boolean = false, loose: Boolean = false): String? {
+        val out = java.io.ByteArrayOutputStream(); var i = 0
+        while (i < s.length) { val c = s[i]; if (c == '%') { val v = if (i + 2 < s.length) s.substring(i + 1, i + 3).toIntOrNull(16)?.takeIf { s[i + 1] != '+' && s[i + 1] != '-' } else null; if (v != null) { out.write(v); i += 3; continue }; if (!loose) return null }; if (c == '+' && plus) out.write(32) else { val n = if (c.isHighSurrogate() && i + 1 < s.length) 2 else 1; out.write(s.substring(i, i + n).toByteArray()); i += n - 1 }; i++ }
+        return if (loose) String(out.toByteArray()) else runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(out.toByteArray())).toString() }.getOrNull()
+    }
+    private const val FREE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()"
+    fun encode(s: String) = buildString { for (b in s.toByteArray()) { val c = (b.toInt() and 255).toChar(); if (c in FREE) append(c) else append('%').append("%02X".format(Locale.ROOT, c.code)) } }
+    private val ODD = Regex("^#(:~:|xtor|utm)")
+    fun cleanUrl(url: String): String {
+        val u = parse(url) ?: return ""
+        val q = u.query.split('&').filter { it.isNotEmpty() }.map { val k = it.indexOf('='); (unescape(if (k < 0) it else it.take(k), true, true) ?: "") to (if (k < 0) "" else unescape(it.drop(k + 1), true, true) ?: "") }.filter { !JUNK.matches(it.first) }.joinToString("&") { (k, v) -> encode(k) + if (v.isNotEmpty()) "=" + encode(v) else "" }
+        return u.origin + u.path + (if (q.isNotEmpty()) "?$q" else "") + if (u.hash.length > 1 && !ODD.containsMatchIn(u.hash)) u.hash else ""
+    }
+    /** Two addresses of the same page have the same key. */
+    fun pageKey(url: String): String { val v = videoId(url); return if (v.isNotEmpty()) "yt:$v" else cleanUrl(url).replace(Regex("^https?://(www\\.|m\\.|mobile\\.)?"), "").replace(Regex("#.*$"), "").replace(Regex("/$"), "").lowercase(Locale.ROOT) }
+    fun site(url: String): String = parse(url)?.host?.replace(Regex("^(www|m|mobile)\\."), "") ?: ""
+    private val VIDEO = Regex("^https?://(?:www\\.|m\\.|music\\.)?(?:youtube\\.com/(?:watch\\?(?:[^#]*&)?v=|shorts/|live/|embed/)|youtu\\.be/)([A-Za-z0-9_\\-]{11})")
+    fun videoId(url: String): String = VIDEO.find(url)?.groupValues?.get(1) ?: ""
+    /** What it is, for its sign and its words. */
+    fun sort(kind: String, u: String): String = if (kind != "link") kind else if (videoId(u).isNotEmpty() || Regex("vimeo\\.com|ted\\.com/talks").containsMatchIn(u)) "video" else if (Regex("\\.pdf($|[?#])", RegexOption.IGNORE_CASE).containsMatchIn(u) || u.contains("arxiv.org/pdf")) "pdf" else if (Regex("open\\.spotify\\.com|podcasts\\.|soundcloud\\.com").containsMatchIn(u)) "audio" else "page"
+    fun sort(i: Item) = sort(i.kind, i.url)
+    fun titleFrom(url: String): String {
+        val u = parse(url) ?: return ""; val last = (unescape(u.path.split('/').lastOrNull { it.isNotEmpty() } ?: "") ?: return "").replace(Regex("\\.[A-Za-z0-9_]{2,5}$"), "").replace(Regex("[_+\\-]+"), " ").trim()
+        if (last.length < 4 || !Regex("\\p{L}{3}").containsMatchIn(last) || (last.any { it in '0'..'9' } && ' ' !in last)) return site(url); return last.take(1).uppercase(Locale.ROOT) + last.drop(1)
+    }
+
+    fun keywords(text: String, n: Int = 4): List<String> {
+        val all = strong(text); val count = LinkedHashMap<String, Int>(); val first = HashMap<String, Int>(); all.forEachIndexed { i, w -> count[w] = (count[w] ?: 0) + 1; first.putIfAbsent(w, i) }
+        return count.map { (w, c) -> w to c * (1 + min(w.length, 12) / 12.0) - first.getValue(w).toDouble() / (all.size.takeIf { it > 0 } ?: 1) * .5 }.sortedWith(compareByDescending<Pair<String, Double>> { it.second }.thenBy { it.first }).take(n).map { it.first }
+    }
+    /** The topic whose things use the same words. "" when none fits well. */
+    fun guessTopic(text: String, topics: List<Topic>, items: Collection<Item>): String {
+        val mine = LinkedHashSet(strong(text)); if (mine.isEmpty()) return ""
+        val bags = topics.map { t -> HashMap<String, Int>().also { b -> fun add(s: String, k: Int) { for (w in strong(s).toSet()) b[w] = (b[w] ?: 0) + k }; add(t.name, 4); for (i in items) if (i.topic == t.id) add(listOf(i.title, i.tags.joinToString(" "), i.gist, site(i.url)).joinToString(" "), 1) } }
+        var best = ""; var top = 0.0
+        topics.forEachIndexed { k, t -> var s = 0.0; for (w in mine) { val c = bags[k][w] ?: continue; s += min(c, 4) * ln(1 + topics.size.toDouble() / bags.count { w in it }) }; s /= sqrt(mine.size.toDouble()); if (s > top + 1e-9) { top = s; best = t.id } }
+        return if (top >= .55) best else ""
+    }
+    data class Question(val ask: String, val answer: String)
+    /** A question from the person's own words: the key word of the best sentence is left out. null when there is too little. */
+    fun questionFrom(note: String, title: String = ""): Question? {
+        val parts = Regex("[^.!?。]+[.!?。]?").findAll(note.replace(GAPS, " ")).map { it.value.trim() }.filter { it.split(' ').size in 5..40 }.toList(); if (parts.isEmpty()) return null
+        val key = keywords("$note $title", 12); val inTitle = strong(title).toSet(); var bs: String? = null; var bw = ""; var top = 0.0
+        for (s in parts) { val ws = strong(s); val w = key.find { it in ws && it !in inTitle } ?: key.find { it in ws } ?: continue; val score = ws.count { it in key } / sqrt(ws.size.toDouble()); if (bs == null || score > top + 1e-9) { bs = s; bw = w; top = score } }
+        val s = bs ?: return null; val found = WORD.findAll(s).map { it.value }.firstOrNull { fold(it) == bw } ?: return null; return Question(s.replaceFirst(found, "_____"), found)
+    }
+
+    private fun near(a: String, b: String, max: Int): Boolean { // letters wrong, missing, too many or swapped
+        if (kotlin.math.abs(a.length - b.length) > max) return false; var p2 = IntArray(0); var p = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) { val c = IntArray(b.length + 1); c[0] = i; var low = i; for (j in 1..b.length) { c[j] = minOf(p[j] + 1, c[j - 1] + 1, p[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1); if (i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1]) c[j] = min(c[j], p2[j - 2] + 1); if (c[j] < low) low = c[j] }; if (low > max) return false; p2 = p; p = c }
+        return p[b.length] <= max
+    }
+    /** Every word has to be found somewhere; small slips of the finger are forgiven. [extra]: more text of a thing (a kept copy of the page). */
+    fun search(query: String, items: List<Item>, topicName: (String) -> String, extra: (Item) -> String = { "" }): List<Item> {
+        val q = words(query); if (q.isEmpty()) return emptyList()
+        return items.mapNotNull { i ->
+            val fields = listOf(i.title to 5, i.tags.joinToString(" ") to 4, topicName(i.topic) to 3, i.note + " " + i.ask + " " + i.answer to 2, i.gist to 2, site(i.url) + " " + i.file to 2, extra(i) to 1).map { words(it.first) to it.second }; var sum = 0.0
+            for (w in q) { var best = 0.0; for ((ws, k) in fields) for (x in ws) { val m = if (x == w) 1.0 else if (x.startsWith(w)) .85 else if (w.length > 2 && x.contains(w)) .55 else if (w.length > 3 && near(w, if (x.length > w.length + 1) x.take(w.length) else x, if (w.length > 7) 2 else 1)) .35 else 0.0; if (m * k > best) best = m * k }; if (best == 0.0) return@mapNotNull null; sum += best }
+            i to sum / q.size
+        }.sortedWith(compareByDescending<Pair<Item, Double>> { it.second }.thenByDescending { it.first.at }).map { it.first }
+    }
+}
