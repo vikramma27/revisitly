@@ -6,6 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -27,6 +29,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.*
 import com.revisitly.app.core.*
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -99,7 +102,12 @@ private suspend fun dropTopic(nav: Desk, t: Topic) {
         if (q.isBlank() && only.isEmpty()) emptyList() else if (text.isNotEmpty()) { val bag = { id: String -> inside?.get(id)?.ifEmpty { nav.looks.bag(id) } }; /* a very large library is not held in memory: the rest is read again each time */ val a = Words.search(text, lib.shown, name, null, keep, bag); if (wish == null || only.isNotEmpty()) a else (a + Words.search(q, lib.shown, name, bag = bag)).distinctBy { it.id } } else lib.shown.filter(keep) }; if (inside != null || q.isBlank()) done = "$only $q"; if (here) nav.world.focus(if (q.isBlank() && only.isEmpty()) null else hits.map { it.id }) }
     val kinds = remember(lib) { lib.shown.map { Kinds.sort(it) }.distinct().sorted() }
     // Held sideways there is room for the field above the keyboard, but not for a heading as well.
-    val low = ROOM.current.low; PaperPage(nav, if (low) 62.dp else 176.dp, Edge(if (low) 40.dp else 118.dp, 23), { if (!low) H("Search", size = 48f) }, words = !low, perch = if (q.isBlank() && only.isEmpty()) emptyList() else hits.take(5).map { it.id }, places = 5, seat = 54.dp) { // what matches comes and sits down on the paper
+    val low = ROOM.current.low; val wide = ROOM.current.wide; val state = rememberLazyListState(); val keys = WindowInsets.ime; val bar = WindowInsets.statusBars; val u = LocalDensity.current; var rolled by remember { mutableStateOf(false) }
+    // The keyboard takes half of the screen. So the heading goes as soon as something is written, and what was found has room. The ridge stays: the birds that match sit on it.
+    LaunchedEffect(q.isBlank(), low, wide) { if (low || wide) return@LaunchedEffect; if (q.isBlank()) { if (rolled) { rolled = false; if (nav.still) state.scrollToItem(0) else state.animateScrollToItem(0) }; return@LaunchedEffect }
+        snapshotFlow { keys.getBottom(u) > 0 }.first { it }; val sky = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "sky" } ?: return@LaunchedEffect; val by = sky.offset + sky.size - bar.getTop(u) - with(u) { 58.dp.toPx() }
+        if (by > 0) { rolled = true; if (nav.still) state.scrollBy(by) else state.animateScrollBy(by, tween(520, easing = OUT)) } }
+    PaperPage(nav, if (low) 62.dp else 176.dp, Edge(if (low) 40.dp else 118.dp, 23), { if (!low) H("Search", size = 48f) }, state, words = !low, perch = if (q.isBlank() && only.isEmpty()) emptyList() else hits.take(5).map { it.id }, places = 5, seat = 54.dp) { // what matches comes and sits down on the paper
         piece("ask") { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Sign("search"); Field(q, { q = it }, "Search", "Try “PDF from May”", Modifier.weight(1f), show = false, single = true, style = type(21f), keys = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search)); if (q.isNotEmpty()) Round("close", "Clear") { q = "" } }
             if (kinds.size > 1) Row(Modifier.wide().horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp), Arrangement.spacedBy(8.dp)) { kinds.forEach { k -> Chip(Kinds.NAMES[k]!!.second.replaceFirstChar { it.uppercase() }, only == k) { only = if (only == k) "" else k } } }
             val odd = wish != null && (wish.kind.isNotEmpty() || wish.to > 0); val told = if (q.isBlank() && only.isEmpty()) "Everything is searched: titles, your notes, and what is written inside PDFs, documents, tables, pictures and kept pages." else (if (hits.isNotEmpty()) count(hits.size, "match", "matches") + "." else if (done != "$only $q") "Looking …" else if (odd) "Nothing found:" else "No match. Try fewer or other words.") + if (odd && wish != null) " " + listOfNotNull(Kinds.NAMES[wish.kind]?.second, if (wish.to > 0) "saved ${dateOf(wish.from)} to ${dateOf(wish.to - 1)}" else null).joinToString(", ").replaceFirstChar { it.uppercase() } + (if (wish.q.isNotEmpty()) ", about “${wish.q}”" else "") + "." else ""

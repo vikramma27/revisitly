@@ -1,5 +1,5 @@
 import { store, words as kept } from './store.js';
-import { el, icon, count, dateOf } from './ui.js';
+import { el, icon, count, dateOf, quiet } from './ui.js';
 import { itemsOf } from '../core/library.js';
 import { search as find, wish, bag } from '../core/text.js';
 import { sort, NAMES } from '../core/kinds.js';
@@ -19,7 +19,9 @@ function recall(items, ask, nav) {
 }
 export function search(_, nav) {
   const node = el('main'), edge = rim({ seed: 23 }), all = () => itemsOf(store.lib), list = el('ul.rows'), calm = el('div.recall'), told = el('p.quiet', { role: 'status' }), kinds = el('div.chips', { role: 'radiogroup', 'aria-label': 'Kind' }); let hits = [];
-  const input = el('input', { type: 'search', placeholder: 'Try “PDF from May”', 'aria-label': 'Search', value: said, enterKeyHint: 'search', autocomplete: 'off', spellcheck: false, oninput: () => { said = input.value; look(); } });
+  const input = el('input', { type: 'search', placeholder: 'Try “PDF from May”', 'aria-label': 'Search', value: said, enterKeyHint: 'search', autocomplete: 'off', spellcheck: false, oninput: () => { said = input.value; look(); roll(); } });
+  // On a phone the keyboard takes half of the screen. So the heading goes as soon as something is written, and what was found has room. The ridge stays: the birds that match sit on it.
+  let rolled = false; const roll = () => { if (wide() || !matchMedia('(pointer: coarse)').matches) return; const s = document.getElementById('stage'), by = edge.getBoundingClientRect().top - 58, behavior = quiet() ? 'auto' : 'smooth'; if (!said.trim()) { if (rolled) s.scrollTo({ top: 0, behavior }); rolled = false; } else if (!rolled && by > 0) { rolled = true; edge.parentNode.style.minHeight = s.clientHeight - 58 + 'px'; /* also a short list can be pushed up */ s.scrollBy({ top: by, behavior }); } };
   // What is written inside PDFs, documents, tables and kept pages is searched as well. It is read once, when somebody searches.
   const gather = async () => { const ids = await kept.ids(); for (const id of inside.keys()) if (!ids.includes(id)) inside.delete(id); let t = performance.now(); for (const id of ids) { if (inside.has(id)) continue; inside.set(id, bag((await kept.get(id)) ?? '')); if (performance.now() - t > 12) { await new Promise(r => setTimeout(r)); t = performance.now(); } } };
   gather().catch(() => {}).then(() => { read = true; look(); });
