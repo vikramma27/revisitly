@@ -519,10 +519,17 @@ def mind(large=False):
     n = len(lib['items']); check(f'without a connection it asks about what was kept, {right} of {n}', right >= n - 1); time.sleep(40); left = held(''); check(f'the memory is given back: {left} MB', left < 260); busy('with the AI at rest')
     sh('svc wifi enable; svc data enable', ok=False); go('you', pause=4); down_to(line, 8); tap(line); time.sleep(1.5); shot('ai-choices'); tap('Switch it off'); time.sleep(1); tap(line); time.sleep(1); shot('ai-on-again'); tap(line); time.sleep(1.5); tap('Delete it'); time.sleep(3); check('deleted, it is gone from the phone', name not in sh(f'ls {files}', ok=False)); shot('ai-gone')
 
+def first_result(p):
+    """With the keyboard up the first thing that was found is to be seen as a whole, on the smallest phone too. Held sideways there is no room for a whole one: it is only written down."""
+    said = [l.strip() for l in sh('dumpsys window', ok=False).splitlines() if 'type=ime' in l]; keep(p + 'keyboard.txt', '\n'.join(said)); at = [int(m[1]) for l in said for m in [re.search(r'frame=\[\d+,(\d+)\]\[\d+,(\d+)\]', l)] if m and 'visible=true' in l and int(m[2]) > int(m[1])]
+    nodes = tree(); title = find('How pipe supports really work', nodes); small = next((x for x in nodes if x.get('text', '').startswith('Piping stress ·')), None); top = min(at) if at else 641 if p == 'small-' else 0 # 641: measured in a picture of the small phone
+    y = box(small)[3] if small else 9999; note(f'{p}search: the keyboard begins at {top or "?"}{"" if at else " (measured before, the phone did not say it)"}, the first result has its title at {box(title) if title else None} and ends at {y}')
+    if p == 'small-': check('small-search: the first result lies above the keyboard as a whole', title is not None and y < top - 4) # what is cut off ends exactly at the keyboard
+
 def look_around(p, files=True):
     """The pages that matter, on whatever window there is now. [p]: how the pictures are called."""
     go('today', pause=5); shot(p + 'today'); whole('Unfold', p + 'today'); climb_here(p); go('library'); shot(p + 'library'); go('topic', 't0'); shot(p + 'topic'); scroll(); shot(p + 'topic-down'); clock(p + 'topic-down'); go('item', 'i0'); shot(p + 'item'); whole('Read it', p + 'item'); go('item', 'i4'); shot(p + 'thought'); go('you'); shot(p + 'you')
-    go('search'); shot(p + 'search'); up = field('The search'); write('pipe'); time.sleep(2.5); shot(p + 'search-pipe')
+    go('search'); shot(p + 'search'); up = field('The search'); write('pipe'); time.sleep(2.5); shot(p + 'search-pipe'); up and first_result(p)
     if up: sh('input keyevent BACK'); time.sleep(1); shot(p + 'search-found')
     go('save', pause=4); shot(p + 'save'); stays(p); write('Salt slows the yeast'); time.sleep(1.5); shot(p + 'save-thought'); whole('Fold it and let it fly', p + 'save'); tap('back tomorrow'); time.sleep(2.5); shot(p + 'save-line-tapped'); five(p); whole('Fold it and let it fly', p + 'save, without the keyboard'); sh('input keyevent BACK'); time.sleep(1.5)
     if files:
