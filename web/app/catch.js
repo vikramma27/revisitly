@@ -4,7 +4,7 @@ import { el, icon, bird, button, sheet, say, grow, inDays, quiet, dateOf } from 
 import { world, sameBirds, sitOn } from './scene.js';
 import { play } from './sound.js';
 import { topicsOf, itemsOf } from '../core/library.js';
-import { shared, titleFrom, guessTopic, pageKey, keywords, sort, videoId } from '../core/text.js';
+import { shared, titleFrom, guessTopic, pageKey, videoId } from '../core/text.js';
 import { DAY } from '../core/schedule.js';
 
 let lastTopic = '';

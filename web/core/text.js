@@ -20,8 +20,6 @@ export function cleanUrl(url) {
 export const pageKey = url => { const v = videoId(url); return v ? 'yt:' + v : cleanUrl(url).replace(/^https?:\/\/(www\.|m\.|mobile\.)?/, '').replace(/#.*$/, '').replace(/\/$/, '').toLowerCase(); };
 export const site = url => { try { return new URL(url).hostname.replace(/^(www|m|mobile)\./, ''); } catch { return ''; } };
 export function videoId(url) { const m = (url ?? '').match(/^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([\w-]{11})/); return m ? m[1] : ''; }
-/** What it is, for its sign and its words: video, pdf, code, talk, page. */
-export function sort(item) { if (item.kind !== 'link') return item.kind; const u = item.url; return videoId(u) || /vimeo\.com|ted\.com\/talks/.test(u) ? 'video' : /\.pdf($|[?#])/i.test(u) || /arxiv\.org\/pdf/.test(u) ? 'pdf' : /open\.spotify\.com|podcasts\.|soundcloud\.com/.test(u) ? 'audio' : 'page'; }
 export function titleFrom(url) {
   try { const u = new URL(url), last = decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() ?? '').replace(/\.\w{2,5}$/, '').replace(/[-_+]+/g, ' ').trim(); if (last.length < 4 || !/\p{L}{3}/u.test(last) || (/\d/.test(last) && !/ /.test(last))) return site(url); return last[0].toUpperCase() + last.slice(1); } catch { return ''; }
 }
@@ -53,11 +51,24 @@ function near(a, b, max) { // letters wrong, missing, too many or swapped
   return p[b.length] <= max;
 }
 /** Every word has to be found somewhere; small slips of the finger are forgiven. extra(id): more text of a thing (a kept copy of the page). */
-export function search(query, items, topicName, extra) {
+export function search(query, items, topicName, extra, keep) {
   const q = words(query); if (!q.length) return [];
   return items.map(i => {
-    const fields = [[i.title, 5], [i.tags.join(' '), 4], [topicName(i.topic), 3], [i.note + ' ' + i.ask + ' ' + i.answer, 2], [i.gist, 2], [site(i.url) + ' ' + i.file, 2], [extra?.(i.id) ?? '', 1]].map(([s, k]) => [words(s), k]); let sum = 0;
+    if (keep && !keep(i)) return null; const fields = [[i.title, 5], [i.tags.join(' '), 4], [topicName(i.topic), 3], [i.note + ' ' + i.ask + ' ' + i.answer, 2], [i.gist, 2], [site(i.url) + ' ' + i.file + ' ' + (i.by ?? ''), 2], [(i.marks ?? []).filter(m => !m[3]).map(m => m[2]).join(' '), 2], [(i.text ?? '') + ' ' + (extra?.(i.id) ?? ''), 1]].map(([s, k]) => [words(s), k]); let sum = 0;
     for (const w of q) { let best = 0; for (const [ws, k] of fields) for (const x of ws) { const m = x === w ? 1 : x.startsWith(w) ? .85 : w.length > 2 && x.includes(w) ? .55 : w.length > 3 && near(w, x.length > w.length + 1 ? x.slice(0, w.length) : x, w.length > 7 ? 2 : 1) ? .35 : 0; if (m * k > best) best = m * k; } if (!best) return null; sum += best; }
     return { i, score: sum / q.length };
   }).filter(Boolean).sort((a, b) => b.score - a.score || b.i.at - a.i.at).map(x => x.i);
 }
+
+const KINDS = { video: 'video videos film films clip clips', pdf: 'pdf pdfs', picture: 'picture pictures photo photos image images screenshot screenshots', audio: 'audio recording recordings podcast podcasts song songs voice', table: 'spreadsheet spreadsheets excel table tables xlsx csv', words: 'document documents docx', slides: 'presentation presentations slides powerpoint pptx', book: 'book books epub', thought: 'thought thoughts note notes', page: 'page pages article articles link links website', post: 'post posts' };
+const KIND = new Map(Object.entries(KINDS).flatMap(([k, l]) => l.split(' ').map(w => [w, k]))), MONTH = 'january february march april may june july august september october november december'.split(' '), FILL = new Set('from in about the a an i saved that my with of on by some something kept which was were is'.split(' '));
+/** Understands "the video from last week about loops": { q: 'loops', kind: 'video', from, to }. null: plain words. `d(year, month, day)` gives the time of a local day's start. */
+export function wish(query, now, d = (y, m, k) => new Date(y, m, k).getTime()) {
+  const w = words(query), out = { q: '', kind: '', from: 0, to: 0 }, used = new Set(), t = new Date(now), y = t.getFullYear(), m = t.getMonth(), k = t.getDate(), wd = (t.getDay() + 6) % 7; const span = (a, b, ...at) => { if (out.to) return; out.from = a; out.to = b; at.forEach(x => used.add(x)); };
+  w.forEach((x, i) => { const next = w[i + 1]; if (used.has(i)) return; if (!out.kind && KIND.has(x)) { out.kind = KIND.get(x); used.add(i); } else if (x === 'today') span(d(y, m, k), d(y, m, k + 1), i); else if (x === 'yesterday') span(d(y, m, k - 1), d(y, m, k), i);
+    else if ((x === 'this' || x === 'last') && /^(week|month|year)$/.test(next ?? '')) { const o = x === 'last' ? 1 : 0; if (next === 'week') span(d(y, m, k - wd - 7 * o), d(y, m, k - wd - 7 * o + 7), i, i + 1); else if (next === 'month') span(d(y, m - o, 1), d(y, m - o + 1, 1), i, i + 1); else span(d(y - o, 0, 1), d(y - o + 1, 0, 1), i, i + 1); }
+    else if (MONTH.includes(x) && (x !== 'may' && x !== 'march' || i === w.length - 1 || /^(in|from|last|since)$/.test(w[i - 1] ?? '') || /^20\d\d$/.test(next ?? ''))) { const n = MONTH.indexOf(x), yy = /^20\d\d$/.test(next ?? '') ? +next : n > m ? y - 1 : y; span(d(yy, n, 1), d(yy, n + 1, 1), i, ...(/^20\d\d$/.test(next ?? '') ? [i + 1] : []), ...(w[i - 1] === 'last' ? [i - 1] : [])); } else if (/^20\d\d$/.test(x) && /^(in|from)$/.test(w[i - 1] ?? '')) span(d(+x, 0, 1), d(+x + 1, 0, 1), i); });
+  if (!used.size) return null; out.q = w.filter((x, i) => !used.has(i) && !FILL.has(x)).join(' '); return out;
+}
+/** Minutes it takes to read so many words. */
+export const minutes = text => Math.max(1, Math.round(words(text).length / 230));

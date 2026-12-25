@@ -1,6 +1,6 @@
 import { store, files } from './store.js';
 import { say } from './ui.js';
-import { sort } from '../core/text.js';
+import { sort } from '../core/kinds.js';
 export const kindName = i => ({ video: 'the video', pdf: 'the PDF', audio: 'the recording', page: 'the page', file: 'the file' })[sort(i)] ?? 'it';
 export async function openThing(i) {
   if (i.url) { window.open(i.url, '_blank', 'noopener,noreferrer'); return; }

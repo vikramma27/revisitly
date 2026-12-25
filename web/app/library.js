@@ -5,7 +5,7 @@ import { dayOf, DAY } from '../core/schedule.js';
 import { row, dye } from './today.js';
 import { visit } from './visit.js';
 import { catchIt } from './catch.js';
-import { sort } from '../core/text.js';
+import { sort } from '../core/kinds.js';
 import { world } from './scene.js';
 
 const isDue = i => !i.still && dayOf(stateOf(i).due, zone()) <= dayOf(Date.now(), zone());

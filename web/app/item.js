@@ -2,7 +2,7 @@ import { store, files } from './store.js';
 import { el, icon, bird, button, round, say, choose, grow, inDays, ago, dateOf, span, count, zone } from './ui.js';
 import { stateOf, topicsOf } from '../core/library.js';
 import { recall, dayOf, DAY, LATER } from '../core/schedule.js';
-import { site, sort, questionFrom, keywords } from '../core/text.js';
+import { site, questionFrom } from '../core/text.js';
 import { openThing, kindName } from './open.js';
 import { state } from './library.js';
 import { visit } from './visit.js';
