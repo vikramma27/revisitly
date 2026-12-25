@@ -12,7 +12,7 @@ import kotlin.random.Random
 /** Sounds made on the spot from noise and a few tones: a page being folded, wings, a soft note. No recordings. The same as web/app/sound.js. */
 class Sound(private val c: Context, private val store: Store) {
     private val pool = SoundPool.Builder().setMaxStreams(5).setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build(); private val ids = HashMap<String, Int>()
-    fun load() { val dir = File(c.cacheDir, "sound2").apply { mkdirs() }; for ((n, make) in MADE) { val f = File(dir, "$n.wav"); if (!f.exists()) { val t = File(dir, "$n.new"); t.writeBytes(wav(Take().apply(make).data)); t.renameTo(f) }; synchronized(ids) { ids[n] = pool.load(f.path, 1) } } }
+    fun load() { val dir = File(c.cacheDir, "sound3").apply { mkdirs() }; for ((n, make) in MADE) { val f = File(dir, "$n.wav"); if (!f.exists()) { val t = File(dir, "$n.new"); t.writeBytes(wav(Take().apply(make).data)); t.renameTo(f) }; synchronized(ids) { ids[n] = pool.load(f.path, 1) } } }
     fun play(name: String) { if (store.prefs.sound) synchronized(ids) { ids[name] }?.let { pool.play(it, 1f, 1f, 1, 0, 1f) } }
 
     private class Take { // half a second to two seconds of sound, 32000 numbers each second
@@ -25,7 +25,7 @@ class Sound(private val c: Context, private val store: Store) {
     private companion object {
         const val RATE = 32000.0; val N = doubleArrayOf(392.0, 440.0, 523.25, 587.33, 659.25, 783.99) // a five-tone scale: any two of them sound well together
         val MADE: Map<String, Take.() -> Unit> = mapOf(
-            "fold" to { for (i in 0..4) hiss(i * .1 + i % 2 * .02, .09 + i % 3 * .02, 2600.0 + i * 500, 5200.0 + i * 300, .5 - i * .05, .8) }, "open" to { for (i in 0..3) hiss(.12 + i * .12, .12, 5200.0 - i * 600, 2400.0, .38, .8) }, "wings" to { for (i in 0..5) hiss(i * .13, .11, 420.0, 190.0, .9 * exp(-i * .34), .9) },
+            "crease" to { hiss(0.0, .07, 3650.0, 5600.0, .34, .8); hiss(.012, .03, 1500.0, 900.0, .12, 1.4) }, "fold" to { for (i in 0..4) hiss(i * .1 + i % 2 * .02, .09 + i % 3 * .02, 2600.0 + i * 500, 5200.0 + i * 300, .5 - i * .05, .8) }, "open" to { for (i in 0..3) hiss(.12 + i * .12, .12, 5200.0 - i * 600, 2400.0, .38, .8) }, "wings" to { for (i in 0..5) hiss(i * .13, .11, 420.0, 190.0, .9 * exp(-i * .34), .9) },
             "clear" to { tone(0.0, N[2], 1.3, .2); tone(.09, N[4], 1.5, .17) }, "hazy" to { tone(0.0, N[1], 1.1, .17) }, "gone" to { tone(0.0, N[0] / 2, 1.0, .2) }, "end" to { intArrayOf(0, 2, 3, 5).forEachIndexed { i, n -> tone(i * .12, N[n], 1.6, .14) } }, "tap" to { hiss(0.0, .035, 3800.0, 2600.0, .2, .7) })
     }
 }

@@ -1,0 +1,93 @@
+package com.revisitly.app
+
+import com.revisitly.app.core.*
+import kotlinx.serialization.json.*
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+import java.time.*
+import kotlin.math.abs
+import kotlin.math.max
+
+/** The proofs that the browser and the phone work the same way: tests/vectors, written by tests/make-vectors.mjs from the browser's rules. */
+internal val REPO = File(System.getProperty("repo") ?: "../..")
+internal fun vector(name: String): JsonElement = Json.parseToJsonElement(File(REPO, "tests/vectors/$name.json").readText())
+internal val JsonElement.s get() = jsonPrimitive.content
+internal val JsonElement.l get() = jsonPrimitive.double.toLong()
+internal val JsonElement.i get() = l.toInt()
+internal val JsonElement.d get() = jsonPrimitive.double
+internal operator fun JsonElement.get(k: Int) = jsonArray[k]
+internal operator fun JsonElement.get(k: String): JsonElement = jsonObject.getValue(k)
+internal fun JsonElement.opt(k: String): JsonElement? = jsonObject[k]?.takeIf { it !is JsonNull }
+internal fun JsonElement.str(k: String) = opt(k)?.s ?: ""
+internal fun JsonElement.num(k: String) = opt(k)?.d ?: 0.0
+internal fun JsonElement.yes(k: String) = opt(k)?.jsonPrimitive?.booleanOrNull ?: false
+internal val JsonElement.strings get() = jsonArray.map { it.s }
+internal fun near(what: String, want: Double, got: Double, by: Double = 1e-9) = assertTrue("$what: $want, not $got", abs(want - got) <= by * max(1.0, abs(want)))
+
+class CoreTest {
+    private fun log(e: JsonElement) = e.jsonArray.map { Visit(it[0].l, it[1].i) }
+    private fun lib(e: JsonElement) = readLibrary(e)!!
+    private fun same(what: String, want: Library, got: Library) { assertEquals("$what: topics", want.topics.toSortedMap(), got.topics.toSortedMap()); assertEquals("$what: things", want.items.keys, got.items.keys); for ((id, i) in want.items) assertEquals("$what: $id", i, got.items[id]) }
+
+    @Test fun returning() { for (x in vector("schedule").jsonArray) {
+        val m = Schedule.memory(x["id"].s, x["saved"].l, log(x["log"])); val w = x["is"]; val id = x["id"].s
+        assertEquals(id, listOf(w["visits"].l, w["slips"].l, w["last"].l, w["due"].l, w["laters"].l), listOf(m.visits.toLong(), m.slips.toLong(), m.last, m.due, m.laters.toLong())); near("$id s", w["s"].d, m.s); near("$id d", w["d"].d, m.d)
+        assertEquals("$id ahead", x["ahead"].jsonArray.map { it.i }, Schedule.ahead(id, x["saved"].l, log(x["log"]), 1798189200000 + 201 * Schedule.DAY)) } }
+    @Test fun small() { val v = vector("small"); for (x in v["hash"].jsonArray) assertEquals(x[1].l, Schedule.hash(x[0].s)); for (x in v["recall"].jsonArray) near("recall", x[2].d, Schedule.recall(x[0].d, x[1].d)); for (x in v["day"].jsonArray) assertEquals(x[2].l, Schedule.dayOf(x[0].l, x[1].i)) }
+    @Test fun joining() { vector("merge").jsonArray.forEachIndexed { k, x -> val a = lib(x["a"]); val b = lib(x["b"]); val base = x["base"].l; val want = lib(x["is"])
+        same("join $k", want, merge(a, b, base)); same("join $k, the other asks", want, merge(b, a, base)); same("join $k twice", want, merge(want, b, base)); same("written $k", want, readLibrary(want.write())!!)
+        // Written down, it is the same file as the browser's.
+        for ((id, i) in x["is"]["items"].jsonObject) assertEquals("file $k $id", i.jsonObject.toMap(), want.write()["items"]!![id].jsonObject.toMap()); for ((id, t) in x["is"]["topics"].jsonObject) assertEquals("file $k $id", t.jsonObject.toMap(), want.write()["topics"]!![id].jsonObject.toMap()) } }
+    @Test fun changing() {
+        val i = Item("a", 1000, title = "one"); val n = i.change(5000) { copy(title = "two", mins = 4, by = "x", text = "y") }; assertEquals(mapOf("title" to 5000L, "mins" to 5000L, "by" to 5000L, "text" to 5000L), n.t); assertEquals(5001L, n.change(100) { copy(title = "three") }.t["title"]); assertEquals(n, n.change { this })
+        assertEquals(mapOf("until" to 9000L), Topic("t", 1, "x").change(9000) { copy(until = 5) }.t)
+    }
+    @Test fun today() { vector("today").jsonArray.forEachIndexed { k, x -> val l = lib(x["lib"]); val t = l.today(x["now"].l, x["zone"].i, x["limit"].i); assertEquals("today $k", x["ids"].strings, t.items.map { it.id }); assertEquals(x["waiting"].i, t.waiting); assertEquals(x["done"].i, t.done); assertEquals("coming $k", x["coming"].jsonArray.map { it.i }, l.coming(x["now"].l, x["zone"].i).map { it.size }) } }
+    @Test fun tidying() {
+        val now = 1000 * Schedule.DAY; val l = Library(mapOf("a" to Topic("a", 1, "x", del = now - 31 * Schedule.DAY), "b" to Topic("b", 1, "y", del = now - 401 * Schedule.DAY)), mapOf("i" to Item("i", 1, "a", title = "words", marks = listOf(Mark(1, "p1", "w")), del = now - 31 * Schedule.DAY, t = mapOf("del" to 5L)), "k" to Item("k", 1, title = "new", del = now - Schedule.DAY))).tidy(now)
+        assertEquals("", l.topics.getValue("a").name); assertNull(l.topics["b"]); assertEquals(Item("i", 1, "a", del = now - 31 * Schedule.DAY, t = mapOf("del" to 5L)), l.items["i"]); assertEquals("new", l.items.getValue("k").title)
+    }
+    @Test fun oldLibraries() { for (x in vector("old").jsonArray) same("old", lib(x["is"]), readLibrary(x["old"])!!); assertNull(readLibrary(JsonPrimitive(3))); assertNull(readLibrary(buildJsonObject { put("nope", 1) })) }
+
+    @Test fun words() {
+        val v = vector("text"); for (x in v["shares"].jsonArray) { val s = Words.shared(x[0].s); assertEquals(x[0].s, x[1].str("url") to x[1].str("rest"), s.url to s.rest) }
+        for (x in v["urls"].jsonArray) { val u = x[0].s; val w = x[1]; assertEquals(u, listOf(w.str("clean"), w.str("key"), w.str("site"), w.str("video"), w.str("sort"), w.str("title")), listOf(Words.cleanUrl(u), Words.pageKey(u), Words.site(u), Words.videoId(u), Kinds.sort("link", u), Words.titleFrom(u))) }
+        for (x in v["words"].jsonArray) assertEquals(x[1].strings, Words.words(x[0].s)); for (x in v["keys"].jsonArray) assertEquals(x[1].strings, Words.keywords(x[0].s))
+        for (x in v["questions"].jsonArray) { val q = Words.questionFrom(x[0].s, x[1].s); assertEquals(x[0].s, if (x[2] is JsonNull) null else x[2].str("ask") to x[2].str("answer"), q?.let { it.ask to it.answer }) }
+        val lib = Library(v["topics"].jsonArray.associate { it["id"].s to Topic(it["id"].s, it["at"].l, it["name"].s, it["paper"].i) }, readLibrary(buildJsonObject { put("v", 2); putJsonObject("topics") {}; put("items", buildJsonObject { for (i in v["items"].jsonArray) put(i["id"].s, i) }) })!!.items); val topics = lib.topics.values.toList(); val items = lib.items.values.toList()
+        for (x in v["guess"].jsonArray) assertEquals(x[0].s, x[1].s, Words.guessTopic(x[0].s, topics, items)); for (x in v["search"].jsonArray) assertEquals(x[0].s, x[1].strings, Words.search(x[0].s, items, { lib.topics[it]?.name ?: "" }).map { it.id })
+        assertEquals(listOf("w1"), Words.search("rye", items, { "" }, { if (it == "w1") "a rye loaf" else null }).map { it.id }); assertEquals(emptyList<Item>(), Words.search("rye", items, { "" }, { "a rye loaf" }, { false }))
+        assertEquals(listOf("m"), Words.search("bellows", listOf(Item("m", 1, title = "x", marks = listOf(Mark(1, "p1", "the bellows"), Mark(2, "p2", "", true)))), { "" }).map { it.id })
+    }
+    @Test fun wishes() { val zone = ZoneId.of("Asia/Kolkata"); fun day(e: JsonElement): Long = if (e is JsonArray) LocalDate.of(e[0].i, e[1].i, e[2].i).atStartOfDay(zone).toInstant().toEpochMilli() else 0
+        for (x in vector("wish").jsonArray) { val w = Words.wish(x["q"].s, day(x["now"]) + 9 * 3_600_000, zone); val e = x["is"]; assertEquals("${x["q"]} ${x["now"]}", if (e is JsonNull) null else Words.Wish(e["q"].s, e["kind"].s, day(e["from"]), day(e["to"])), w) } }
+    @Test fun kinds() { val v = vector("kinds")
+        for (x in v["files"].jsonArray) assertEquals(x[0].s, x[1].s to x[2].jsonPrimitive.boolean, Kinds.kindOfFile(x[0].s) to Kinds.canOpen(x[0].s)); for (x in v["mimes"].jsonArray) assertEquals(x[1].s, Kinds.kindOfFile("noname", x[0].s)); for (x in v["places"].jsonArray) assertEquals(x[0].s, x[1].s to x[2].s, Kinds.placeOf(x[0].s) to Kinds.sort("link", x[0].s))
+        for (x in v["sizes"].jsonArray) assertEquals(x[1].s, Kinds.sizeOf(x[0].l)); for (x in v["clocks"].jsonArray) assertEquals(x[1].s, Kinds.clockOf(x[0].d)); for (x in v["ridges"].jsonArray) assertEquals(x[0].s, x[1].i, ridgeOf(x[0].d)) }
+    @Test fun more() { val v = vector("more")
+        for (x in v["fit"].jsonArray) assertEquals(x[2].strings, fitting(x[1].jsonArray.mapIndexed { k, m -> Item("f$k", 1, mins = m.i) }, x[0].i).map { it.id }); for (x in v["skips"].jsonArray) assertEquals(x[1].i, skips(Item("a", 1, log = log(x[0]))))
+        val lib = readLibrary(buildJsonObject { put("v", 2); putJsonObject("topics") {}; put("items", buildJsonObject { for (i in vector("text")["items"].jsonArray) put(i["id"].s, i) }) })!!
+        for (x in v["kin"].jsonArray) assertEquals(x[0].s, x[1].strings, lib.kin(lib.items.getValue(x[0].s)) { Words.keywords(listOf(it.title, it.note, it.tags.joinToString(" ")).joinToString(" "), 30) }.map { it.id }); for (x in v["minutes"].jsonArray) assertEquals(x[1].i, Words.minutes(x[0].s)) }
+
+    @Test fun numbers() { val v = vector("numbers"); for (x in v["cols"].jsonArray) assertEquals(x[1].s, Unpack.colName(x[0].i)); for (x in v["general"].jsonArray) assertEquals("general ${x[0]}", x[1].s, Unpack.general(x[0].d)); for (x in v["shown"].jsonArray) assertEquals("${x[0]} as ${x[1]}", x[2].s, Unpack.shown(x[0].d, x[1].s)) }
+    private fun cells(e: JsonElement) = e.jsonArray.map { it.strings }
+    private fun blocks(what: String, want: JsonElement, got: List<Block>) { want.jsonArray.forEachIndexed { k, x -> assertEquals("$what $k", Block(x["k"].s, x.str("t"), x.num("d").toInt(), x.num("n").toInt(), x.opt("cells")?.strings, x.yes("head"), x.str("src")), got.getOrNull(k)) }; assertEquals(what, want.jsonArray.size, got.size) }
+    @Test fun files() { for ((name, w) in vector("files").jsonObject) { val got = Unpack.open(File(REPO, "tests/things/$name").readBytes(), name)
+        when (got) {
+            is Opened.Text -> { blocks(name, w["blocks"], got.blocks); assertEquals(w.str("title"), got.title); assertEquals(w.str("by"), got.by); assertEquals(w.str("cover"), got.cover); assertEquals(name, w.opt("chapters")?.jsonArray?.map { Chapter(it["t"].s, it["at"].i) } ?: emptyList<Chapter>(), got.chapters); for (b in got.blocks) if (b.k == "img") assertTrue(got.box!!.bytes(b.src)!!.size > 100) }
+            is Opened.Sheets -> { assertEquals(name, w["sheets"].strings, got.names); w["all"].jsonArray.forEachIndexed { k, x -> val t = got.sheet(k); val at = "$name ${got.names[k]}"; assertEquals(at, cells(x["rows"]), t.rows); assertEquals(at, x["look"].jsonArray.map { r -> r.jsonArray.map { it.i } }, t.look); assertEquals(at, x["cols"].i, t.cols); assertEquals(at, x["freeze"].jsonArray.map { it.i }, t.freeze); assertEquals(at, x["merge"].jsonArray.map { m -> m.jsonArray.map { it.i } }, t.merge)
+                assertEquals(at, x["wide"].jsonArray.map { if (it is JsonNull) null else it.d }, t.wide); assertEquals(at, x["styles"].jsonArray.map { CellLook("", it.yes("bold"), it.str("ink"), it.str("fill"), it.yes("right"), it.yes("centre")) }, t.styles) } }
+            is Opened.Slides -> { near(name, w["ratio"].d, got.ratio); assertEquals(name, listOf(w.str("title"), w.str("by"), w.str("ink")), listOf(got.title, got.by, got.ink)); assertEquals(w["slides"].jsonArray.size, got.slides.size)
+                w["slides"].jsonArray.forEachIndexed { k, x -> val s = got.slides[k]; assertEquals(x["title"].s to x["bg"].s, s.title to s.bg); assertEquals("$name $k", x["items"].jsonArray.size, s.items.size); x["items"].jsonArray.forEachIndexed { n, p -> val q = s.items[n]; val at = "$name slide $k thing $n"
+                    near(at, p.num("x"), q.x); near(at, p.num("y"), q.y); near(at, p.num("w"), q.w); near(at, p.num("h"), q.h); assertEquals(at, listOf(p.str("src"), p.str("fill"), p.str("v")), listOf(q.src, q.fill, q.v)); assertEquals(at, p.opt("cells")?.let { cells(it) }, q.cells); if (q.src.isNotEmpty()) assertTrue(got.box!!.has(q.src))
+                    assertEquals(at, p.opt("ps")?.jsonArray?.map { Para(it["t"].s, it["z"].d, it.yes("b"), it.num("d").toInt(), it.str("al"), it.str("ink"), it.yes("bu")) }, q.ps) } } }
+        } } }
+    @Test fun broken() { for ((bytes, name) in listOf(byteArrayOf(1, 2, 3) to "a.docx", byteArrayOf(0x50, 0x4b, 3, 4, 0, 0) to "a.xlsx", File(REPO, "tests/things/loads.xlsx").readBytes().let { it.copyOf(it.size / 2) } to "half.xlsx", byteArrayOf(0xd0.toByte(), 0xcf.toByte()) to "locked.xlsx")) try { Unpack.open(bytes, name); fail(name) } catch (e: Closed) { assertTrue(e.message!!.startsWith("This file")) } }
+    @Test fun text() { assertEquals("héllo", Unpack.readText(java.nio.ByteBuffer.wrap(byteArrayOf('h'.code.toByte(), 0xe9.toByte(), 'l'.code.toByte(), 'l'.code.toByte(), 'o'.code.toByte())))); assertEquals("hé", Unpack.readText(java.nio.ByteBuffer.wrap("\ufeffhé".toByteArray(Charsets.UTF_16LE)))); assertEquals("हिन्दी", Unpack.readText(java.nio.ByteBuffer.wrap("हिन्दी".toByteArray()))) }
+    @Test fun html() { for (x in vector("html").jsonArray) { val t = Unpack.fromHtml(x[0].s, "a/b/"); assertEquals(x[1].str("title"), t.title); blocks("html", x[1]["blocks"], t.blocks) } }
+    @Test fun imports() {
+        for (x in vector("imports").jsonArray) { val f = Importer.parse(x[0].s); assertNull(f.library); assertEquals(x[0].s, x[1]["links"].jsonArray.map { Importer.Link(it["url"].s, it.str("title"), it.str("note"), it.opt("tags")?.strings ?: emptyList(), it.num("at").toLong(), it.str("topic")) }, f.links) }
+        val a = Importer.add(Library(), Importer.parse(vector("imports")[0][0].s).links, 1798189200000); assertEquals(2 to 0, a.added to a.skipped); assertEquals(0 to 2, Importer.add(a.library, Importer.parse(vector("imports")[0][0].s).links, 1798189300000).let { it.added to it.skipped }); assertEquals(listOf("Brought along", "Physics & more"), a.library.topics.values.map { it.name }.sorted())
+    }
+}

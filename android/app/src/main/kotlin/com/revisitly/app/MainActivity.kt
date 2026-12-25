@@ -1,0 +1,40 @@
+package com.revisitly.app
+
+import android.content.Intent
+import android.os.Bundle
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.ComposeView
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.lifecycleScope
+import com.revisitly.app.core.*
+import com.revisitly.app.data.Store
+import com.revisitly.app.ui.*
+import com.revisitly.app.world.*
+import kotlinx.coroutines.*
+
+/** Three layers: the world, the paper with its words, and a clear one in front that exists only while something folds. */
+class MainActivity : ComponentActivity() {
+    private val app get() = application as Revisitly; private lateinit var world: World; private lateinit var view: WorldView; private lateinit var nav: Nav; private var clock: Job? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = installSplashScreen(); super.onCreate(savedInstanceState); enableEdgeToEdge(); app.tick(); splash.setKeepOnScreenCondition { !app.store.ready }
+        world = World(app.files.sky); val front = FrontView(this); view = WorldView(this, world, app.files, front); nav = Nav(app, this, world)
+        view.printer = Printer { id, size, long, ready -> app.scope.launch { ready(Demo.print(id, size, long) ?: app.looks.print(id, size, long, app.night)) } }; app.looks.onLook = { world.forget(it) }
+        setContentView(FrameLayout(this).apply { addView(view); addView(ComposeView(context).apply { setContent { Shell(nav) } }); addView(front) })
+        lifecycleScope.launch { snapshotFlow { if (world.covered || nav.reading != null) !app.night else !app.onDark }.collect { WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = it } }
+        lifecycleScope.launch { snapshotFlow { app.night }.collect { WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !it } }
+        world.setHour(app.hour, true); world.go("today", true); if (savedInstanceState == null) handle(intent); app.settle()
+    }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
+    /** From the reminder, the widget and the shortcuts. */
+    private fun handle(i: Intent) { val to = i.getStringExtra("go") ?: return; i.removeExtra("go"); lifecycleScope.launch { app.store.awaitReady(); if (!app.store.prefs.started) return@launch; when (to) { "visit" -> { nav.go("today"); nav.visit(app.store.lib.today(System.currentTimeMillis(), Store.zone, app.store.prefs.limit).items.map { it.id }) }; "save" -> nav.save(); "item" -> { val id = i.getStringExtra("id").orEmpty(); if (app.store.item(id) != null) nav.go("item", id) }; "read" -> app.store.item(i.getStringExtra("id").orEmpty())?.let { nav.open(it) }; "topic" -> nav.go("topic", i.getStringExtra("id").orEmpty()); in setOf("today", "library", "search", "you") -> nav.go(to) } } }
+    override fun onStart() { super.onStart(); app.tick(); world.patience = if (app.saving) 2.0 else 14.0; clock = lifecycleScope.launch { while (true) { delay(600_000 - System.currentTimeMillis() % 600_000 + 50); app.tick() } } }
+    override fun onStop() { clock?.cancel(); app.scope.launch { app.store.flush() }; super.onStop() }
+    override fun onResume() { super.onResume(); view.onResume() }
+    override fun onPause() { view.onPause(); super.onPause() }
+    override fun onDestroy() { if (app.looks.onLook != null) app.looks.onLook = null; super.onDestroy() }
+}

@@ -33,9 +33,11 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import com.revisitly.app.Revisitly
 import com.revisitly.app.core.*
-import com.revisitly.app.world.Seat
+import com.revisitly.app.world.*
 import com.revisitly.app.world.World
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.abs
 
@@ -44,16 +46,26 @@ class Visiting(val ids: List<String>, val extra: Boolean)
 enum class Turn { ON, OFF, UP, DOWN }
 
 /** Where the person is, and how they get on and back. */
-class Nav(app: Revisitly, activity: ComponentActivity, world: World, private val cover: (Boolean) -> Unit) : Desk(app, activity, world) {
+class Nav(app: Revisitly, activity: ComponentActivity, val world: World) : Desk(app, activity) {
     val stack = mutableStateListOf(Route("today")); val route get() = stack.last(); var visiting by mutableStateOf<Visiting?>(null); var order by mutableStateOf("new"); var top by mutableIntStateOf(0); var turn = Turn.UP; private set
-    override fun covered(on: Boolean) = cover(on)
+    private var byReader = false; private var byPage = false
+    override fun covered(on: Boolean) { byReader = on; world.covered = byReader || byPage }
+    /** The page has been moved up so far that no sky is left. */
+    fun hide(on: Boolean) { byPage = on; world.covered = byReader || byPage }
+    private val seen = HashMap<String, Int>()
+    /** One bird for each thing that returns, above the ridge of its day. */
+    fun birds() { val now = System.currentTimeMillis(); val lib = store.lib; world.setBirds(lib.shown.filter { !it.still }.map { i -> val p = paperOf(i); val stamp = listOf(i.title, p, i.log.size).hashCode(); if (seen.put(i.id, stamp).let { it != null && it != stamp }) world.forget(i.id); BirdOf(i.id, p, i.clarity(now), maxOf(0, ridgeOf(daysTo(i).toDouble()))) }) }
+    override fun fly(s: Sheet, id: String, away: Boolean, after: () -> Unit) {
+        if (!away || still) return super.fly(s, id, away, after); birds(); val c = s.card; val h = minOf(c.h, c.w * 1.42)
+        scope.launch { launch { world.fold(Card(c.x, c.y + c.h - h, c.w, h), id, How.OFF) { k -> if (k == -1) { s.folding = true; s.going = true }; creasing(k) } }; delay(1300); after() }
+    }
     private fun moved(from: Route) { val a = TABS.indexOfFirst { it.first == from.name }; val b = TABS.indexOfFirst { it.first == route.name }; turn = if (a >= 0 && b >= 0) (if (b > a) Turn.ON else Turn.OFF) else if (b >= 0) Turn.DOWN else Turn.UP; hush() }
     fun go(name: String, arg: String = "") {
         val r = Route(name, arg); val tab = TABS.any { it.first == name }; if (r == route) { if (tab) top++; return }; val was = route
         if (tab) { stack.clear(); if (name != "today") stack += Route("today"); stack += r } else stack += r; moved(was)
     }
     fun back(to: String = "library") { val was = route; if (stack.size > 1) stack.removeAt(stack.lastIndex) else if (route.name != to) { stack.clear(); stack += Route("today"); if (to != "today") stack += Route(to) }; moved(was) }
-    fun visit(ids: List<String>, extra: Boolean = false) { if (visiting == null && ids.isNotEmpty()) { hush(); visiting = Visiting(ids, extra) } }
+    fun visit(ids: List<String>, extra: Boolean = false) { if (visiting == null && ids.isNotEmpty()) { hush(); hide(false); visiting = Visiting(ids, extra) } }
     companion object { val TABS = listOf("today" to "Today", "library" to "Library", "" to "Save", "search" to "Search", "you" to "You") }
 }
 val WIDE = compositionLocalOf { false }
@@ -61,7 +73,8 @@ val WIDE = compositionLocalOf { false }
 @Composable fun Shell(nav: Nav) {
     val p = nav.store.prefs; val night by animateFloatAsState(if (nav.app.night) 1f else 0f, tween(if (nav.still) 1 else 700), label = "night")
     CompositionLocalProvider(LocalLook provides lookAt(night)) { BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); nav.world.hurry() } }) {
-        val wide = maxWidth >= 840.dp; SideEffect { nav.world.offset = if (wide) .2 else 0.0 }
+        val wide = maxWidth >= 840.dp; SideEffect { nav.world.offset = if (wide) .2 else 0.0; nav.world.places = if (wide) LOW else PLACES; nav.world.still = nav.still }
+        LaunchedEffect(nav.app.hour) { nav.world.setHour(nav.app.hour) }; LaunchedEffect(nav.store.lib, nav.app.minute, p.started) { if (nav.store.ready && p.started) nav.birds() }; LaunchedEffect(nav.store.trouble) { nav.store.trouble?.let { nav.say(it); nav.store.trouble = null } }
         CompositionLocalProvider(WIDE provides wide) {
             if (!nav.store.ready) return@CompositionLocalProvider
             if (!p.started) Start(nav) else {
@@ -107,7 +120,7 @@ class Edge(val tall: Dp = 118.dp, val seed: Int = 5, val number: String = "", va
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = maxWidth; val rim = remember(w, edge.tall, edge.seed, edge.number, edge.back, l.lamp) { Rim(w.value.toDouble(), edge.tall.value.toDouble(), edge.seed, edge.number, edge.back, l.lamp, density.density.toDouble()) }; val picture = remember(rim) { rim.picture.asImageBitmap() }
         if (c.here) {
-            LaunchedEffect(Unit) { snapshotFlow { if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset.toFloat() else skyH.toFloat() }.distinctUntilChanged().collect { nav.world.scroll(it.toDouble()); nav.covered(it >= skyH) } }
+            LaunchedEffect(Unit) { snapshotFlow { if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset.toFloat() else skyH.toFloat() }.distinctUntilChanged().collect { nav.world.scroll(it.toDouble()); nav.hide(it >= skyH) } }
             LaunchedEffect(perch, rim, wide, skyH) { if (perch.isEmpty()) { nav.world.perch(emptyList()); return@LaunchedEffect }
                 snapshotFlow { crest() }.distinctUntilChanged().collect { y -> val n = minOf(perch.size, 5); val s = if (wide) 74.0 else 62.0; val room = w.value - 56.0; val u = density.density; nav.world.perch(perch.take(n).mapIndexed { k, id -> val x = 28 + s * .4 + if (n > 1) k * (room - s * .8) / (n - 1) else room * .3; Seat(id, left + x * u, y + (rim.at(x) + 2) * u, s * u) }) } }
             LaunchedEffect(nav.top) { if (nav.top > 0) state.animateScrollToItem(0) }

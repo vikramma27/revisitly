@@ -32,13 +32,15 @@ class Looks(private val c: Context, private val store: Store, private val reader
     private val dir = File(c.filesDir, "looks").apply { mkdirs() }; private val json = Json { ignoreUnknownKeys = true }; private val two = Semaphore(2); private val asked = HashSet<String>()
     /** Seen by the pages: they are drawn again when something becomes known. */
     val known = mutableStateMapOf<String, Known>()
+    /** Told on the screen's thread when a thing looks different now. */
+    var onLook: ((String) -> Unit)? = null
     private val small = object : LruCache<String, Bitmap>(max(6, (c.getSystemService(ActivityManager::class.java).memoryClass / 14)) * 1_000_000) { override fun sizeOf(k: String, b: Bitmap) = b.allocationByteCount }
     private fun safe(id: String) = id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(80).ifEmpty { "x" }
     private fun picture(id: String) = File(dir, safe(id) + ".webp"); private fun facts(id: String) = File(dir, safe(id) + ".json"); fun words(id: String) = File(dir, safe(id) + ".txt")
     /** Memory is needed elsewhere: the small pictures go, they are drawn again when somebody looks. */
     fun trim() = small.evictAll()
 
-    fun ask(id: String) { if (!asked.add(id)) return; store.scope.launch { two.withPermit { val i = store.lib.items[id] ?: return@withPermit; val old = withContext(Dispatchers.IO) { runCatching { json.decodeFromString<Known>(facts(id).readText()) }.getOrNull() }; if (old != null && old.v == 1 && (old.again == 0L || old.again > System.currentTimeMillis())) known[id] = old else gather(i) } } }
+    fun ask(id: String) { if (!asked.add(id)) return; store.scope.launch { two.withPermit { val i = store.lib.items[id] ?: return@withPermit; val old = withContext(Dispatchers.IO) { runCatching { json.decodeFromString<Known>(facts(id).readText()) }.getOrNull() }; if (old != null && old.v == 1 && (old.again == 0L || old.again > System.currentTimeMillis())) known[id] = old else gather(i); onLook?.invoke(id) } } }
     fun forget(id: String) { asked -= id; known -= id; small.snapshot().keys.filter { it.startsWith("$id ") }.forEach { small.remove(it) } }
     fun drop(id: String) { forget(id); picture(id).delete(); facts(id).delete(); words(id).delete() }
 
@@ -55,7 +57,7 @@ class Looks(private val c: Context, private val store: Store, private val reader
     // ---------- finding out
     /** What a thing is, before it is saved: from its file or its address. Nothing is kept yet. */
     class Found(val known: Known, val picture: Bitmap?, val words: String)
-    suspend fun adopt(id: String, f: Found) { withContext(Dispatchers.IO) { f.picture?.let { b -> picture(id).outputStream().use { b.compress(if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP, 84, it) } }; if (f.words.isNotEmpty()) words(id).writeText(f.words.take(400_000)); facts(id).writeText(json.encodeToString(f.known)) }; asked += id; known[id] = f.known; fill(id, f) }
+    suspend fun adopt(id: String, f: Found) { withContext(Dispatchers.IO) { f.picture?.let { b -> picture(id).outputStream().use { b.compress(if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP, 84, it) } }; if (f.words.isNotEmpty()) words(id).writeText(f.words.take(400_000)); facts(id).writeText(json.encodeToString(f.known)) }; asked += id; known[id] = f.known; onLook?.invoke(id); fill(id, f) }
     private fun fill(id: String, f: Found) { val i = store.item(id) ?: return; val k = f.known; val mins = if (k.secs > 0) max(1, (k.secs / 60).roundToInt()) else if (f.words.isNotEmpty()) Words.minutes(f.words) else if (k.pages > 0) k.pages * 2 else 0; val guess = Words.titleFrom(i.url)
         store.edit(id) { copy(mins = if (this.mins == 0) min(mins, 600) else this.mins, by = this.by.ifEmpty { k.by.take(120) }, gist = this.gist.ifEmpty { k.about.take(600) }, title = if (kind == "link" && k.title.isNotBlank() && (title.isBlank() || title == guess)) k.title.take(300) else title) } }
     suspend fun gather(i: Item, file: File? = null) { val f = find(i, file ?: store.thing(i.id)); adopt(i.id, f) }

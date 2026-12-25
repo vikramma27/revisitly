@@ -1,0 +1,5 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="save" android:icon="@drawable/ic_bird" android:shortcutShortLabel="@string/save_new"><intent android:action="android.intent.action.VIEW" android:targetPackage="com.revisitly.app" android:targetClass="com.revisitly.app.MainActivity"><extra android:name="go" android:value="save"/></intent></shortcut>
+    <shortcut android:shortcutId="visit" android:icon="@drawable/ic_bird" android:shortcutShortLabel="@string/unfold"><intent android:action="android.intent.action.VIEW" android:targetPackage="com.revisitly.app" android:targetClass="com.revisitly.app.MainActivity"><extra android:name="go" android:value="visit"/></intent></shortcut>
+    <shortcut android:shortcutId="search" android:icon="@drawable/ic_bird" android:shortcutShortLabel="@string/search"><intent android:action="android.intent.action.VIEW" android:targetPackage="com.revisitly.app" android:targetClass="com.revisitly.app.MainActivity"><extra android:name="go" android:value="search"/></intent></shortcut>
+</shortcuts>

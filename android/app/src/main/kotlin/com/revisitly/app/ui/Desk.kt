@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.*
 import com.revisitly.app.Revisitly
 import com.revisitly.app.core.Item
 import com.revisitly.app.world.Card
-import com.revisitly.app.world.World
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -44,7 +43,7 @@ class Said(val text: String, val way: String?, val undo: (() -> Unit)?) { val at
 class Option<T>(val label: String, val value: T, val sign: String = "next", val text: String = "", val bird: Int? = null, val on: Boolean = false, val bad: Boolean = false)
 
 /** What every window of the app can do: show a sheet of paper, ask, say something, make a sound, let a bird fly. */
-open class Desk(val app: Revisitly, val activity: ComponentActivity, val world: World) {
+open class Desk(val app: Revisitly, val activity: ComponentActivity) {
     val store get() = app.store; val scope get() = app.scope; val looks get() = app.looks
     val sheets = mutableStateListOf<Sheet>(); var said by mutableStateOf<Said?>(null); var reading by mutableStateOf<Reading?>(null)
     val still get() = store.prefs.still || app.calm
@@ -55,7 +54,10 @@ open class Desk(val app: Revisitly, val activity: ComponentActivity, val world: 
     fun play(name: String) = app.sound.play(name)
     fun feel(kind: Int = HapticFeedbackConstants.CLOCK_TICK) { activity.window.decorView.performHapticFeedback(kind) }
     fun open(i: Item, where: String = "") { hush(); if (i.kind == "link" && i.opened == 0L) store.edit(i.id) { copy(opened = System.currentTimeMillis()) }; reading = Reading(i.id, where) }
+    /** Something lies over the whole window: nothing behind it needs to be drawn. */
     open fun covered(on: Boolean) {}
+    /** The sheet folds into the bird of what was just saved, and flies off. [after]: when it is on its way. */
+    open fun fly(s: Sheet, id: String, away: Boolean, after: () -> Unit) { play("fold"); s.going = true; after() }
     /** Asks for one of several things. null: closed without an answer. */
     suspend fun <T> choose(title: String, options: List<Option<T>>, text: String = ""): T? {
         val got = CompletableDeferred<T?>()

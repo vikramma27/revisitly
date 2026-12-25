@@ -1,0 +1,36 @@
+# The Android app: tests its rules, builds it (once to look into, once small as it is given away), then photographs it on a phone without a window.
+name: Android
+on:
+  push: { branches: [android, rebuild], paths: ["android/**", "web/world/**", "tests/**", "tools/device/**", ".github/workflows/android.yml", ".github/workflows/phone.yml"] }
+  workflow_dispatch:
+permissions: { contents: read, actions: read }
+concurrency: { group: "android-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with: { distribution: temurin, java-version: 21 }
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with: { packages: "platforms;android-37.1 build-tools;36.1.0" }
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - name: Tests
+        working-directory: android
+        run: ./gradlew --console=plain :app:testDebugUnitTest
+      - name: Apps
+        working-directory: android
+        run: |
+          ./gradlew --console=plain :app:assembleDebug :app:assembleRelease
+          mkdir -p ../out; cp app/build/outputs/apk/debug/*.apk ../out/revisitly-debug.apk; cp app/build/outputs/apk/release/*.apk ../out/revisitly.apk; ls -l ../out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: apps, path: out, retention-days: 14 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with: { name: tests, path: "android/app/build/reports/tests\nandroid/app/build/outputs/mapping/release/usage.txt", retention-days: 7, if-no-files-found: ignore }
+
+  phone:
+    needs: build
+    uses: ./.github/workflows/phone.yml

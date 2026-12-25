@@ -25,7 +25,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.LifecycleEventObserver
 import com.revisitly.app.core.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -50,7 +50,7 @@ class Play(private val desk: Desk, val i: Item) {
             if (Regex("^https?://(www\\.|m\\.)?soundcloud\\.com/").containsMatchIn(url)) return "https://w.soundcloud.com/player/?url=" + Words.encode(url) + "&auto_play=true"; return null }
     }
 }
-@Composable fun rememberPlayer(desk: Desk, i: Item, from: Double? = null): Play { val p = remember(i.id) { Play(desk, i) }; DisposableEffect(p) { if (from != null) p.seek(from); onDispose { p.stop() } }; LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { p.pause() }; LaunchedEffect(p.on) { while (p.on && isActive) { p.tick(); delay(if (desk.still) 500 else 120) } }; return p }
+@Composable fun rememberPlayer(desk: Desk, i: Item, from: Double? = null): Play { val p = remember(i.id) { Play(desk, i) }; DisposableEffect(p) { if (from != null) p.seek(from); val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_PAUSE) p.pause() }; desk.activity.lifecycle.addObserver(o); onDispose { desk.activity.lifecycle.removeObserver(o); p.stop() } }; LaunchedEffect(p.on) { while (p.on && isActive) { p.tick(); delay(if (desk.still) 500 else 120) } }; return p }
 
 @Composable fun Player(desk: Desk, i: Item, p: Play, modifier: Modifier = Modifier, low: Boolean = false) {
     val known = desk.looks.known[i.id]; val video = Kinds.sort(i) == "video"; val l = look; val dye = DYE.current; val on = if (l.lamp) Color(0xFF0B1D21) else Color.White

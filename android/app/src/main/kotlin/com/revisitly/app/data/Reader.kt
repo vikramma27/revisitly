@@ -11,6 +11,7 @@ import org.jsoup.nodes.Element
 import java.io.ByteArrayInputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 /** Fetches what a saved address leads to, once, on this phone: its title, its picture, and its words without the clutter, so that it can be read without a connection. */
 class Reader {
@@ -29,7 +30,7 @@ class Reader {
         if (told != null) json(told + Words.encode(url))?.let { o -> return@withContext Page(o.s("title"), Jsoup.parse(o.s("description")).text().take(400), "", o.s("author_name").ifEmpty { place }, listOf(o.s("thumbnail_url")).filter { it.isNotEmpty() }, o.s("duration").toDoubleOrNull() ?: 0.0) }
         val r = get(url.replaceFirst(Regex("^http:", RegexOption.IGNORE_CASE), "https:").replace("//arxiv.org/abs/", "//arxiv.org/pdf/"), 24 shl 20) ?: return@withContext null
         if (r.type.contains("pdf") || r.type.startsWith("image/")) return@withContext Page("", "", "", file = r.body, type = r.type); if (!r.type.contains("html")) return@withContext Page("", "", "")
-        read(Jsoup.parse(ByteArrayInputStream(r.body), Regex("charset=([^;\\s]+)").find(r.type)?.groupValues?.get(1)?.trim('"')?.takeIf { runCatching { java.nio.charset.Charset.isSupported(it) }.getOrDefault(false) }, url))
+        read(Jsoup.parse(ByteArrayInputStream(r.body), Regex("charset=([^; \\t]+)").find(r.type)?.groupValues?.get(1)?.trim('"')?.takeIf { runCatching { java.nio.charset.Charset.isSupported(it) }.getOrDefault(false) }, url))
     }
     private class Got(val body: ByteArray, val type: String)
     private fun get(url: String, most: Int): Got? {
@@ -40,7 +41,7 @@ class Reader {
                 c.instanceFollowRedirects = false; c.connectTimeout = 12_000; c.readTimeout = 20_000; c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36"); c.setRequestProperty("Accept", "text/html,application/xhtml+xml,image/*,*/*;q=0.5")
                 when (c.responseCode) {
                     in 300..399 -> { val to = URL(at, c.getHeaderField("Location") ?: return null); at = if (to.protocol == "http") URL("https" + to.toString().drop(4)) else to }
-                    200 -> { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(1 shl 15); c.inputStream.use { while (true) { val n = it.read(b); if (n < 0) break; o.write(b, 0, n); if (o.size() > most) return null } }; return Got(o.toByteArray(), (c.contentType ?: "text/html").lowercase()) }
+                    200 -> { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(1 shl 15); c.inputStream.use { while (true) { val n = it.read(b); if (n < 0) break; o.write(b, 0, n); if (o.size() > most) return null } }; return Got(o.toByteArray(), (c.contentType ?: "text/html").lowercase(Locale.ROOT)) }
                     else -> return null
                 }
             } finally { c.disconnect() }

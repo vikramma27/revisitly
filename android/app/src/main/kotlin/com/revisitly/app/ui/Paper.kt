@@ -38,7 +38,8 @@ import com.revisitly.app.R
 @Immutable data class Look(val paper: Color, val well: Color, val press: Color, val ink: Color, val ink2: Color, val ink3: Color, val line: Color, val onInk: Color, val good: Color, val bad: Color, val over: Color, val onOver: Color, val night: Float) { val crease get() = lerp(Color(0xFFBFCBC6), Color(0xFF37585F), night); val lit get() = lerp(Color.White, Color(0xFF17343A), night); val lamp get() = night > .5f }
 private val DAY = Look(Color(0xFFFCFCFA), Color(0xFFEFF2EE), Color(0xFFE4E9E4), Color(0xFF10211F), Color(0xFF475855), Color(0xFF61706C), Color(0xFFDCE3DE), Color(0xFFFCFCFA), Color(0xFF1E6B4A), Color(0xFFB3301A), Color(0xFF10211F), Color(0xFFFCFCFA), 0f)
 private val NIGHT = Look(Color(0xFF0F252A), Color(0xFF18343A), Color(0xFF214249), Color(0xFFEDF5F2), Color(0xFFB7C8C4), Color(0xFF93A8A3), Color(0xFF27454C), Color(0xFF0B1D21), Color(0xFF7FD3A8), Color(0xFFFF9481), Color(0xFFF1F7F4), Color(0xFF10211F), 1f)
-fun lookAt(k: Float): Look { if (k <= 0f) return DAY; if (k >= 1f) return NIGHT; val a = DAY; val b = NIGHT; fun m(x: Color, y: Color) = lerp(x, y, k); return Look(m(a.paper, b.paper), m(a.well, b.well), m(a.press, b.press), m(a.ink, b.ink), m(a.ink2, b.ink2), m(a.ink3, b.ink3), m(a.line, b.line), m(a.onInk, b.onInk), m(a.good, b.good), m(a.bad, b.bad), m(a.over, b.over), m(a.onOver, b.onOver), k) }
+fun lookAt(k: Float): Look { if (k <= 0f) return DAY; if (k >= 1f) return NIGHT; val a = DAY; val b = NIGHT; fun m(x: Color, y: Color) = lerp(x, y, k)
+    return Look(m(a.paper, b.paper), m(a.well, b.well), m(a.press, b.press), m(a.ink, b.ink), m(a.ink2, b.ink2), m(a.ink3, b.ink3), m(a.line, b.line), m(a.onInk, b.onInk), m(a.good, b.good), m(a.bad, b.bad), m(a.over, b.over), m(a.onOver, b.onOver), k) }
 val LocalLook = compositionLocalOf { DAY }
 val look: Look @Composable get() = LocalLook.current
 
@@ -76,6 +77,7 @@ private val lines = HashMap<String, Path>()
 
 enum class Pose { SIT, FLY, FLAT }
 private val poses by lazy { mapOf(Pose.SIT to SIT, Pose.FLY to FLYING, Pose.FLAT to listOf(1 to "M5 4h14v16H5z", 2 to "M5 4h14L5 20z")).mapValues { (_, l) -> l.map { (t, d) -> t to PathParser().parsePathString(d).toPath() } } }
+internal val BIRD_FLY get() = poses.getValue(Pose.FLY)
 /** The sign of a thing: a bird that flies, one that sits (it is here today), or a flat page (kept, does not return). */
 @Composable fun BirdSign(paper: Int, pose: Pose = Pose.SIT, size: Dp = 28.dp, modifier: Modifier = Modifier) { val c = SHEETS[paper and 7]; val tones = remember(paper) { listOf(lerp(c, Color(0xFF10211F), .34f), c, lerp(c, Color.White, .42f)) }; Canvas(modifier.size(size)) { scale(this.size.width / 24f, Offset.Zero) { for ((t, p) in poses.getValue(pose)) { drawPath(p, tones[t]); drawPath(p, tones[t], style = Stroke(.25f, join = StrokeJoin.Round)) } } } }
 

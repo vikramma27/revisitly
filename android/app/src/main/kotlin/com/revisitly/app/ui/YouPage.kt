@@ -1,0 +1,101 @@
+package com.revisitly.app.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.*
+import com.revisitly.app.Reminder
+import com.revisitly.app.core.*
+import com.revisitly.app.data.Looks
+import com.revisitly.app.data.Sync
+import com.revisitly.app.world.hex
+import kotlinx.coroutines.*
+import java.io.File
+import java.io.InputStream
+import java.time.Instant
+import java.time.LocalDate
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+private val SKY = listOf("clock" to "Follows your clock", "system" to "Follows your phone", "day" to "Always day", "night" to "Always night")
+@Composable private fun Set(sign: String, name: String, text: String?, k: Int, on: Boolean? = null, bad: Boolean = false, act: () -> Unit) = Line(name, text, k, if (on != null) Modifier.semantics { toggleableState = if (on) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off } else Modifier, lead = { Sign(sign, color = if (bad) look.bad else look.ink2) }, tail = if (on != null) ({ Flip(on) }) else null, weight = 580, ink = if (bad) look.bad else look.ink, onClick = act)
+
+@Composable fun YouPage(nav: Nav) {
+    val p = nav.store.prefs; val sync = nav.app.sync; val lib = nav.store.lib; val scope = nav.scope; val all = lib.shown; val seen = all.count { i -> i.log.any { it.answer > 0 } }
+    val out = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { u -> if (u != null) scope.launch { nav.pack(u) } }; val bring = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) scope.launch { nav.bring(u) } }; val allow = rememberCall(nav)
+    LaunchedEffect(Unit) { sync.look() }
+    PaperPage(nav, 206.dp, Edge(seed = 29), { H(p.name.ifEmpty { "You" }, size = 48f); Spacer(Modifier.height(8.dp)); Lead(if (all.isEmpty()) "Your library lives on this phone." else "${count(all.size, "thing")} saved, $seen of them looked at again.") }) {
+        if (sync.possible) piece("account", 4.dp) { if (!sync.on) { T("Have the same library here and in your browser. It is kept in a hidden folder of your own Google Drive, and nowhere else."); Btn("Continue with Google", Modifier.fillMaxWidth(), Kind.MAIN) { scope.launch { sync.signIn(nav.activity) } }; if (sync.error.isNotEmpty()) T(sync.error, color = look.bad) }
+            else { T(p.email, weight = 640); Quiet(when (sync.state) { Sync.State.WORKING -> "Joining your devices …"; Sync.State.WAITING -> "Google wants a tap from you."; Sync.State.ERROR -> sync.error; else -> if (p.synced > 0) "Up to date, " + java.time.format.DateTimeFormatter.ofPattern("H:mm").format(Instant.ofEpochMilli(p.synced).atZone(java.time.ZoneId.systemDefault())) else "Ready" }); Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Btn("Sync now", sign = "sync", enabled = sync.state != Sync.State.WORKING) { scope.launch { sync.now(nav.activity) } }; Btn("Sign out", kind = Kind.TEXT) { sync.signOut(); nav.say("Signed out. Your library stays on this phone.") } } } }
+        piece("feel", 8.dp, 8.dp) { Section("How it feels") }
+        item("feels") { Column {
+            Set("bell", "When it calls", if (p.call < 0) "Never" else "At ${clock(p.call)}, if something came back", 0) { nav.sheet("When may it call?") { close -> var at by remember { mutableIntStateOf(if (p.call < 0) 480 else p.call) }; Quiet("Once a day, and only when something came back."); Box(Modifier.wide().fillMaxWidth().height(230.dp).background(skyOf(nav, at / 60.0)).clipToBounds()) { Dial(nav, at, Modifier.fillMaxSize()) { at = it } }; Btn("Call at ${clock(at)}", Modifier.fillMaxWidth(), Kind.MAIN) { allow(at); close() }; if (p.call >= 0) Btn("Never call", kind = Kind.TEXT) { nav.store.pref { copy(call = -1) }; Reminder.set(nav.app, -1); close() } } }
+            Set("sun", "Sky", SKY.find { it.first == p.sky }?.second, 1) { scope.launch { nav.choose("Sky", SKY.map { (v, l) -> Option(l, v, if (v == "night") "star" else if (v == "clock") "clock" else "sun", on = p.sky == v) })?.let { g -> nav.store.pref { copy(sky = g) } } } }
+            Set("today", "How many a day", if (p.limit > 0) "At most ${p.limit}" else "All of them", 2) { scope.launch { nav.choose("How many may come back in a day?", listOf(3, 7, 12, 20, 0).map { n -> Option(if (n > 0) "At most $n" else "All of them", n, "today", on = p.limit == n) })?.let { g -> nav.store.pref { copy(limit = g) } } } }
+            Set("sound", "Sounds", "Paper, wings and a few soft notes", 3, p.sound) { nav.store.pref { copy(sound = !sound) }; nav.play("clear") }
+            Set("spark", "Less movement", "Pages change at once, birds hold still", 4, p.still) { nav.store.pref { copy(still = !still) } }
+            Set("page", "Keep the text of pages", "So they can be read without a connection, or when they are gone", 5, p.copies) { nav.store.pref { copy(copies = !copies) } } } }
+        piece("lib", 22.dp, 8.dp) { Section("Your library") }
+        item("libs") { Column { val gone = lib.trash.size
+            Set("down", "Bring things along", "Bookmarks, Pocket, Raindrop, a list of links or a Revisitly file", 0) { runCatching { bring.launch(arrayOf("*/*")) } }
+            Set("up", "Take everything with you", "One archive with everything: your files, your notes, and a page any browser opens", 1) { runCatching { out.launch("revisitly-${LocalDate.now()}.zip") } }
+            Set("trash", "Recently deleted", if (gone > 0) count(gone, "thing") + ", kept for 30 days" else "Empty", 2) { nav.sheet("Recently deleted") { Bin(nav) } } } }
+        piece("about", 22.dp, 8.dp) { Section("About") }
+        item("abouts") { Column { fun web(u: String) = nav.activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u))); Set("star", "What Revisitly is", "And the same library in a browser", 0) { web(HOME) }; Set("eye", "Privacy", "No server, no ads, no counting", 1) { web(HOME + "privacy.html") }
+            Set("close", "Remove everything", "From this phone" + if (sync.on) " and from your Drive" else "", 2, bad = true) { scope.launch { if (nav.choose("Remove everything?", listOf(Option("Yes, remove it all", 1, "trash", "This cannot be undone. Take everything with you first if you may want it.", bad = true))) == null) return@launch; if (sync.on && !sync.forget(nav.activity)) { nav.say("Google was not reached, so nothing was removed. Try again."); return@launch }; nav.store.wipe(); nav.go("today") } } } }
+    }
+}
+const val HOME = "https://vikramma27.github.io/revisitly/"
+@Composable private fun Bin(nav: Desk) { val l = nav.store.lib.trash.take(200); if (l.isEmpty()) Quiet("Nothing here. Deleted things stay for 30 days.") else Column(Modifier.wide()) { l.forEachIndexed { k, i -> Row(Modifier.fillMaxWidth().fold(k, look.night).padding(horizontal = 24.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { T(nameOf(i), weight = 600, lines = 2, height = 1.28f); Small("deleted " + ago(i.del)) }; Btn("Bring back") { val t = nav.store.topic(i.topic)?.id ?: nav.store.lib.shownTopics.firstOrNull()?.id ?: nav.store.addTopic("Brought back").id; nav.store.edit(i.id) { copy(del = 0, topic = t) }; nav.say("It is back.") } } } } }
+
+/** Asks whether it may call, once, and sets the hour. */
+@Composable fun rememberCall(desk: Desk, done: () -> Unit = {}): (Int) -> Unit { var at by remember { mutableIntStateOf(-1) }; fun set(ok: Boolean) { if (ok) { desk.store.pref { copy(call = at) }; Reminder.set(desk.app, at) } else desk.say("Revisitly may not call. You can allow it in the settings of the phone."); done() }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { set(it) }; return { n -> at = n; if (Reminder.allowed(desk.app)) set(true) else ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) } }
+/** The sky of an hour, as a gradient. */
+@Composable private fun skyOf(nav: Desk, hour: Double): Brush = remember((hour * 4).roundToInt()) { val s = nav.app.files.sky.at(hour); Brush.verticalGradient(listOf("zenith", "mid", "horizon", "haze").map { Color(android.graphics.Color.parseColor(hex(s[it]))) }) }
+/** The hour is chosen by moving the sun along its arc, from five in the morning to eleven at night, by quarters. */
+@Composable fun Dial(desk: Desk, at: Int, modifier: Modifier = Modifier, set: (Int) -> Unit) { val now by rememberUpdatedState(set); val was by rememberUpdatedState(at); val dark = isDark(desk, at / 60.0); val ink = if (dark) Color(0xFFF7FBF9) else Color(0xFF10211F)
+    Box(modifier.semantics(mergeDescendants = true) { contentDescription = "Hour of the call"; stateDescription = clock(at); progressBarRangeInfo = ProgressBarRangeInfo(at.toFloat(), 300f..1380f, 71); setProgress { v -> now((v / 15).roundToInt() * 15); true } }.pointerInput(Unit) { awaitEachGesture { val d = awaitFirstDown(); fun go(x: Float) { val m = ((300 + ((x / size.width - .08f) / .84f).coerceIn(0f, 1f) * 1080) / 15).roundToInt() * 15; if (m != was) { now(m); desk.feel() } }; go(d.position.x); drag(d.id) { go(it.position.x); it.consume() } } }) {
+        Canvas(Modifier.fillMaxSize()) { fun spot(m: Float): Offset { val u = (m - 300) / 1080; return Offset(size.width * (.08f + .84f * u), size.height * (.86f - .62f * sin(PI * u).toFloat())) }; val path = Path(); for (k in 0..48) spot(300 + k * 22.5f).let { if (k == 0) path.moveTo(it.x, it.y) else path.lineTo(it.x, it.y) }; drawPath(path, ink.copy(alpha = .55f), style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 6.dp.toPx()))))
+            val c = spot(at.toFloat()); val r = 25.dp.toPx(); fun star(k: Float) = Path().apply { for (n in 0..8) { val a = PI * 2 * n / 9 + at / 240.0; val x = c.x + (cos(a) * r * k).toFloat(); val y = c.y + (sin(a) * r * k).toFloat(); if (n == 0) moveTo(x, y) else lineTo(x, y) }; close() }; val lit = if (at >= 1200 || at < 330) Color(0xFFF7F3E4) else Color(0xFFFFD98A); drawPath(star(1f), lit); drawPath(star(.62f), Color.White.copy(alpha = .5f)) }
+        T(clock(at), Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp), 52f, 620, ink, cut = true) } }
+private fun isDark(desk: Desk, h: Double): Boolean { val c = desk.app.files.sky.at(h)["mid"]; return .2126 * c[0] + .7152 * c[1] + .0722 * c[2] < .55 }
+
+// ---------- everything in one archive, and back
+private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+/** The library, the files as they were, and a plain page that any browser shows. Written straight into the file: nothing is held in memory. */
+suspend fun Desk.pack(to: Uri) { say("Packing …"); val lib = store.lib; val ok = withContext(Dispatchers.IO) { runCatching { ZipOutputStream(activity.contentResolver.openOutputStream(to, "w")!!.buffered(1 shl 16)).use { z -> val names = HashMap<String, String>(); fun put(n: String, f: () -> InputStream) { z.putNextEntry(ZipEntry(n)); f().use { it.copyTo(z) }; z.closeEntry() }
+        put("library.json") { "{\"app\":\"revisitly\",\"made\":\"${Instant.now()}\",\"library\":${lib.write()}}".byteInputStream() }
+        for (i in lib.shown) if (i.kind == "file") { val f = store.thing(i.id); if (f.exists()) { val n = "files/${i.id}/${i.file.replace(Regex("[\\\\/:*?\"<>|]"), "_")}"; names[i.id] = n; put(n) { f.inputStream() } } } else if (i.kind == "link") { val f = store.page(i.id); if (f.exists() && f.length() > 0) { val n = "pages/${i.id}.txt"; names[i.id] = n; put(n) { (i.title + "\n" + i.url + "\n\n" + f.readText()).byteInputStream() } } }
+        val page = StringBuilder("<!doctype html><meta charset=\"utf-8\"><title>My library</title><style>body{font:17px/1.5 system-ui;max-width:44rem;margin:3rem auto;padding:0 1rem;color:#10211F}h2{margin-top:2.4rem}li{margin:.7rem 0}small{color:#475855}</style><h1>My library</h1><p>Taken from Revisitly on ${esc(dateOf(System.currentTimeMillis()))}.</p>")
+        for (t in lib.shownTopics + null) { val its = lib.shown.filter { if (t != null) it.topic == t.id else store.topic(it.topic) == null }; if (its.isEmpty()) continue; page.append("<h2>${esc(t?.name ?: "Without a topic")}</h2><ul>"); for (i in its) { val n = names[i.id]; page.append("<li>").append(if (i.url.isNotEmpty()) "<a href=\"${esc(i.url)}\">${esc(i.title)}</a>" else if (n != null) "<a href=\"${esc(n)}\">${esc(i.title)}</a>" else "<b>${esc(i.title)}</b>"); if (i.kind == "link" && n != null) page.append(" <a href=\"${esc(n)}\">(kept text)</a>"); if (i.note.isNotEmpty()) page.append("<br>${esc(i.note)}"); if (i.ask.isNotEmpty()) page.append("<br><small>${esc(i.ask)} ${esc(i.answer)}</small>"); page.append("</li>") }; page.append("</ul>") }
+        put("library.html") { page.toString().byteInputStream() } } }.isSuccess }; say(if (ok) "Everything is in that file now." else "The file could not be written.") }
+
+suspend fun Desk.bring(from: Uri) { val before = store.lib; val f = File(drafts(), "bring"); try {
+    val name = store.nameOf(from); var got = Importer.Found(); var zip: Zip? = null
+    val ok = withContext(Dispatchers.IO) { runCatching { activity.contentResolver.openInputStream(from)!!.use { i -> f.outputStream().use { i.copyTo(it) } }; val two = f.inputStream().use { it.readNBytes(2) }.decodeToString()
+        if (two == "PK") { val z = Zip(java.io.RandomAccessFile(f, "r").use { r -> r.channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, r.length()) }); zip = z; val j = z.names.find { Regex("(^|/)library\\.json$").containsMatchIn(it) }; val other = z.names.filter { Regex("\\.(html?|csv|json|txt)$", RegexOption.IGNORE_CASE).containsMatchIn(it) && !it.endsWith("library.html") }; got = if (j != null) Importer.parse(z.text(j)) else Importer.Found(links = other.flatMap { Importer.parse(z.text(it)).links }) }
+        else { require(f.length() < 60_000_000) { "That file is too large." }; got = Importer.parse(f.readText()) } }.onFailure { e -> withContext(Dispatchers.Main) { say(e.message ?: "“$name” could not be opened.") } }.isSuccess }; if (!ok) return
+    val l = got.library; if (l != null) { store.set(merge(store.lib, l).tidy()); zip?.let { z -> withContext(Dispatchers.IO) { for (n in z.names) { val m = Regex("(?:^|/)files/([^/]+)/([^/]+)$").find(n) ?: continue; val i = l.items[m.groupValues[1]] ?: continue; if (!store.thing(i.id).exists()) runCatching { z.bytes(n)?.let { store.thing(i.id).writeBytes(it) } }; withContext(Dispatchers.Main) { looks.forget(i.id) } } } }; say("${count(l.shown.size, "thing")} joined with your library.") { store.set(before) } }
+    else if (got.links.isEmpty()) say("No links were found in that file.") else { val r = Importer.add(store.lib, got.links); if (r.added == 0) { say("You already have all of these."); return }; store.set(r.library); say("${count(r.added, "link")} brought along" + (if (r.skipped > 0) ", ${r.skipped} you already had" else "") + ". They return a few a day.") { store.set(before) } }
+} finally { withContext(Dispatchers.IO) { f.delete() } } }

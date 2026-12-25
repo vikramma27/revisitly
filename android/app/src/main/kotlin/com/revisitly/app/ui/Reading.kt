@@ -14,7 +14,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -64,7 +63,7 @@ fun openLabel(i: Item): String = when (Kinds.sort(i)) { "video" -> "Watch it"; "
 fun whereName(w: String): String = when (w.firstOrNull()) { 't' -> Kinds.clockOf(w.drop(1).toDoubleOrNull() ?: 0.0); 'p' -> "Page " + w.drop(1); 'c' -> w.drop(1).split(':').let { "Cell " + Unpack.colName(it.getOrNull(2)?.toIntOrNull() ?: 0) + ((it.getOrNull(1)?.toIntOrNull() ?: 0) + 1) }; else -> "Place" }
 /** Outside of the app: the page in the browser, a file in the app that belongs to it. */
 fun Desk.outside(i: Item) { val a = activity; if (i.kind == "link" && i.opened == 0L) store.edit(i.id) { copy(opened = System.currentTimeMillis()) }
-    runCatching { if (i.url.isNotEmpty()) CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(a, Uri.parse(i.url)) else { val f = File(File(a.cacheDir, "share").apply { mkdirs() }, i.file.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifEmpty { "file" }); store.thing(i.id).copyTo(f, true); val u = FileProvider.getUriForFile(a, a.packageName + ".files", f); a.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(u, a.contentResolver.getType(u)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), i.title)) } }.onFailure { say(if (i.url.isNotEmpty()) "There is no app that can open this address." else "There is no app that can open this file.") } }
+    runCatching { if (i.url.isNotEmpty()) a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(i.url)).putExtras(android.os.Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null); putInt("android.support.customtabs.extra.TITLE_VISIBILITY", 1) })) else { val f = File(File(a.cacheDir, "share").apply { mkdirs() }, i.file.replace(Regex("[\\\\/:*?\"<>|]"), "_").ifEmpty { "file" }); store.thing(i.id).copyTo(f, true); val u = FileProvider.getUriForFile(a, a.packageName + ".files", f); a.startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW).setDataAndType(u, a.contentResolver.getType(u)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), i.title)) } }.onFailure { say(if (i.url.isNotEmpty()) "There is no app that can open this address." else "There is no app that can open this file.") } }
 fun Desk.mark(id: String, where: String, words: String = "") { store.edit(id) { copy(marks = marks + Mark(System.currentTimeMillis(), where, words.take(200))) }; feel(); play("tap"); say("Marked: ${whereName(where)}.") }
 
 /** The marks somebody made in a thing: a tap leads back to the place. */
