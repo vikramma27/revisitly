@@ -105,7 +105,7 @@ object Cover {
     /** Paints the cover of thing [i] into a square of [s]. [known]: what is known about it, [img]: its picture, [paper]: 0 to 7, [through]: real holes. [bare]: its title stands beside it, so the cover does not say it again. [least]: how small letters may get (part of the size). */
     fun paint(c: Canvas, s: Double, i: Item, known: Known?, img: Bitmap?, paper: Int, through: Boolean = false, bare: Boolean = false, least: Double = 0.0) = with(Pen(c)) { within {
         val L = known ?: Known.NONE; val kind = Kinds.sort(i).let { if (L.pages > 0 && it == "page") "pdf" else it }; val dye = SHEET[paper and 7]; val deep = tint(dye, INK, .16); val pale = tint(dye, WHITE, .24); val title = i.title.ifBlank { i.note.ifBlank { L.title.ifBlank { Words.site(i.url).ifBlank { i.file } } } }.trim(); val m = s * .085
-        c.clipRect(0f, 0f, s.toFloat(), s.toFloat()); box(0.0, 0.0, s, s, dye); fun low(z: Double) = max(z, least) * s; if (img == null && kind != "thought") creases(s, i)
+        c.clipRect(0f, 0f, s.toFloat(), s.toFloat()); box(0.0, 0.0, s, s, dye); fun low(z: Double): Double { return max(z, least) * s }; if (img == null && kind != "thought") creases(s, i)
         fun giant(t: String, z: Double) { if (bare) { font(760, s * (if (t == "“") 1.5 else .86), deep); say(t, (s - wide(t)) / 2, s * (if (t == "“") 1.24 else .8)) } else { font(760, s * z, deep); say(t, s * 1.04 - wide(t), s * 1.03) } }
         fun foot(t: String) { if (bare && s < 300) return; font(600, s * .052, INK); say(t, m, s - m, s - 2 * m) }
         when {
