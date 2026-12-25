@@ -35,6 +35,9 @@ jobs:
           # The width of a usual phone (384 dp) with fewer pixels: this machine has no graphics chip.
           f="$ANDROID_AVD_HOME/$AVD.avd/config.ini"; sed -i -E '/^(hw\.lcd\.(width|height|density)|skin\.(name|path)|disk\.dataPartition\.size|hw\.keyboard|showDeviceFrame)=/d' "$f"
           printf '%s\n' hw.lcd.width=720 hw.lcd.height=1560 hw.lcd.density=300 skin.name=720x1560 skin.path=720x1560 disk.dataPartition.size=${{ (matrix.part == 'mind' || matrix.part == 'brain') && '12G' || '4G' }} hw.keyboard=yes showDeviceFrame=no >> "$f"
+      # The phone's graphics are calculated in software. The usual way (swiftshader_indirect) falls over in most runs where the sheet "When may it call?" fills its small sky:
+      # the emulator itself ends with a segmentation fault in code that SwiftShader wrote on the spot, on AMD and on Intel machines; the app is not to blame. The part "daily" opens that sheet,
+      # so it draws by way of ANGLE (swangle_indirect). To see the fault again: parts ["call-gdb"], and ["call-angle"] for the other way.
       - name: Pictures
         run: if [ "$PART" = world ]; then python3 tools/device/pictures.py "apps/$FILE" pictures; else python3 tools/device/screens.py "apps/$FILE" pictures "$PART"; fi
         env: { PART: "${{ matrix.part }}", FILE: "${{ inputs.file || 'bench.apk' }}", APP: "${{ inputs.id }}", MEMORY: "${{ matrix.part == 'brain' && '9216' || matrix.part == 'mind' && '6144' || '4096' }}", GPU: "${{ (contains(matrix.part, 'angle') || matrix.part == 'daily') && 'swangle_indirect' || 'swiftshader_indirect' }}" }

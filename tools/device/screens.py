@@ -291,7 +291,7 @@ def answer(words, act, name, most=8):
     end = time.time() + most
     while time.time() < end:
         nodes = tree(); a = find(words, nodes); b = next((e for e in nodes if act in (e.get('text'), e.get('content-desc'))), None)
-        if a and b: x, y, X, Y = box(b); photo(name); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); return True
+        if a and b: x, y, X, Y = box(b); sh(f'screencap -p /data/local/tmp/said.png; input tap {(x + X) // 2} {(y + Y) // 2}'); adb('pull', '/data/local/tmp/said.png', OUT + name + '.png', ok=False); print(name, flush=True); return True # in one go: a picture that is carried over first costs the finger a second
         time.sleep(.4)
     shot(name); return False
 def reason(words):
