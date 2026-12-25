@@ -28,13 +28,13 @@ class MainActivity : ComponentActivity() {
         world = World(app.files.sky); val front = FrontView(this); view = WorldView(this, world, app.files, front); nav = Nav(app, this, world)
         view.printer = Printer { id, size, long, ready -> app.scope.launch { ready(Demo.print(id, size, long) ?: app.looks.print(id, size, long, app.night)) } }; app.looks.onLook = { world.forget(it) }
         setContentView(FrameLayout(this).apply { addView(view); addView(ComposeView(context).apply { setContent { Shell(nav) } }); addView(front) })
-        lifecycleScope.launch { snapshotFlow { if (world.covered || nav.reading != null) !app.night else !app.onDark }.collect { WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = it } }
+        lifecycleScope.launch { snapshotFlow { !onDark() }.collect { WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = it } }
         lifecycleScope.launch { snapshotFlow { app.night }.collect { WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !it } }
         world.setHour(app.hour, true); world.go("today", true); if (savedInstanceState == null) handle(intent); app.settle()
     }
     /** Dark signs in the system's bars on a bright picture, bright ones on a dark one. The system asks again whenever the window changes. */
     private fun bars() = enableEdgeToEdge(SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { onDark() }, SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { app.night })
-    private fun onDark() = if (::nav.isInitialized && (world.covered || nav.reading != null)) app.night else app.onDark
+    private fun onDark() = if (::nav.isInitialized && (world.covered || nav.reading != null)) app.night || inTheDark(nav.reading?.let { app.store.item(it.id) }) else app.onDark
     override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); window.decorView.post { bars() } }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
     /** From the reminder, the widget and the shortcuts. */

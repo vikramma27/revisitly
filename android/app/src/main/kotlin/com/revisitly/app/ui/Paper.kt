@@ -38,6 +38,9 @@ import com.revisitly.app.R
 @Immutable data class Look(val paper: Color, val well: Color, val press: Color, val ink: Color, val ink2: Color, val ink3: Color, val line: Color, val onInk: Color, val good: Color, val bad: Color, val over: Color, val onOver: Color, val night: Float) { val crease get() = lerp(Color(0xFFBFCBC6), Color(0xFF37585F), night); val lit get() = lerp(Color.White, Color(0xFF17343A), night); val lamp get() = night > .5f }
 private val DAY = Look(Color(0xFFFCFCFA), Color(0xFFEFF2EE), Color(0xFFE4E9E4), Color(0xFF10211F), Color(0xFF475855), Color(0xFF61706C), Color(0xFFDCE3DE), Color(0xFFFCFCFA), Color(0xFF1E6B4A), Color(0xFFB3301A), Color(0xFF10211F), Color(0xFFFCFCFA), 0f)
 private val NIGHT = Look(Color(0xFF0F252A), Color(0xFF18343A), Color(0xFF214249), Color(0xFFEDF5F2), Color(0xFFB7C8C4), Color(0xFF93A8A3), Color(0xFF27454C), Color(0xFF0B1D21), Color(0xFF7FD3A8), Color(0xFFFF9481), Color(0xFFF1F7F4), Color(0xFF10211F), 1f)
+/** Where a video or a recording plays, the room is dark. */
+val CINEMA = NIGHT.copy(paper = Color(0xFF071317), well = Color(0xFF10262B))
+fun inTheDark(i: com.revisitly.app.core.Item?) = i != null && com.revisitly.app.core.Kinds.sort(i).let { it == "video" || it == "audio" }
 fun lookAt(k: Float): Look { if (k <= 0f) return DAY; if (k >= 1f) return NIGHT; val a = DAY; val b = NIGHT; fun m(x: Color, y: Color) = lerp(x, y, k)
     return Look(m(a.paper, b.paper), m(a.well, b.well), m(a.press, b.press), m(a.ink, b.ink), m(a.ink2, b.ink2), m(a.ink3, b.ink3), m(a.line, b.line), m(a.onInk, b.onInk), m(a.good, b.good), m(a.bad, b.bad), m(a.over, b.over), m(a.onOver, b.onOver), k) }
 val LocalLook = compositionLocalOf { DAY }

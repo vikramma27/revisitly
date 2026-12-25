@@ -32,6 +32,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -71,7 +72,8 @@ fun Desk.mark(id: String, where: String, words: String = "") { store.edit(id) { 
     Round("close", "Remove this mark", color = look.ink2) { desk.store.edit(i.id) { copy(marks = marks.map { if (it.at == m.at) it.copy(gone = true) else it }) }; desk.say("The mark is gone.") { desk.store.edit(i.id) { copy(marks = marks.filter { it.at != m.at } + m.copy(at = System.currentTimeMillis())) } } } } } } }
 
 /** The page rises over everything and unfolds. The world behind it stops. */
-@Composable fun Reader(desk: Desk, r: Reading) {
+@Composable fun Reader(desk: Desk, r: Reading) { if (inTheDark(desk.store.item(r.id))) CompositionLocalProvider(LocalLook provides CINEMA) { Opened(desk, r) } else Opened(desk, r) }
+@Composable private fun Opened(desk: Desk, r: Reading) {
     val i = desk.store.item(r.id); if (i == null) { LaunchedEffect(Unit) { desk.reading = null }; return }
     val up = remember { Animatable(if (desk.still) 1f else 0f) }; val scope = rememberCoroutineScope(); val l = look; val kind = Kinds.sort(i); var going by remember { mutableStateOf(false) }; val leave = { if (!going) { going = true; desk.covered(false); scope.launch { up.animateTo(0f, tween(if (desk.still) 1 else 240, easing = FastOutLinearInEasing)); desk.reading = null } } }
     LaunchedEffect(Unit) { up.animateTo(1f, tween(if (desk.still) 1 else 420, easing = OUT)); desk.covered(true) }; BackHandler { leave() }
@@ -81,7 +83,7 @@ fun Desk.mark(id: String, where: String, words: String = "") { store.edit(id) { 
             tools.contents?.let { Round("list", "Contents", onClick = it) }; tools.aloud?.let { Round(if (tools.speaking) "stop" else "sound", if (tools.speaking) "Stop reading aloud" else "Read aloud", onClick = it) }; tools.mark?.let { Round("mark", "Mark this place", onClick = it) }; if (i.kind != "note") Round("out", if (i.url.isNotEmpty()) "Open in the browser" else "Open in another app") { desk.outside(i) } }
         Box(Modifier.weight(1f).fillMaxWidth()) { when {
             kind == "thought" -> Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 26.dp, vertical = 48.dp)) { H(i.title + if (i.note.isNotEmpty() && i.note != i.title) "\n\n" + i.note else "", size = 40f) }
-            kind == "video" || kind == "audio" -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) { val p = rememberPlayer(desk, i, r.where.removePrefix("t").toDoubleOrNull()); Player(desk, i, p); Column(Modifier.padding(24.dp)) { Marks(desk, i) { p.seek(it.drop(1).toDoubleOrNull() ?: 0.0) } }; SideEffect { tools.mark = if (p.timed) ({ desk.mark(i.id, "t" + p.now().toInt()) }) else null } }
+            kind == "video" || kind == "audio" -> { val glow = SHEETS[desk.paperOf(i) and 7]; Column(Modifier.fillMaxSize().drawBehind { drawRect(Brush.radialGradient(listOf(glow.copy(alpha = .34f), Color.Transparent), Offset(size.width / 2, size.height * .42f), size.height * .5f)) }.verticalScroll(rememberScrollState()), Arrangement.Center) { val p = rememberPlayer(desk, i, r.where.removePrefix("t").toDoubleOrNull()); Player(desk, i, p); Column(Modifier.padding(24.dp)) { Marks(desk, i) { p.seek(it.drop(1).toDoubleOrNull() ?: 0.0) } }; SideEffect { tools.mark = if (p.timed) ({ desk.mark(i.id, "t" + p.now().toInt()) }) else null } } }
             kind == "picture" && i.kind == "file" -> Zoom(desk, i)
             kind == "pdf" && i.kind == "file" -> Pages(desk, i, r.where, tools)
             i.kind == "file" -> FileView(desk, i, r.where, tools)

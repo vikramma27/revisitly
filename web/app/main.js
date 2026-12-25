@@ -7,7 +7,7 @@ import { library, topic } from './library.js';
 import { item } from './item.js';
 import { search } from './search.js';
 import { you } from './you.js';
-import { start } from './start.js';
+import { start, brought } from './start.js';
 import { catchIt, catchFromAddress } from './catch.js';
 import { visiting } from './visit.js';
 import { reading } from './viewer.js';
@@ -54,7 +54,7 @@ async function begin() {
   addEventListener('paste', e => { if (e.target.closest?.('input,textarea') || !store.prefs.started || topSheet() || reading() || visiting()) return; const f = [...e.clipboardData.files]; if (f.length) return catchIt({ all: f }); const t = e.clipboardData.getData('text'); if (t.trim()) catchIt({ text: t }); });
   // Anything can be dropped onto the page: files, pictures, links from another window.
   const drag = on => document.body.classList.toggle('dropping', on); addEventListener('dragover', e => { if (!store.prefs.started || visiting()) return; e.preventDefault(); drag(true); }); addEventListener('dragleave', e => { if (!e.relatedTarget) drag(false); }); addEventListener('drop', e => { e.preventDefault(); drag(false); if (!store.prefs.started || visiting()) return; const f = [...e.dataTransfer.files], t = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text'); closeSheets(); if (f.length) catchIt({ all: f }); else if (t.trim()) catchIt({ text: t.trim() }); });
-  if (store.broken) say(store.broken); if (plan && store.prefs.started) catchIt(plan);
+  if (store.broken) say(store.broken); if (store.prefs.started) { const given = plan ?? (t => t && { text: t })(brought()); if (given) catchIt(given); }
   autoSync(); if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.setAppBadge && setTimeout(() => badge(), 1500); window.ready = true;
 }

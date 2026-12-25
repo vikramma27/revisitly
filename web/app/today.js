@@ -15,7 +15,7 @@ let more = 0, moreOn = '', time = 0;
 export const dueNow = () => { const d = new Date().toDateString(); if (moreOn !== d) { moreOn = d; more = 0; time = 0; } return due(store.lib, Date.now(), zone(), store.prefs.limit ? store.prefs.limit + more : 0); };
 const NUM = ['Nothing', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 export const dye = i => 'p' + (store.lib.topics[i.topic]?.paper ?? 7);
-export function why(i) { const m = stateOf(i, untilOf(store.lib, i)); if (i.returnAt && !m.visits && (i.t.returnAt ?? 0) > 0) return i.opened || i.kind === 'note' ? 'you asked for it today' : 'not opened yet'; if (!m.visits) return i.kind !== 'note' && !i.opened ? 'saved ' + ago(i.at) + ', not opened yet' : 'saved ' + ago(i.at); return 'last seen ' + ago(m.last); }
+export function why(i) { const m = stateOf(i, untilOf(store.lib, i)); if (i.returnAt && !m.visits && (i.t.returnAt ?? 0) > 0) return i.opened || i.kind === 'note' ? 'you asked for it today' : 'not opened yet'; if (!m.visits) return i.kind !== 'note' && !i.opened ? 'not opened yet' : 'saved ' + ago(i.at); return 'last seen ' + ago(m.last); }
 export const nameOf = i => i.title || i.note.slice(0, 90) || site(i.url) || i.file;
 /** One thing in a list: a pleat of paper with its cover. */
 export const row = (i, { go }, text, alone) => el('li', null, el('a.row', { href: '#/item/' + i.id, class: dye(i), onclick: e => { e.preventDefault(); go('item/' + i.id); } }, cover(i, 68, { bare: true }), el('span.what', null, el('b', null, nameOf(i)), el('small', null, [!alone && store.lib.topics[i.topic]?.name, text ?? why(i)].filter(Boolean).join(' · ')))));

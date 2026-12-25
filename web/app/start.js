@@ -16,6 +16,9 @@ const wave = Array.from({ length: 48 }, (_, k) => 60 + 150 * Math.abs(Math.sin(k
 /** Nine things as anybody saves them. Only their covers exist. */
 const THINGS = [['link', { url: 'https://youtu.be/xxxxxxxxxxx', title: 'How to fold a crane' }, { secs: 754 }, 0], ['file', { file: 'budget.xlsx', title: 'Budget' }, { grid: { rows: [['Month', 'Rent', 'Food'], ['January', '840', '312'], ['February', '840', '298'], ['March', '855', '340'], ['April', '855', '305'], ['May', '855', '321'], ['June', '855', '290'], ['July', '870', '333']] } }, 3], ['note', { title: 'Water the lemon tree less in winter' }, {}, 1], ['file', { file: 'manual.pdf', title: 'The manual' }, { pages: 24, lines: ['Before you begin, read all of it once.', 'Keep it near the machine, not in a drawer.', 'Most trouble starts with a dry bearing.', 'Listen: a good machine has one voice.'] }, 4], ['file', { file: 'voice.m4a', title: 'Grandmother explains the dough' }, { secs: 212, wave }, 5], ['file', { file: 'hills.jpg', title: 'Hills' }, {}, 2], ['link', { url: 'https://example.org', title: 'Why we forget, and what to do about it' }, {}, 6], ['file', { file: 'talk.pptx', title: 'Ten minutes on tides' }, { ratio: 1.5 }, 7], ['note', { title: 'Ser is what it is. Estar is how it is now.' }, {}, 0]];
 
+/** What was written on the front page. It is taken once. */
+export function brought() { try { const t = sessionStorage.getItem('revisitly-first'); sessionStorage.removeItem('revisitly-first'); return t?.trim().slice(0, 4000) ?? ''; } catch { return ''; } }
+
 export function start(_, nav) {
   const node = el('main'), box = el('div.scene'); let id = null, left = false, act = 0, T = 0, skip = null; node.append(box); hold(true); light(3.4, true);
   const demo = world.none ? [] : THINGS.map(([kind, o, L, paper], k) => ({ id: 'demo' + k, paper, L, i: makeItem({ id: 'demo' + k, kind, ...o }) })), byId = new Map(demo.map(d => [d.id, d]));
@@ -50,9 +53,14 @@ export function start(_, nav) {
     const r = page.getBoundingClientRect(); box.classList.add('flying'); page.style.visibility = 'hidden'; const fly = world.fold({ x: r.x, y: r.y, w: r.width, h: Math.max(r.height, r.width * 1.2) }, id, { how: 'soar', onstep: k => { if (k >= 0 && k < 5) play('crease'); if (k === 6) play('wings'); } });
     await Promise.race([fly, wait(2600)]); await wait(250); play('clear'); world.go('start', { speed: 1.2 }); box.classList.remove('flying'); await show(line(el('span', null, 'It will be back ', el('em', null, 'tomorrow.'))), el('p.lead', null, 'Then you say how well you remembered. The better you did, the farther it may fly: over the next ridge, to next week, next month, next season.'), button('Good', three, { kind: 'main' }));
   }
+  /** Somebody wrote the first thing on the front page: it is folded already and only has to land. */
+  async function arrive(text) {
+    left = false; act = 2; light(6.7, true); if (!world.none) world.go('start', { now: true }); const t = store.addTopic('My first topic', 0), i = await keep({ text, topic: t.id }); id = i.id; if (!world.none) { world.setBirds([{ id, paper: 0, group: 0, presence: 1 }]); world.flash(0); }
+    await show(line(el('span', null, 'It will be back ', el('em', null, 'tomorrow.'))), el('p.lead', null, 'Then you say how well you remembered. The better you did, the farther it may fly: over the next ridge, to next week, next month, next season.'), button('Good', three, { kind: 'main' }));
+  }
   async function three() {
     const can = await sync.load(); if (!can) return end();
     await show(line(el('span', null, 'One library on ', el('em', null, 'all your devices?'))), el('p.lead', null, 'It is kept in a hidden folder of your own Google Drive. Nobody else can see it, we neither.'), button('Continue with Google', async () => { if (await sync.signIn()) end(); }, { kind: 'main' }), button('Only in this browser', end, { kind: 'text' }));
   }
-  one(); return { node, place: 'start', leave: () => { left = true; hold(false); if (!world.none) { world.actor = null; world.printer = (id, size, long) => print(id, size, long); } sameBirds(); } };
+  const given = brought(); given ? arrive(given) : one(); return { node, place: 'start', leave: () => { left = true; hold(false); if (!world.none) { world.actor = null; world.printer = (id, size, long) => print(id, size, long); } sameBirds(); } };
 }

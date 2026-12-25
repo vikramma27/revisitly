@@ -28,7 +28,7 @@ val RIDGE = listOf("tomorrow", "this week", "this month", "this season", "later"
 fun nameOf(i: Item) = i.title.ifBlank { i.note.take(90).ifBlank { Words.site(i.url).ifBlank { i.file } } }
 fun Desk.paperOf(i: Item) = store.lib.topics[i.topic]?.paper ?: 7
 fun Desk.daysTo(i: Item): Int = (Schedule.dayOf(stateOf(i, store.lib.untilOf(i)).due, Store.zone) - Schedule.dayOf(System.currentTimeMillis(), Store.zone)).toInt()
-fun Desk.why(i: Item): String { val m = stateOf(i, store.lib.untilOf(i)); return if (i.returnAt > 0 && m.visits == 0 && (i.t["returnAt"] ?: 0) > 0) (if (i.opened > 0 || i.kind == "note") "you asked for it today" else "not opened yet") else if (m.visits == 0) "saved " + ago(i.at) + if (i.kind != "note" && i.opened == 0L) ", not opened yet" else "" else "last seen " + ago(m.last) }
+fun Desk.why(i: Item): String { val m = stateOf(i, store.lib.untilOf(i)); return if (i.returnAt > 0 && m.visits == 0 && (i.t["returnAt"] ?: 0) > 0) (if (i.opened > 0 || i.kind == "note") "you asked for it today" else "not opened yet") else if (m.visits == 0) (if (i.kind != "note" && i.opened == 0L) "not opened yet" else "saved " + ago(i.at)) else "last seen " + ago(m.last) }
 fun Desk.state(i: Item): String { val n = daysTo(i); return (if (i.kind != "note" && i.opened == 0L) "not opened yet · " else "") + if (i.still) "kept, does not return" else if (n <= 0) "back today" else "returns " + inDays(n, System.currentTimeMillis() + n * Schedule.DAY) }
 /** How long it takes to look at it again: what was seen before needs a moment, what is new its whole length. */
 private fun minsOf(i: Item) = if (i.kind == "note" || i.opened > 0 || stateOf(i).visits > 0) 1 else if (i.mins > 0) i.mins else 3

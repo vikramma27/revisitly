@@ -34,6 +34,11 @@ def scroll(n=1):
     for _ in range(n): sh('input swipe 360 1150 360 420 420'); time.sleep(.5)
     time.sleep(.7)
 def write(text): sh('input text ' + "'" + text.replace(' ', '%s') + "'")
+def keys(text):
+    """Like a finger: on the letters of the keyboard on the screen (720 x 1560)."""
+    rows = {**{c: (40 + 71 * k, 1125) for k, c in enumerate('qwertyuiop')}, **{c: (75 + 71 * k, 1221) for k, c in enumerate('asdfghjkl')}, **{c: (145 + 71 * k, 1315) for k, c in enumerate('zxcvbnm')}, ' ': (394, 1412), '.': (572, 1412)}
+    for c in text: x, y = rows[c]; sh(f'input tap {x} {y}'); time.sleep(.12)
+def said(): return next((x.get('text', '') for x in tree() if 'EditText' in x.get('class', '')), None)
 def go(to, id='', pause=3.0): sh(f'am start -n {MAIN} --es go {to}' + (f' --es id {id}' if id else '')); time.sleep(pause)
 def memory(name): t = sh('dumpsys meminfo ' + APP); keep('memory-' + name + '.txt', t); m = re.search(r'TOTAL PSS:\s+(\d+)', t); g = re.search(r'Graphics:\s+(\d+)', t); note(f'memory {name}: {int(m[1]) // 1024 if m else "?"} MB, of it for pictures {int(g[1]) // 1024 if g else "?"} MB')
 def tidy(name):
@@ -77,7 +82,7 @@ def minute():
     note(f'first start: {start(0)} ms')
     for k in range(9): shot(f'opening-{k}'); time.sleep(.9)
     wait('Let one fly', 60); shot('opening-back'); tap('Let one fly'); time.sleep(1.6); shot('first-page'); e = next((x for x in tree() if 'EditText' in x.get('class', '')), None)
-    if e: x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(.8); write('A swift sleeps in the air'); time.sleep(.6); shot('first-page-written')
+    if e: x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(.8); time.sleep(1); keys('a swift sleeps in the air'); time.sleep(.8); shot('first-page-written'); got = said(); note(f'typed with a finger: {got}'); got == 'A swift sleeps in the air' or wrong.append(f'Typed "a swift sleeps in the air", the field says "{got}".')
     else: wrong.append('The first page has no field to write in.')
     tap('Fold it')
     for k in range(6): shot(f'first-fold-{k}')
@@ -108,11 +113,11 @@ def things():
     if e:
         x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(.8)
         for word, title in (('bellows', 'Notes about pipes'), ('PS-007', 'Loads on the supports'), ('Patience', 'A small book of birds'), ('three pages', 'The manual')):
-            write(word); time.sleep(2.2); ok = find(title) is not None; note(f'search "{word}" finds {title}: {ok}')
+            write(word); time.sleep(2.2); ok = wait(title, 8) is not None; got = said(); note(f'search "{word}" (the field says "{got}") finds {title}: {ok}')
+            if not ok: shot('search-missing-' + word.split('-')[0].replace(' ', '-'))
             if not ok: wrong.append(f'Searching for "{word}" does not find what is written inside "{title}".')
             if word == 'bellows': shot('search-inside')
-            for _ in range(len(word)): pass
-            sh('input keyevent ' + ' '.join(['67'] * len(word))); time.sleep(.6)
+            sh('input keyevent ' + ' '.join(['67'] * (len(got or word) + 1))); time.sleep(.6)
 def hands():
     seed(); start(8); go('save', pause=2.5); shot('save'); write('Salt slows the yeast'); time.sleep(1.2); shot('save-thought'); sh('input keyevent BACK'); time.sleep(1); shot('save-thought-all'); tap('3 days', need=False); tap('In 3 days', 2, need=False); time.sleep(.8); shot('save-three-days'); tap('Fold it and let it fly')
     for k in range(6): shot(f'save-fold-{k}')
@@ -129,6 +134,7 @@ def hands():
         if find('Back to today', nodes): break
         if find('Show the answer', nodes): tap('Show the answer')
         elif find('Unfold it', nodes): tap('Unfold it'); shot(f'visit-{n}-flap')
+        elif find('I know it', nodes): tap('I know it')
         elif find('Show it', nodes): tap('Show it')
         time.sleep(1.2); shot(f'visit-{n}-turned')
         if not tap(('Clear', 'Hazy', 'Forgotten')[n % 3], 8): break
