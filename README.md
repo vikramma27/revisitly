@@ -1,7 +1,7 @@
 <p align="center"><img src="web/icons/icon.svg" width="112" height="112" alt=""></p>
 <h1 align="center">Revisitly</h1>
 <p align="center"><b>Save what matters. Find it again when it matters.</b></p>
-<p align="center"><a href="https://vikramma27.github.io/revisitly/">Website</a> · <a href="https://vikramma27.github.io/revisitly/app/">Open it in the browser</a> · <a href="https://github.com/vikramma27/revisitly/releases/latest/download/revisitly.apk">Download for Android</a></p>
+<p align="center"><a href="https://vikramma27.github.io/revisitly/">Website</a> · <a href="https://vikramma27.github.io/revisitly/app/">Open it in the browser</a> · <a href="https://github.com/vikramma27/revisitly/releases/latest/download/revisitly.apk">Download for Android</a> · <a href="https://github.com/vikramma27/revisitly/releases/tag/videos">Videos</a></p>
 
 Links, videos, files and thoughts fold into paper birds. They fly off over the mountains and return just before you would forget them. The nearest ridge is tomorrow, the farthest is next year.
 
@@ -32,6 +32,7 @@ It is free, has no advertising, no tracking and no server of its own. [Privacy](
 | `web/world/` | The paper world: ridges, birds, light. One set of numbers and one shader for WebGL 2 and OpenGL ES 3. |
 | `android/` | The Android app in Kotlin and Compose. It draws the same world and follows the same rules. |
 | `tests/` | The rules as recorded answers that both versions must give, and a script that uses the web app as a person would. |
+| `promo/` | The videos for TikTok, Reels and Shorts, written in code like everything else: every picture is drawn and every sound calculated. What to write next to them: [promo/README.md](promo/README.md). |
 | `tools/device/` | Uses the Android app on GitHub's emulator, photographs every screen, and measures memory and work. |
 
 **Light on the phone.** While you read, the world behind the paper is not drawn. When nobody touches the screen, the birds sit down, and after a minute nothing is drawn at all. Every build is measured.
