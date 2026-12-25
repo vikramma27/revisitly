@@ -6,9 +6,10 @@ export const fold = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLo
 export const words = s => fold(s).match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? [];
 const strong = s => words(s).filter(w => w.length > 2 && !STOP.has(w) && !/^\d+$/.test(w));
 
+const FILE = /^(?!www\.|.*\.com\.)[^/]+\.(js|ts|jsx|tsx|css|html?|json|xml|csv|tsv|txt|md|pdf|docx?|xlsx?|pptx?|odt|ods|odp|epub|zip|rar|png|jpe?g|gif|webp|svg|heic|mp3|m4a|wav|ogg|mp4|mov|mkv|webm|exe|apk|py|java|kt|cpp|php|rb|sql|log|ini|yml|yaml)$/i; // a name of a file, not an address
 /** Any shared text: takes out the first address and what else was said. */
 export function shared(text) {
-  const m = (text ?? '').match(/https?:\/\/[^\s<>"]+/i) ?? (text ?? '').trim().match(/^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[^\s<>"]*)?$/i);
+  const bare = (text ?? '').trim(), m = (text ?? '').match(/https?:\/\/[^\s<>"]+/i) ?? (FILE.test(bare) ? null : bare.match(/^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/[^\s<>"]*)?$/i));
   if (!m) return { url: '', rest: (text ?? '').trim() };
   let raw = m[0]; const tail = raw.match(/[).,;:!?'\]]+$/); if (tail && !(raw.includes('(') && tail[0].startsWith(')'))) raw = raw.slice(0, -tail[0].length);
   return { url: cleanUrl(/^https?:/i.test(raw) ? raw : 'https://' + raw), rest: text.replace(m[0], ' ').replace(/\s+/g, ' ').replace(/^[\s\-–|:"“”]+|[\s\-–|:"“”]+$/g, '') };
@@ -16,8 +17,8 @@ export function shared(text) {
 export function cleanUrl(url) {
   try { const u = new URL(url.trim()); if (!/^https?:$/.test(u.protocol)) return ''; const keep = [...u.searchParams].filter(([k]) => !JUNK.test(k)); const q = keep.map(([k, v]) => encodeURIComponent(k) + (v ? '=' + encodeURIComponent(v) : '')).join('&'); return u.origin + u.pathname + (q ? '?' + q : '') + (u.hash.length > 1 && !/^#(:~:|xtor|utm)/.test(u.hash) ? u.hash : ''); } catch { return ''; }
 }
-/** Two addresses of the same page have the same key. */
-export const pageKey = url => { const v = videoId(url); return v ? 'yt:' + v : cleanUrl(url).replace(/^https?:\/\/(www\.|m\.|mobile\.)?/, '').replace(/#.*$/, '').replace(/\/$/, '').toLowerCase(); };
+/** Two addresses of the same page have the same key. Capitals in a path can mean another page, and so can what follows #/ or #!. */
+export const pageKey = url => { const v = videoId(url); return v ? 'yt:' + v : cleanUrl(url).replace(/^https?:\/\/(www\.|m\.|mobile\.)?/, '').replace(/#(?![!/]).*$/, '').replace(/\/$/, ''); };
 export const site = url => { try { return new URL(url).hostname.replace(/^(www|m|mobile)\./, ''); } catch { return ''; } };
 export function videoId(url) { const m = (url ?? '').match(/^https?:\/\/(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([\w-]{11})/); return m ? m[1] : ''; }
 export function titleFrom(url) {
@@ -42,14 +43,14 @@ export function questionFrom(note, title = '') {
   const key = keywords(note + ' ' + title, 12), inTitle = new Set(strong(title)); let best = null;
   for (const s of parts) { const ws = strong(s); const w = key.find(k => ws.includes(k) && !inTitle.has(k)) ?? key.find(k => ws.includes(k)); if (!w) continue; const score = ws.filter(x => key.includes(x)).length / Math.sqrt(ws.length); if (!best || score > best.score + 1e-9) best = { s, w, score }; }
   if (!best) return null; const found = best.s.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu).find(x => fold(x) === best.w);
-  return { ask: best.s.replace(found, '_____'), answer: found };
+  return { ask: best.s.replace(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu, x => fold(x) === best.w ? '_____' : x), answer: found }; // everywhere, or the sentence would give it away
 }
 
 const DULL = new Set('behind under over without within stay stays stayed keep keeps kept goes come comes take takes took put puts use used uses using need needs want wants very really always never often sometimes every different same thing things way ways until while also into onto upon there their they them these those which where whose'.split(' '));
 /** The word of a thought that is folded away when it comes back, another one each time: [from, to]. null: there is too little to ask about. */
 export function gap(text, turn = 0) {
   const all = [...text.matchAll(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu)].map((m, k) => ({ a: m.index, b: m.index + m[0].length, w: fold(m[0]), k })); if (all.length < 3) return null; const count = new Map(); for (const x of all) count.set(x.w, (count.get(x.w) ?? 0) + 1);
-  for (const x of all) x.v = (/^[0-9]+$/.test(x.w) ? 1.6 : x.w.length > 2 && !STOP.has(x.w) && !DULL.has(x.w) ? Math.min(x.w.length, 12) / 12 + .25 * x.k / all.length : 0) * (count.get(x.w) > 1 ? .3 : 1) * (x.a > 140 ? .2 : 1); // on a small sheet the end of a long thought may not be seen
+  for (const x of all) x.v = (/^[0-9]+$/.test(x.w) ? 1.6 : x.w.length > 2 && !STOP.has(x.w) && !DULL.has(x.w) ? Math.min(x.w.length, 12) / 12 + .25 * x.k / all.length : 0) * (count.get(x.w) > 1 ? 0 : 1) * (x.a > 140 ? .2 : 1); // a word that is there twice would give itself away; on a small sheet the end of a long thought may not be seen
   const good = all.filter(x => x.v > 0).sort((p, q) => q.v - p.v || p.k - q.k); if (!good.length) return null; const g = good[turn % Math.min(3, good.length)]; return [g.a, g.b];
 }
 function near(a, b, max) { // letters wrong, missing, too many or swapped

@@ -1,6 +1,7 @@
 // Small pieces of paper: making elements, signs, sheets, messages.
 import { el, icon, bird } from './dom.js';
 import { store } from './store.js';
+import { layer } from './layers.js';
 export { el, icon, bird };
 
 export const button = (label, onclick, { kind = 'plain', sign, ...more } = {}) => el('button.btn.' + kind, { type: 'button', onclick, ...more }, sign && icon(sign, 20), el('span', null, label));
@@ -12,18 +13,22 @@ export const round = (sign, label, onclick, more) => el('button.round', { type: 
 /** A message goes when the page changes, unless it was said just now. */
 let gone, told = 0; export const hush = () => { if (performance.now() - told < 700) return; clearTimeout(gone); document.getElementById('say').replaceChildren(); };
 export const unsay = () => { clearTimeout(gone); document.getElementById('say').replaceChildren(); };
-export function say(text, undo, label = 'Undo') {
-  const box = document.getElementById('say'); clearTimeout(gone); told = performance.now(); const m = el('div.said', null, el('span', null, text), undo && el('button', { type: 'button', onclick: () => { m.remove(); undo(); } }, label)); box.replaceChildren(m); gone = setTimeout(() => { m.classList.add('off'); setTimeout(() => m.remove(), 250); }, undo ? 6500 : 3600);
+export function say(text, undo, label = 'Undo', long) {
+  const box = document.getElementById('say'); clearTimeout(gone); told = performance.now(); const m = el('div.said', null, el('span', null, text), undo && el('button', { type: 'button', onclick: () => { m.remove(); undo(); } }, label)); box.replaceChildren(m); gone = setTimeout(() => { m.classList.add('off'); setTimeout(() => m.remove(), 250); }, long ? 14000 : undo ? 6500 : 3600);
 }
 
 // ---- sheets of paper that come up over the page
 let opened = [];
+const LIST = 'button,a[href],input,textarea,select,[tabindex]', nameFor = e => e.getAttribute('aria-label') ?? e.querySelector('b')?.textContent ?? e.textContent.trim();
+/** Remembers which control has the keyboard. After the page was drawn anew it gives the one that took its place. */
+export function marked(e, root = document) { if (!e || e === document.body || e === root) return () => null; const tag = e.tagName, name = nameFor(e), k = [...root.querySelectorAll(LIST)].indexOf(e); return () => { if (e.isConnected) return e; const l = [...root.querySelectorAll(LIST)]; return l.find(x => x.tagName === tag && nameFor(x) === name) ?? (l[k]?.tagName === tag ? l[k] : null); }; }
+
 export function sheet(title, build, { wide, onclose } = {}) {
-  const before = document.activeElement; let done = false;
-  const close = result => { if (done) return; done = true; opened = opened.filter(o => o !== me); veil.classList.add('off'); setTimeout(() => veil.remove(), 260); document.body.classList.toggle('under', opened.length > 0); before?.focus?.({ preventScroll: true }); onclose?.(result); };
+  const before = marked(document.activeElement); let done = false;
+  const close = result => { if (done) return; done = true; off(); opened = opened.filter(o => o !== me); veil.classList.add('off'); setTimeout(() => veil.remove(), 260); document.body.classList.toggle('under', opened.length > 0); (before() ?? document.getElementById('stage'))?.focus({ preventScroll: true }); onclose?.(result); };
   const head = el('h2.cut', { id: 'sheet-title' }, title), body = el('div.sheet-body'), page = el('section.pop', { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sheet-title', class: wide ? 'wide' : '' }, el('header', null, head, round('close', 'Close', () => close())), body);
   const veil = el('div.veil', { onpointerdown: e => { if (e.target === veil) close(); } }, page), me = { close, page };
-  body.append(...[build(close, page, head)].flat().filter(Boolean)); document.getElementById('over').append(veil); opened.push(me); document.body.classList.add('under');
+  body.append(...[build(close, page, head)].flat().filter(Boolean)); document.getElementById('over').append(veil); opened.push(me); const off = layer(() => close()); document.body.classList.add('under');
   trap(page, () => close());
   requestAnimationFrame(() => (page.querySelector('[autofocus]') ?? page.querySelector('input,textarea') ?? page.querySelector('button'))?.focus({ preventScroll: true })); return me;
 }

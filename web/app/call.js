@@ -4,6 +4,7 @@ import { store, kv } from './store.js';
 import { el, button, sheet, say, saveFile } from './ui.js';
 import { skyOf } from './scene.js';
 import { itemsOf, stateOf, untilOf } from '../core/library.js';
+import { dayOf } from '../core/schedule.js';
 
 const two = n => String(n).padStart(2, '0'); export const clock = m => new Date(2000, 0, 1, 0, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 const HOME = () => new URL('./', location.href.split(/[?#]/)[0]).href, WORDS = ['Revisitly: who came back?', 'A few minutes, and only what is due today.'];
@@ -14,8 +15,11 @@ export const entry = m => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Revisitl
 
 const waker = async () => { try { const r = await navigator.serviceWorker?.getRegistration(); return r?.periodicSync && 'Notification' in self && (await navigator.permissions.query({ name: 'periodic-background-sync' })).state === 'granted' ? r : null; } catch { return null; } };
 /** What the sleeping app needs to know: when to call, and when things are due. */
-export async function plan() { const p = store.prefs; if (p.by !== 'app') return; await kv.put('plan', { call: p.call, limit: p.limit, due: itemsOf(store.lib).filter(i => !i.still).map(i => stateOf(i, untilOf(store.lib, i)).due) }).catch(() => {}); }
-async function stop() { const r = await waker(); await r?.periodicSync.unregister('back').catch(() => {}); store.pref({ call: -1, by: '' }); }
+export async function plan() {
+  const p = store.prefs, was = await kv.get('plan').catch(() => null); if (p.by !== 'app') { if (was) { await kv.drop('plan').catch(() => {}); const r = await waker(); await r?.periodicSync.unregister('back').catch(() => {}); } return; }
+  const z = new Date().getTimezoneOffset(), day = dayOf(Date.now(), z), seen = itemsOf(store.lib).filter(i => i.log.some(e => dayOf(e[0], z) === day)).length; await kv.put('plan', { last: was?.last, seen: [day, seen], call: p.call, limit: p.limit, due: itemsOf(store.lib).filter(i => !i.still).map(i => stateOf(i, untilOf(store.lib, i)).due) }).catch(() => {});
+}
+async function stop() { store.pref({ call: -1, by: '' }); await plan(); }
 
 export async function callMe() {
   const own = await waker(); let at = store.prefs.call >= 0 ? store.prefs.call : 480;

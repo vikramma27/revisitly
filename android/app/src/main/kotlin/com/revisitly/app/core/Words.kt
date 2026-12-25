@@ -33,9 +33,10 @@ object Words {
     private val LINK = Regex("https?://[^$WS<>\"]+", RegexOption.IGNORE_CASE)
     private val BARE = Regex("^(?:www\\.)?[a-z0-9\\-]+(?:\\.[a-z0-9\\-]+)*\\.[a-z]{2,}(?:/[^$WS<>\"]*)?$", RegexOption.IGNORE_CASE)
     private val TAIL = Regex("[).,;:!?'\\]]+$"); private val EDGES = Regex("^[$WS\\-–|:\"“”]+|[$WS\\-–|:\"“”]+$"); private val HTTP = Regex("^https?:", RegexOption.IGNORE_CASE)
+    private val FILE = Regex("^(?!www\\.|.*\\.com\\.)[^/]+\\.(js|ts|jsx|tsx|css|html?|json|xml|csv|tsv|txt|md|pdf|docx?|xlsx?|pptx?|odt|ods|odp|epub|zip|rar|png|jpe?g|gif|webp|svg|heic|mp3|m4a|wav|ogg|mp4|mov|mkv|webm|exe|apk|py|java|kt|cpp|php|rb|sql|log|ini|yml|yaml)$", RegexOption.IGNORE_CASE) // a name of a file, not an address
     /** Any shared text: takes out the first address and what else was said. */
     fun shared(text: String): Shared {
-        val m = LINK.find(text)?.value ?: BARE.find(text.strip())?.value ?: return Shared("", text.strip())
+        val m = LINK.find(text)?.value ?: text.strip().let { b -> if (FILE.matches(b)) null else BARE.find(b)?.value } ?: return Shared("", text.strip())
         var raw = m; val tail = TAIL.find(raw)?.value; if (tail != null && !(raw.contains('(') && tail.startsWith(")"))) raw = raw.dropLast(tail.length)
         return Shared(cleanUrl(if (HTTP.containsMatchIn(raw)) raw else "https://$raw"), text.replaceFirst(m, " ").replace(GAPS, " ").replace(EDGES, ""))
     }
@@ -65,7 +66,7 @@ object Words {
         return u.origin + u.path + (if (q.isNotEmpty()) "?$q" else "") + if (u.hash.length > 1 && !ODD.containsMatchIn(u.hash)) u.hash else ""
     }
     /** Two addresses of the same page have the same key. */
-    fun pageKey(url: String): String { val v = videoId(url); return if (v.isNotEmpty()) "yt:$v" else cleanUrl(url).replace(Regex("^https?://(www\\.|m\\.|mobile\\.)?"), "").replace(Regex("#.*$"), "").replace(Regex("/$"), "").lowercase(Locale.ROOT) }
+    fun pageKey(url: String): String { val v = videoId(url); return if (v.isNotEmpty()) "yt:$v" else cleanUrl(url).replace(Regex("^https?://(www\\.|m\\.|mobile\\.)?"), "").replace(Regex("#(?![!/]).*$"), "").replace(Regex("/$"), "") }
     fun site(url: String): String = parse(url)?.host?.replace(Regex("^(www|m|mobile)\\."), "") ?: ""
     private val VIDEO = Regex("^https?://(?:www\\.|m\\.|music\\.)?(?:youtube\\.com/(?:watch\\?(?:[^#]*&)?v=|shorts/|live/|embed/)|youtu\\.be/)([A-Za-z0-9_\\-]{11})")
     fun videoId(url: String): String = VIDEO.find(url)?.groupValues?.get(1) ?: ""
@@ -92,7 +93,7 @@ object Words {
         val parts = Regex("[^.!?。]+[.!?。]?").findAll(note.replace(GAPS, " ")).map { it.value.strip() }.filter { it.split(' ').size in 5..40 }.toList(); if (parts.isEmpty()) return null
         val key = keywords("$note $title", 12); val inTitle = strong(title).toSet(); var bs: String? = null; var bw = ""; var top = 0.0
         for (s in parts) { val ws = strong(s); val w = key.find { it in ws && it !in inTitle } ?: key.find { it in ws } ?: continue; val score = ws.count { it in key } / sqrt(ws.size.toDouble()); if (bs == null || score > top + 1e-9) { bs = s; bw = w; top = score } }
-        val s = bs ?: return null; val found = WORD.findAll(s).map { it.value }.firstOrNull { fold(it) == bw } ?: return null; return Question(s.replaceFirst(found, "_____"), found)
+        val s = bs ?: return null; val found = WORD.findAll(s).map { it.value }.firstOrNull { fold(it) == bw } ?: return null; return Question(WORD.replace(s) { if (fold(it.value) == bw) "_____" else it.value }, found)
     }
 
     private val DULL = "behind under over without within stay stays stayed keep keeps kept goes come comes take takes took put puts use used uses using need needs want wants very really always never often sometimes every different same thing things way ways until while also into onto upon there their they them these those which where whose".split(' ').toSet()
@@ -100,7 +101,7 @@ object Words {
     fun gap(text: String, turn: Int = 0): Pair<Int, Int>? {
         class One(val a: Int, val b: Int, val w: String, val k: Int) { var v = 0.0 }
         val all = WORD.findAll(text).mapIndexed { k, m -> One(m.range.first, m.range.last + 1, fold(m.value), k) }.toList(); if (all.size < 3) return null; val count = all.groupingBy { it.w }.eachCount()
-        for (x in all) x.v = (if (DIGITS.matches(x.w)) 1.6 else if (x.w.length > 2 && x.w !in STOP && x.w !in DULL) min(x.w.length, 12) / 12.0 + .25 * x.k / all.size else 0.0) * (if (count.getValue(x.w) > 1) .3 else 1.0) * (if (x.a > 140) .2 else 1.0) // on a small sheet the end of a long thought may not be seen
+        for (x in all) x.v = (if (DIGITS.matches(x.w)) 1.6 else if (x.w.length > 2 && x.w !in STOP && x.w !in DULL) min(x.w.length, 12) / 12.0 + .25 * x.k / all.size else 0.0) * (if (count.getValue(x.w) > 1) 0.0 else 1.0) * (if (x.a > 140) .2 else 1.0) // a word that is there twice would give itself away; on a small sheet the end of a long thought may not be seen
         val good = all.filter { it.v > 0 }.sortedWith(compareByDescending<One> { it.v }.thenBy { it.k }); if (good.isEmpty()) return null; val g = good[turn % min(3, good.size)]; return g.a to g.b
     }
     /** A thought does not come back whole. Its question stands there, or one word of it is folded away. [title]: what the sheet says, the folded word between two signs. */

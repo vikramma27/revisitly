@@ -60,6 +60,8 @@ class Store(private val c: Context, val scope: CoroutineScope) {
     fun addItem(i: Item): Item { set(lib.copy(items = lib.items + (i.id to i))); return i }
     fun edit(id: String, f: Item.() -> Item) { val i = lib.items[id] ?: return; set(lib.copy(items = lib.items + (id to i.change(f = f)))) }
     fun editTopic(id: String, f: Topic.() -> Topic) { val t = lib.topics[id] ?: return; set(lib.copy(topics = lib.topics + (id to t.change(f = f)))) }
+    /** The last answer does not count. */
+    fun unanswer(id: String, at: Long) { val i = lib.items[id] ?: return; set(lib.copy(items = lib.items + (id to i.copy(log = i.log.filter { it.at != at }, undone = (i.undone + at).takeLast(40))))) }
     fun answer(id: String, g: Int, now: Long = System.currentTimeMillis()) { val i = lib.items[id] ?: return; val n = if (g > 0 && i.opened == 0L) i.change(now) { copy(opened = now) } else i; set(lib.copy(items = lib.items + (id to n.copy(log = n.log + Visit(now, g))))) }
     /** The topic goes; its things move to another one, or go with it. Gives the way back. */
     fun dropTopic(id: String, moveTo: String?): () -> Unit {

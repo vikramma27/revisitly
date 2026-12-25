@@ -22,6 +22,8 @@ data class Item(
     val id: String, val at: Long, val topic: String = "", val kind: String = "link", val title: String = "", val url: String = "", val note: String = "",
     val ask: String = "", val answer: String = "", val gist: String = "", val tags: List<String> = emptyList(), val returnAt: Long = 0, val still: Boolean = false,
     val opened: Long = 0, val del: Long = 0, val file: String = "", val by: String = "", val mins: Int = 0, val text: String = "", val marks: List<Mark> = emptyList(), val log: List<Visit> = emptyList(), val older: List<Older> = emptyList(), val t: Map<String, Long> = emptyMap(),
+    /** Answers that were taken back, by their time: no other copy may bring them again. */
+    val undone: List<Long> = emptyList(),
 )
 /** Everything a person has saved. Never changed in place: every change makes a new one. The same rules as web/core/library.js. */
 data class Library(val topics: Map<String, Topic> = emptyMap(), val items: Map<String, Item> = emptyMap())
@@ -67,7 +69,8 @@ private fun join(a: Item, b: Item, base: Long): Item {
     val older = LinkedHashMap<String, Older>(); for (o in a.older + b.older + j.older) older[o.f + o.at + o.v] = o
     // One that was taken away on either side stays away.
     val marks = LinkedHashMap<Long, Mark>(); for (m in a.marks + b.marks) { val h = marks[m.at]; if (h == null || m.gone && !h.gone || m.gone == h.gone && text(m) > text(h)) marks[m.at] = m }
-    return n.copy(marks = marks.values.sortedBy { it.at }, log = (a.log + b.log).distinct().sortedWith(ORDER), older = older.values.sortedBy { it.at }.takeLast(12), t = j.t)
+    val undone = (a.undone + b.undone).distinct().sorted(); val off = undone.toSet()
+    return n.copy(undone = undone.takeLast(40), marks = marks.values.sortedBy { it.at }, log = (a.log + b.log).distinct().filter { it.at !in off }.sortedWith(ORDER), older = older.values.sortedBy { it.at }.takeLast(12), t = j.t)
 }
 private fun join(a: Topic, b: Topic, base: Long): Topic { val j = Join(a.at, a.t, b.at, b.t, base); return Topic(a.id, j.first, j.pick("name", a.name, b.name), j.pick("paper", a.paper, b.paper), j.pick("del", a.del, b.del), j.pick("until", a.until, b.until), j.t) }
 
@@ -76,6 +79,24 @@ fun merge(a: Library, b: Library, base: Long = 0) = Library(
     LinkedHashMap(a.topics).also { m -> for ((id, y) in b.topics) m[id] = m[id]?.let { join(it, y, base) } ?: y },
     LinkedHashMap(a.items).also { m -> for ((id, y) in b.items) m[id] = m[id]?.let { join(it, y, base) } ?: y },
 )
+
+/** What a kept copy brought along: [added] things, [revived] ones. */
+class Restored(val library: Library, val added: Int, val revived: Int)
+/** Takes a kept copy back in. What is in it lives again, also when it was deleted here since. */
+fun Library.restore(copy: Library, now: Long = System.currentTimeMillis()): Restored {
+    val all = merge(this, copy); val ts = LinkedHashMap(all.topics); val its = LinkedHashMap(all.items); var added = 0; var revived = 0
+    for ((id, x) in copy.topics) { val had = topics[id] ?: continue; val y = ts.getValue(id); if (x.del == 0L && y.del > 0) ts[id] = y.change(now) { if (had.name.isEmpty()) copy(name = x.name, paper = x.paper, until = x.until, del = 0) else copy(del = 0) } }
+    for ((id, x) in copy.items) { if (x.del > 0) continue; val had = items[id]; if (had == null) { added++; continue }; val y = its.getValue(id); if (had.del > 0) revived++; if (y.del == 0L) continue
+        its[id] = if (had.title.isEmpty() && had.note.isEmpty()) y.change(now) { x.copy(at = y.at, marks = y.marks, log = y.log, older = y.older, t = y.t, undone = y.undone) } else y.change(now) { copy(del = 0) } }
+    return Restored(Library(ts, its), added, revived)
+}
+/** Undoes what was brought along and nothing else: [was] and [then] are the library before and after it, this is the one of now. */
+fun Library.takeBack(was: Library, then: Library, now: Long = System.currentTimeMillis()): Library {
+    val its = LinkedHashMap(items); val ts = LinkedHashMap(topics); fun <T> old(a: T, b: T, x: T) = if (a != b && x == b) a else x
+    for ((id, b) in then.items) { val a = was.items[id]; val x = its[id] ?: continue; if (a === b) continue; its[id] = if (a == null) { if (x.del > 0) x else x.change(now) { copy(del = now) } } else x.change(now) { copy(topic = old(a.topic, b.topic, x.topic), kind = old(a.kind, b.kind, x.kind), title = old(a.title, b.title, x.title), url = old(a.url, b.url, x.url), note = old(a.note, b.note, x.note), ask = old(a.ask, b.ask, x.ask), answer = old(a.answer, b.answer, x.answer), gist = old(a.gist, b.gist, x.gist), tags = old(a.tags, b.tags, x.tags), returnAt = old(a.returnAt, b.returnAt, x.returnAt), still = old(a.still, b.still, x.still), opened = old(a.opened, b.opened, x.opened), del = old(a.del, b.del, x.del), file = old(a.file, b.file, x.file), by = old(a.by, b.by, x.by), mins = old(a.mins, b.mins, x.mins), text = old(a.text, b.text, x.text)) } }
+    for ((id, b) in then.topics) { val a = was.topics[id]; val x = ts[id] ?: continue; if (a === b) continue; ts[id] = if (a == null) { if (x.del > 0 || its.values.any { it.del == 0L && it.topic == id }) x else x.change(now) { copy(del = now) } } else x.change(now) { copy(name = old(a.name, b.name, x.name), paper = old(a.paper, b.paper, x.paper), del = if (a.del > 0 && its.values.any { it.del == 0L && it.topic == id }) x.del else old(a.del, b.del, x.del), until = old(a.until, b.until, x.until)) } }
+    return Library(ts, its)
+}
 
 /** What was deleted a month ago loses its words; for a year the bare fact is kept, so that no old device brings it back. */
 fun Library.tidy(now: Long = System.currentTimeMillis()): Library = Library(
@@ -91,8 +112,9 @@ fun Library.inTopic(id: String) = shown.filter { it.topic == id }
 val Library.trash: List<Item> get() = items.values.filter { it.del > 0 && (it.title.isNotEmpty() || it.note.isNotEmpty()) }.sortedByDescending { it.del }
 
 /** When it returns. [until]: the day by which the topic has to be known; until then nothing stays away for more than half of the time that is left. */
-fun stateOf(item: Item, until: Long = 0): Schedule.Memory {
-    val m = memory(item.id, item.at, item.log); if (item.returnAt > 0 && (item.t["returnAt"] ?: item.at) > (item.log.maxOfOrNull { it.at } ?: 0)) return m.copy(due = item.returnAt)
+fun stateOf(item: Item, until: Long = 0, now: Long = System.currentTimeMillis()): Schedule.Memory {
+    val log = if (item.log.any { it.at > now + DAY }) item.log.filter { it.at <= now + DAY } else item.log // a clock that was wrong once must not send a thing away for years
+    val m = memory(item.id, item.at, log); if (item.returnAt > 0 && (item.t["returnAt"] ?: item.at) > (log.maxOfOrNull { it.at } ?: 0)) return m.copy(due = item.returnAt)
     return if (until > 0 && m.visits > 0 && m.last < until) m.copy(due = minOf(m.due, m.last + maxOf(DAY, (until - m.last) / 2))) else m
 }
 fun Library.untilOf(i: Item): Long = topics[i.topic]?.takeIf { it.del == 0L }?.until ?: 0
@@ -107,7 +129,7 @@ fun Library.kin(item: Item, n: Int = 4, bag: (Item) -> Collection<String>): List
         .filter { it.second >= if (it.third > 1) .3 else 1.2 }.sortedWith(compareByDescending<Triple<Item, Double, Int>> { it.second }.thenBy { it.first.id }).take(n).map { it.first }
 }
 /** 0 to 1: how clearly it is probably still remembered. */
-fun Item.clarity(now: Long): Double { val m = stateOf(this); return if (m.visits > 0) recall((now - m.last).toDouble() / DAY, m.s) else 1.0 }
+fun Item.clarity(now: Long): Double { val m = stateOf(this, 0, now); return if (m.visits > 0) recall((now - m.last).toDouble() / DAY, m.s) else 1.0 }
 
 /** What has taken root: the paper and how deep (0 to 1) of each thing that was once remembered for a week or longer, in the order they got there. It stays when the thing is forgotten later: paper remembers. */
 fun Library.rooted(): List<Pair<Int, Double>> {
@@ -126,14 +148,14 @@ fun Library.today(now: Long, zone: Int, limit: Int = 7): Today {
     val day = dayOf(now, zone); val due = ArrayList<Due>(); var done = 0
     for (i in items.values) {
         if (i.del > 0) continue; if (i.log.any { dayOf(it.at, zone) == day }) done++
-        if (i.still) continue; val m = stateOf(i, untilOf(i)); if (dayOf(m.due, zone) <= day) due += Due(i, m.due, if (m.visits > 0) recall((now - m.last).toDouble() / DAY, m.s) else 2.0)
+        if (i.still) continue; val m = stateOf(i, untilOf(i), now); if (dayOf(m.due, zone) <= day) due += Due(i, m.due, if (m.visits > 0) recall((now - m.last).toDouble() / DAY, m.s) else 2.0)
     }
     due.sortWith(compareBy<Due>({ it.r }, { it.due }, { it.i.id }))
     val room = if (limit > 0) maxOf(0, limit - done) else due.size
     return Today(due.take(room).map { it.i }, maxOf(0, due.size - room), done)
 }
 /** The coming days: who returns on each. The first is tomorrow. */
-fun Library.coming(now: Long, zone: Int, n: Int = 30): List<List<Item>> { val day = dayOf(now, zone); val out = List(n) { ArrayList<Item>() }; for (i in items.values) { if (i.del > 0 || i.still) continue; val k = dayOf(stateOf(i, untilOf(i)).due, zone) - day - 1; if (k in 0 until n) out[k.toInt()] += i }; return out }
+fun Library.coming(now: Long, zone: Int, n: Int = 30): List<List<Item>> { val day = dayOf(now, zone); val out = List(n) { ArrayList<Item>() }; for (i in items.values) { if (i.del > 0 || i.still) continue; val k = dayOf(stateOf(i, untilOf(i), now).due, zone) - day - 1; if (k in 0 until n) out[k.toInt()] += i }; return out }
 /** How far away a thing is, as one of five ridges: tomorrow, this week, this month, this season, later. -1: it is here. */
 fun ridgeOf(days: Double): Int = if (days <= 0) -1 else if (days <= 1) 0 else if (days <= 7) 1 else if (days <= 31) 2 else if (days <= 92) 3 else 4
 /** What fits into the time somebody has. Always at least one. mins 0: not known, counted as [usual]. */
@@ -148,6 +170,7 @@ private fun JsonElement?.isNum() = (this as? JsonPrimitive)?.let { !it.isString 
 private val FIELDS = setOf("topic", "kind", "title", "url", "note", "ask", "answer", "gist", "tags", "returnAt", "still", "opened", "del", "file", "by", "mins", "text")
 private fun times(e: JsonElement?, only: Set<String>) = (e as? JsonObject)?.filter { (k, v) -> k in only && v.isNum() }?.mapValues { it.value.num() } ?: emptyMap()
 private val WHERE = Regex("^(?:[tpb][0-9]+|c[0-9]+:[0-9]+:[0-9]+)\\z"); private const val ANY = Int.MAX_VALUE
+private const val LONG = 4_000_000 // words of a person are never cut: a limit is only there against a broken file
 private val WEB = Regex("^https?:", RegexOption.IGNORE_CASE)
 private fun ms(e: JsonElement?): Long = runCatching { Instant.parse(e.str(60)).toEpochMilli() }.getOrDefault(0)
 
@@ -159,11 +182,11 @@ fun readLibrary(json: JsonElement): Library? {
         val topics = LinkedHashMap<String, Topic>(); val items = LinkedHashMap<String, Item>()
         for (e in ts.values) { val x = e as? JsonObject ?: continue; val id = x["id"].str(ANY); if (id.isEmpty() || !x["at"].isNum()) continue; topics[id] = Topic(id, x["at"].num(), x["name"].str(200), x["paper"].num().toInt() and 7, x["del"].num(), x["until"].num(), times(x["t"], setOf("name", "paper", "del", "until"))) }
         for (e in its.values) { val x = e as? JsonObject ?: continue; val id = x["id"].str(ANY); if (id.isEmpty() || !x["at"].isNum()) continue
-            items[id] = Item(id, x["at"].num(), x["topic"].str(ANY), x["kind"].str(20).takeIf { it in setOf("link", "note", "file") } ?: "link", x["title"].str(1000), x["url"].str(4000).takeIf { WEB.containsMatchIn(it) } ?: "", x["note"].str(100_000), x["ask"].str(4000), x["answer"].str(8000), x["gist"].str(4000),
+            items[id] = Item(id, x["at"].num(), x["topic"].str(ANY), x["kind"].str(20).takeIf { it in setOf("link", "note", "file") } ?: "link", x["title"].str(LONG), x["url"].str(20_000).takeIf { WEB.containsMatchIn(it) } ?: "", x["note"].str(LONG), x["ask"].str(LONG), x["answer"].str(LONG), x["gist"].str(LONG),
                 (x["tags"] as? JsonArray)?.map { it.str(60) }?.filter { it.isNotEmpty() }?.take(20) ?: emptyList(), x["returnAt"].num(), x["still"].flag(), x["opened"].num(), x["del"].num(), x["file"].str(400), x["by"].str(200), x["mins"].num().coerceIn(0, 6000).toInt(), x["text"].str(2000),
-                (x["marks"] as? JsonArray)?.mapNotNull { v -> (v as? JsonArray)?.takeIf { it.size >= 2 && it[0].num() > 0 && WHERE.containsMatchIn(it[1].str(200)) }?.let { m -> val gone = m.getOrNull(3).flag(); Mark(m[0].num(), m[1].str(200), if (gone) "" else m.getOrNull(2).str(4000), gone) } }?.takeLast(500) ?: emptyList(),
+                (x["marks"] as? JsonArray)?.mapNotNull { v -> (v as? JsonArray)?.takeIf { it.size >= 2 && it[0].num() > 0 && WHERE.containsMatchIn(it[1].str(200)) }?.let { m -> val gone = m.getOrNull(3).flag(); Mark(m[0].num(), m[1].str(200), if (gone) "" else m.getOrNull(2).str(LONG), gone) } }?.takeLast(500) ?: emptyList(),
                 (x["log"] as? JsonArray)?.mapNotNull { v -> (v as? JsonArray)?.takeIf { it.size >= 2 && it[0].num() > 0 && it[1].isNum() && it[1].num() in 0..3 }?.let { Visit(it[0].num(), it[1].num().toInt()) } } ?: emptyList(),
-                (x["older"] as? JsonArray)?.mapNotNull { v -> (v as? JsonObject)?.takeIf { it["f"].str(20) in PRECIOUS && it["at"].num() > 0 }?.let { Older(it["f"].str(20), it["v"].str(100_000), it["at"].num()) } }?.takeLast(12) ?: emptyList(), times(x["t"], FIELDS)) }
+                (x["older"] as? JsonArray)?.mapNotNull { v -> (v as? JsonObject)?.takeIf { it["f"].str(20) in PRECIOUS && it["at"].num() > 0 }?.let { Older(it["f"].str(20), it["v"].str(LONG), it["at"].num()) } }?.takeLast(12) ?: emptyList(), times(x["t"], FIELDS), (x["undone"] as? JsonArray)?.map { it.num() }?.filter { it > 0 }?.takeLast(40) ?: emptyList()) }
         return Library(topics, items)
     }
     if (ts is JsonArray) {
@@ -183,5 +206,5 @@ fun Library.write(): JsonObject = buildJsonObject {
     putJsonObject("items") { for (x in items.values) putJsonObject(x.id) {
         put("id", x.id); put("at", x.at); put("topic", x.topic); put("kind", x.kind); put("title", x.title); put("url", x.url); put("note", x.note); put("ask", x.ask); put("answer", x.answer); put("gist", x.gist); putJsonArray("tags") { x.tags.forEach { add(it) } }
         put("returnAt", x.returnAt); put("still", x.still); put("opened", x.opened); put("del", x.del); put("file", x.file); put("by", x.by); put("mins", x.mins); put("text", x.text); putJsonArray("marks") { x.marks.forEach { m -> addJsonArray { add(m.at); add(m.where); add(m.words); if (m.gone) add(1) } } }; putJsonArray("log") { x.log.forEach { v -> addJsonArray { add(v.at); add(v.answer) } } }
-        putJsonArray("older") { x.older.forEach { v -> addJsonObject { put("f", v.f); put("v", v.v); put("at", v.at) } } }; putJsonObject("t") { x.t.forEach { (k, v) -> put(k, v) } } } }
+        putJsonArray("older") { x.older.forEach { v -> addJsonObject { put("f", v.f); put("v", v.v); put("at", v.at) } } }; if (x.undone.isNotEmpty()) putJsonArray("undone") { x.undone.forEach { add(it) } }; putJsonObject("t") { x.t.forEach { (k, v) -> put(k, v) } } } }
 }

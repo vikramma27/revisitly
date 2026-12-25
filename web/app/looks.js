@@ -2,6 +2,7 @@
 // Worked out once on this device and kept here; it can be made again at any time, so it does not travel.
 import { files, looks, copies, words as kept, store } from './store.js';
 import { sort, canOpen, endOf } from '../core/kinds.js';
+import { change } from '../core/library.js';
 import { videoId, minutes, site, gap } from '../core/text.js';
 import { unpack, readText, wordsOf, bare, fromHtml } from '../core/unpack.js';
 import { paint, slide, under, wrap } from './cover.js';
@@ -22,6 +23,11 @@ export async function lookNow(id) { const L = known.get(id); if (L) return L; co
 export async function pictureOf(id, L = known.get(id)) { if (!L?.cover) return null; let p = pictures.get(id); if (p) { pictures.delete(id); pictures.set(id, p); return p; } p = createImageBitmap(L.cover).catch(() => null); pictures.set(id, p); if (pictures.size > 40) { const [old] = pictures.keys(); pictures.get(old).then(b => b?.close()); pictures.delete(old); } return p; }
 export function forget(id) { known.delete(id); pictures.delete(id); tell(id); }
 export async function drop(id) { known.delete(id); pictures.delete(id); await Promise.all([looks.drop(id), copies.drop(id), kept.drop(id)]).catch(() => {}); }
+/** What was deleted more than `days` ago gives its room back: the words, the file and everything that was made from it. */
+export async function clearOut(days = 30) {
+  const now = Date.now(), gone = i => i.del && now - i.del >= days * 864e5; if (!days) { const items = { ...store.lib.items }; for (const i of Object.values(items)) if (i.del && (i.title || i.note)) items[i.id] = { ...change(i, { title: '', url: '', note: '', ask: '', answer: '', gist: '', tags: [], file: '', by: '', text: '' }, now), marks: [], older: [] }; store.set({ ...store.lib, items }); await store.flush(); }
+  for (const box of [files, looks, copies, kept]) for (const id of await box.ids().catch(() => [])) { const i = store.lib.items[id]; if (i && gone(i)) { await box.drop(id).catch(() => {}); known.delete(id); pictures.delete(id); } }
+}
 /** Gives what was found before saving (in the sheet) to the saved thing. */
 export async function adopt(id, L) { if (!L) return; const { text, copy, ...rest } = L; known.set(id, rest); await looks.put(id, rest); if (text) await kept.put(id, text.slice(0, 400000)); if (copy) await copies.put(id, copy); tell(id); }
 

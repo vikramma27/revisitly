@@ -73,14 +73,15 @@ function pictureView(url, alt) { const img = el('img', { src: url, alt, draggabl
 
 // ---- the full view
 export const whereName = w => w[0] === 't' ? clockOf(+w.slice(1)) : w[0] === 'p' ? 'page ' + w.slice(1) : w[0] === 'c' ? (([, r, c]) => colName(+c) + (+r + 1))(w.slice(1).split(':')) : 'a passage';
+import { layer } from './layers.js';
 let openNow = null; export const reading = () => openNow;
 /** Opens a thing on the whole screen. at: a mark to go to. */
 export async function open(i, at = '') { hush();
   if (openNow) openNow.close(); const kind = sort(i); if (!i.opened) store.edit(i.id, { opened: Date.now() });
   if (i.kind === 'link' && !(await inside(i))) return outside(i);
   let stop = () => {}, where = () => null, talk = null; const before = document.activeElement, body = el('div.reader-body', { class: 'p' + dyeOf(i) }), tools = el('div.reader-tools'), root = el('section.reader', { role: 'dialog', 'aria-modal': 'true', 'aria-label': i.title || 'Reading', class: 'k-' + kind + ' p' + dyeOf(i) + (kind === 'video' || kind === 'audio' ? ' cinema night' : '') }, el('header', null, round('back', 'Back', () => me.close()), el('b', null, i.title || i.file || site(i.url)), tools), body);
-  const me = openNow = { root, close() { if (openNow !== me) return; openNow = null; talk?.stop(); stop(); root.classList.add('off'); setTimeout(() => root.remove(), quiet() ? 0 : 260); before?.isConnected && before.focus({ preventScroll: true }); store.tell('read'); } };
-  document.body.append(root); trap(root, () => me.close()); requestAnimationFrame(() => root.classList.add('on')); play('open'); root.querySelector('button').focus({ preventScroll: true });
+  const me = openNow = { root, close() { if (openNow !== me) return; openNow = null; off(); talk?.stop(); stop(); root.classList.add('off'); setTimeout(() => root.remove(), quiet() ? 0 : 260); before?.isConnected && before.focus({ preventScroll: true }); store.tell('read'); } };
+  const off = layer(() => me.close()); document.body.append(root); trap(root, () => me.close()); requestAnimationFrame(() => root.classList.add('on')); play('open'); root.querySelector('button').focus({ preventScroll: true });
   const mark = round('mark', 'Remember this place', () => { const w = where(); if (!w) return say(kind === 'table' ? 'Tap a cell first.' : 'Tap a passage first.'); sheet('Remember this place', close => { const t = el('input', { type: 'text', value: w[1] ?? '', maxLength: 240, placeholder: 'What is here?', 'aria-label': 'What is here?' }), done = e => { e?.preventDefault(); const n = store.item(i.id); store.edit(i.id, { marks: [...(n.marks ?? []), [Date.now(), w[0], t.value.trim()]] }); close(); say('Marked ' + whereName(w[0]) + '.'); }; return el('form', { onsubmit: done }, el('p.quiet', null, whereName(w[0]).replace(/^./, c => c.toUpperCase())), t, button('Mark it', done, { kind: 'main', type: 'submit' })); }); }), out = round('out', i.url ? 'Open the original' : 'Open in another app', () => outside(i));
   tools.append(mark, out);
   const fail = e => body.replaceChildren(el('div.nothing', null, cover(i, 260), el('p', null, e?.message && /^[A-Z].*\.$/.test(e.message) ? e.message : 'This could not be opened here.'), button(i.url ? 'Open the original' : 'Open in another app', () => outside(i), { kind: 'main', sign: 'out' })));

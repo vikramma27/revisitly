@@ -35,6 +35,8 @@ class CoreTest {
         assertEquals(id, listOf(w["visits"].l, w["slips"].l, w["last"].l, w["due"].l, w["laters"].l), listOf(m.visits.toLong(), m.slips.toLong(), m.last, m.due, m.laters.toLong())); near("$id s", w["s"].d, m.s); near("$id d", w["d"].d, m.d)
         assertEquals("$id ahead", x["ahead"].jsonArray.map { it.i }, Schedule.ahead(id, x["saved"].l, log(x["log"]), 1798189200000 + 201 * Schedule.DAY)) } }
     @Test fun small() { val v = vector("small"); for (x in v["hash"].jsonArray) assertEquals(x[1].l, Schedule.hash(x[0].s)); for (x in v["recall"].jsonArray) near("recall", x[2].d, Schedule.recall(x[0].d, x[1].d)); for (x in v["day"].jsonArray) assertEquals(x[2].l, Schedule.dayOf(x[0].l, x[1].i)) }
+    @Test fun takingBackIn() { vector("restore").jsonArray.forEachIndexed { k, x -> val a = lib(x["a"]); val r = a.restore(lib(x["b"]), x["now"].l); same("restored $k", lib(x["is"]), r.library); assertEquals("added $k", x["added"].i, r.added); assertEquals("revived $k", x["revived"].i, r.revived)
+        same("undone $k", lib(x["back"]), lib(x["then"]).takeBack(a, lib(x["is"]), x["now"].l + 1000)) } }
     @Test fun joining() { vector("merge").jsonArray.forEachIndexed { k, x -> val a = lib(x["a"]); val b = lib(x["b"]); val base = x["base"].l; val want = lib(x["is"])
         same("join $k", want, merge(a, b, base)); same("join $k, the other asks", want, merge(b, a, base)); same("join $k twice", want, merge(want, b, base)); same("written $k", want, readLibrary(want.write())!!)
         // Written down, it is the same file as the browser's.

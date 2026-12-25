@@ -2,7 +2,8 @@
 import { empty, makeItem, makeTopic, read, topicsOf, newId } from './library.js';
 import { cleanUrl, pageKey, titleFrom, fold } from './text.js';
 
-const un = s => s.replace(/<[^>]*>/g, '').replace(/&(#x?[\da-f]+|\w+);/gi, (m, e) => e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1)) : ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' })[e] ?? m).trim();
+const sign = n => n > 0 && n < 0x110000 ? String.fromCodePoint(n) : null; // one bad sign must not stop a whole list
+const un = s => s.replace(/<[^>]*>/g, '').replace(/&(#x?[\da-f]+|\w+);/gi, (m, e) => e[0] === '#' ? sign(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1)) ?? m : ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' })[e] ?? m).trim();
 export function csv(text) { const rows = []; let row = [], cell = '', q = false; for (let i = 0; i < text.length; i++) { const c = text[i]; if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; } else if (c === '"') q = true; else if (c === ',') { row.push(cell); cell = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); cell = ''; if (row.some(Boolean)) rows.push(row); row = []; } else cell += c; } row.push(cell); if (row.some(Boolean)) rows.push(row); return rows; }
 
 /** Gives [{ url, title, note, tags, at, topic (name) }] or a whole library. */

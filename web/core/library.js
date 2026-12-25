@@ -30,7 +30,8 @@ function join(a, b, fields, base) {
   }
   if (x.log || y.log) {
     const seen = new Map(); for (const e of [...(x.log ?? []), ...(y.log ?? [])]) seen.set(e[0] + ':' + e[1], e);
-    out.log = [...seen.values()].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+    const off = new Set([...(x.undone ?? []), ...(y.undone ?? [])]); if (off.size) out.undone = [...off].sort((p, q) => p - q).slice(-40); // answers that were taken back, so that no other copy brings them again
+    out.log = [...seen.values()].filter(e => !off.has(e[0])).sort((p, q) => p[0] - q[0] || p[1] - q[1]);
     // Marks: a moment of a video, a page, a line. One that was taken away on either side stays away.
     const mk = new Map(); for (const m of [...(x.marks ?? []), ...(y.marks ?? [])]) { const h = mk.get(m[0]); if (!h || (m[3] ?? 0) > (h[3] ?? 0) || (m[3] ?? 0) === (h[3] ?? 0) && JSON.stringify(m) > JSON.stringify(h)) mk.set(m[0], m); } out.marks = [...mk.values()].sort((p, q) => p[0] - q[0]);
     const keep = new Map(); for (const o of older) keep.set(o.f + o.at + o.v, o); out.older = [...keep.values()].sort((p, q) => p.at - q.at).slice(-12);
@@ -41,6 +42,24 @@ export function merge(a, b, base = 0) {
   const out = empty();
   for (const [k, fields] of [['topics', TOPIC_FIELDS], ['items', FIELDS]]) for (const id of new Set([...Object.keys(a[k]), ...Object.keys(b[k])])) { const x = a[k][id], y = b[k][id]; out[k][id] = x && y ? join(x, y, fields, base) : x ?? y; }
   return out;
+}
+
+/** Takes a kept copy back in. What is in it lives again, also when it was deleted here since. Gives the library and what the copy brought: `added` things, `revived` ones. */
+export function restore(lib, copy, now = Date.now()) {
+  const out = merge(lib, copy); let added = 0, revived = 0;
+  for (const [k, fields] of [['topics', TOPIC_FIELDS], ['items', FIELDS]]) for (const [id, x] of Object.entries(copy[k])) {
+    if (x.del) continue; const had = lib[k][id]; if (!had) { if (k === 'items') added++; continue; } if (k === 'items' && had.del) revived++; if (!out[k][id].del) continue;
+    const bare = !had.title && !had.name && !had.note; out[k][id] = change(out[k][id], bare ? Object.fromEntries(fields.map(f => [f, x[f]])) : { del: 0 }, now);
+  } return { lib: out, added, revived };
+}
+/** Undoes what was brought along and nothing else: `was` and `then` are the library before and after it, `lib` is the one of now. */
+export function takeBack(lib, was, then, now = Date.now()) {
+  const out = { ...lib, topics: { ...lib.topics }, items: { ...lib.items } };
+  const used = id => Object.values(out.items).some(i => !i.del && i.topic === id);
+  for (const [k, fields] of [['items', FIELDS], ['topics', TOPIC_FIELDS]]) for (const [id, b] of Object.entries(then[k])) {
+    const a = was[k][id], x = out[k][id]; if (a === b || !x) continue; if (!a) { if (!x.del && (k === 'items' || !used(id))) out[k][id] = change(x, { del: now }, now); continue; }
+    const back = {}; for (const f of fields) if (JSON.stringify(a[f]) !== JSON.stringify(b[f]) && JSON.stringify(x[f]) === JSON.stringify(b[f])) back[f] = a[f]; if (k === 'topics' && a.del && used(id)) delete back.del; if (Object.keys(back).length) out[k][id] = change(x, back, now);
+  } return out;
 }
 
 /** What was deleted long ago is really removed; for a year only the bare fact is kept, so that no old device brings it back. */
@@ -58,8 +77,9 @@ export const itemsOf = (lib, topic) => Object.values(lib.items).filter(i => !i.d
 export const trashOf = lib => Object.values(lib.items).filter(i => i.del && (i.title || i.note)).sort((a, b) => b.del - a.del);
 
 /** When it returns. `until`: the day by which the topic has to be known; until then nothing stays away for more than half of the time that is left. */
-export function stateOf(item, until = 0) {
-  const m = memory(item.id, item.at, item.log), last = item.log.length ? Math.max(...item.log.map(e => e[0])) : 0; if (item.returnAt && (item.t.returnAt ?? item.at) > last) { m.due = item.returnAt; return m; }
+export function stateOf(item, until = 0, now = Date.now()) {
+  const log = item.log.some(e => e[0] > now + DAY) ? item.log.filter(e => e[0] <= now + DAY) : item.log; // a clock that was wrong once must not send a thing away for years
+  const m = memory(item.id, item.at, log), last = log.length ? Math.max(...log.map(e => e[0])) : 0; if (item.returnAt && (item.t.returnAt ?? item.at) > last) { m.due = item.returnAt; return m; }
   if (until && m.visits && m.last < until) m.due = Math.min(m.due, m.last + Math.max(DAY, Math.floor((until - m.last) / 2))); return m;
 }
 export const untilOf = (lib, i) => { const t = lib.topics[i.topic]; return t && !t.del ? t.until ?? 0 : 0; };
@@ -73,7 +93,7 @@ export function kin(lib, item, bag, n = 4) {
   return all.filter(i => i.id !== item.id).map(i => { let s = 0, n = 0; const b = bags.get(i.id); for (const w of b) if (mine.has(w)) { n += w[0] === '#' ? 2 : 1; s += Math.log(1 + all.length / known.get(w)); } return { i, n, s: s / Math.sqrt((b.size || 1) * (mine.size || 1)) }; }).filter(x => x.s >= (x.n > 1 ? .3 : 1.2)).sort((a, b) => b.s - a.s || (a.i.id < b.i.id ? -1 : 1)).slice(0, n).map(x => x.i);
 }
 /** 0 to 1: how clearly it is probably still remembered. */
-export function clarity(item, now) { const m = stateOf(item); return m.visits ? recall((now - m.last) / DAY, m.s) : 1; }
+export function clarity(item, now) { const m = stateOf(item, 0, now); return m.visits ? recall((now - m.last) / DAY, m.s) : 1; }
 /** What has taken root: [paper, how deep (0 to 1)] for each thing that was once remembered for a week or longer, in the order they got there. It stays when the thing is forgotten later: paper remembers. */
 export function rooted(lib) {
   const out = []; for (const i of Object.values(lib.items)) { if (i.del || i.log.length < 2) continue; let r = known.get(i.log); if (!r) known.set(i.log, r = root(i)); if (r[0]) out.push([r[0], i.id, lib.topics[i.topic]?.paper ?? 7, Math.min(1, .4 + r[1] / 50)]); }
@@ -87,14 +107,14 @@ export function today(lib, now, zone, limit = 7) {
   const day = dayOf(now, zone), due = []; let done = 0;
   for (const i of Object.values(lib.items)) {
     if (i.del) continue; if (i.log.some(e => dayOf(e[0], zone) === day)) done++;
-    if (i.still) continue; const m = stateOf(i, untilOf(lib, i)); if (dayOf(m.due, zone) <= day) due.push({ i, m, r: m.visits ? recall((now - m.last) / DAY, m.s) : 2 });
+    if (i.still) continue; const m = stateOf(i, untilOf(lib, i), now); if (dayOf(m.due, zone) <= day) due.push({ i, m, r: m.visits ? recall((now - m.last) / DAY, m.s) : 2 });
   }
   due.sort((a, b) => a.r - b.r || a.m.due - b.m.due || (a.i.id < b.i.id ? -1 : 1));
   const room = limit ? Math.max(0, limit - done) : due.length;
   return { items: due.slice(0, room).map(x => x.i), waiting: Math.max(0, due.length - room), done };
 }
 /** The coming days: how many return on each. days[0] is tomorrow. */
-export function coming(lib, now, zone, n = 30) { const day = dayOf(now, zone), days = Array.from({ length: n }, () => []); for (const i of Object.values(lib.items)) { if (i.del || i.still) continue; const k = dayOf(stateOf(i, untilOf(lib, i)).due, zone) - day - 1; if (k >= 0 && k < n) days[k].push(i); } return days; }
+export function coming(lib, now, zone, n = 30) { const day = dayOf(now, zone), days = Array.from({ length: n }, () => []); for (const i of Object.values(lib.items)) { if (i.del || i.still) continue; const k = dayOf(stateOf(i, untilOf(lib, i), now).due, zone) - day - 1; if (k >= 0 && k < n) days[k].push(i); } return days; }
 
 /** How far away a thing is, as one of five ridges: tomorrow, this week, this month, this season, later. -1: it is here. */
 export function ridgeOf(days) { return days <= 0 ? -1 : days <= 1 ? 0 : days <= 7 ? 1 : days <= 31 ? 2 : days <= 92 ? 3 : 4; }
@@ -108,21 +128,22 @@ export function read(json) {
     const out = empty(); // take only what we know, in the right shape: a file may come from anywhere
     for (const t of Object.values(o.topics)) if (t?.id && typeof t.at === 'number') out.topics[t.id] = { id: String(t.id), at: t.at, name: String(t.name ?? '').slice(0, 200), paper: (Number(t.paper) || 0) & 7, del: Number(t.del) || 0, until: Number(t.until) || 0, t: times(t.t, TOPIC_FIELDS) };
     for (const i of Object.values(o.items)) if (i?.id && typeof i.at === 'number') out.items[i.id] = makeItem({
-      id: String(i.id), at: i.at, topic: String(i.topic ?? ''), kind: ['link', 'note', 'file'].includes(i.kind) ? i.kind : 'link', title: str(i.title, 1000), url: /^https?:/i.test(i.url ?? '') ? str(i.url, 4000) : '', note: str(i.note, 100000), ask: str(i.ask, 4000), answer: str(i.answer, 8000), gist: str(i.gist, 4000), file: str(i.file, 400), by: str(i.by, 200), mins: Math.max(0, Math.min(6000, Number(i.mins) || 0)), text: str(i.text, 2000),
-      marks: Array.isArray(i.marks) ? i.marks.filter(m => Array.isArray(m) && m[0] > 0 && /^([tpb]\d+|c\d+:\d+:\d+)$/.test(m[1])).map(m => m[3] ? [m[0], m[1], '', 1] : [m[0], m[1], str(m[2], 4000)]).slice(-500) : [],
+      id: String(i.id), at: i.at, topic: String(i.topic ?? ''), kind: ['link', 'note', 'file'].includes(i.kind) ? i.kind : 'link', title: str(i.title), url: /^https?:/i.test(i.url ?? '') ? str(i.url, 20000) : '', note: str(i.note), ask: str(i.ask), answer: str(i.answer), gist: str(i.gist), file: str(i.file, 400), by: str(i.by, 200), mins: Math.max(0, Math.min(6000, Number(i.mins) || 0)), text: str(i.text, 2000),
+      marks: Array.isArray(i.marks) ? i.marks.filter(m => Array.isArray(m) && m[0] > 0 && /^([tpb]\d+|c\d+:\d+:\d+)$/.test(m[1])).map(m => m[3] ? [m[0], m[1], '', 1] : [m[0], m[1], str(m[2])]).slice(-500) : [],
       tags: Array.isArray(i.tags) ? i.tags.map(x => str(x, 60)).filter(Boolean).slice(0, 20) : [], returnAt: Number(i.returnAt) || 0, still: !!i.still, opened: Number(i.opened) || 0, del: Number(i.del) || 0,
-      log: Array.isArray(i.log) ? i.log.filter(e => Array.isArray(e) && e[0] > 0 && [0, 1, 2, 3].includes(e[1])).map(e => [e[0], e[1]]) : [], older: Array.isArray(i.older) ? i.older.filter(e => PRECIOUS.includes(e?.f) && e.at > 0).map(e => ({ f: e.f, v: str(e.v, 100000), at: e.at })).slice(-12) : [], t: times(i.t, FIELDS) });
+      log: Array.isArray(i.log) ? i.log.filter(e => Array.isArray(e) && e[0] > 0 && [0, 1, 2, 3].includes(e[1])).map(e => [e[0], e[1]]) : [], older: Array.isArray(i.older) ? i.older.filter(e => PRECIOUS.includes(e?.f) && e.at > 0).map(e => ({ f: e.f, v: str(e.v), at: e.at })).slice(-12) : [], t: times(i.t, FIELDS), ...(Array.isArray(i.undone) && i.undone.some(x => x > 0) ? { undone: i.undone.filter(x => x > 0).slice(-40) } : {}) });
     return out;
   }
   if (Array.isArray(o.topics)) {
     const out = empty(), colours = ['#2F6B52', '#B8752A', '#6C5B8F', '#3B7187'], papers = [2, 1, 5, 3], ms = x => Date.parse(x) || Date.parse(o.updatedAt) || 0;
     for (const t of o.topics) {
       if (!t?.id || t.deleted) continue; const at = ms(t.createdAt); out.topics[t.id] = makeTopic(str(t.title, 200), papers[Math.max(0, colours.indexOf(t.color))], at, String(t.id));
-      for (const r of t.resources ?? []) if (r?.id) { const made = ms(r.createdAt), was = ms(r.updatedAt); out.items[r.id] = makeItem({ id: String(r.id), at: made, topic: String(t.id), kind: r.url ? 'link' : r.kind === 'link' ? 'note' : r.kind === 'file' || r.kind === 'pdf' ? 'file' : 'note', title: str(r.title, 1000), url: /^https?:/i.test(r.url ?? '') ? r.url : '', note: str(r.note, 100000), tags: (r.tags ?? []).map(String), opened: r.status && r.status !== 'unread' ? was : 0, returnAt: r.nextReviewAt ? ms(r.nextReviewAt) : 0, t: r.nextReviewAt ? { returnAt: Math.max(was, made + 1) } : {} }); }
+      for (const r of t.resources ?? []) if (r?.id) { const made = ms(r.createdAt), was = ms(r.updatedAt); out.items[r.id] = makeItem({ id: String(r.id), at: made, topic: String(t.id), kind: r.url ? 'link' : r.kind === 'link' ? 'note' : r.kind === 'file' || r.kind === 'pdf' ? 'file' : 'note', title: str(r.title), url: /^https?:/i.test(r.url ?? '') ? r.url : '', note: str(r.note), tags: (r.tags ?? []).map(String), opened: r.status && r.status !== 'unread' ? was : 0, returnAt: r.nextReviewAt ? ms(r.nextReviewAt) : 0, t: r.nextReviewAt ? { returnAt: Math.max(was, made + 1) } : {} }); }
     }
     return out;
   }
   return null;
 }
-const str = (x, n) => String(x ?? '').slice(0, n);
+/** Words of a person are never cut: a limit is only there against a broken file. */
+const str = (x, n = 4e6) => String(x ?? '').slice(0, n);
 const times = (t, fields) => Object.fromEntries(Object.entries(t ?? {}).filter(([k, v]) => fields.includes(k) && typeof v === 'number'));
