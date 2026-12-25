@@ -5,5 +5,7 @@
     <string name="unfold">Unfold what came back</string>
     <string name="search">Search</string>
     <string name="keep">Save to Revisitly</string>
+    <string name="widget_says">came back</string>
+    <string name="widget_first">How do swifts sleep?</string>
     <string name="widget_about">What came back today, and a button to save</string>
 </resources>

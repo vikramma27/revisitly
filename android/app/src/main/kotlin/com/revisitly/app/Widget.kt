@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.*
 import android.os.Bundle
+import android.util.TypedValue
 import android.widget.RemoteViews
 import com.revisitly.app.core.Words
 import com.revisitly.app.core.today
@@ -38,11 +39,13 @@ class Widget : AppWidgetProvider() {
         private fun one(app: Revisitly, o: Bundle, n: Int, first: String?): RemoteViews {
             val w = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 170).coerceIn(110, 420).toDouble(); val h = o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180).coerceIn(110, 420).toDouble(); val u = min(2.0, app.resources.displayMetrics.density.toDouble()); val hour = 9.0; val s = app.files.sky.at(hour); fun c(k: String) = Color.parseColor(hex(s[k]))
             val b = Bitmap.createBitmap((w * u).roundToInt(), (h * u).roundToInt(), Bitmap.Config.ARGB_8888); val x = Canvas(b); x.scale(u.toFloat(), u.toFloat()); val p = Paint(Paint.ANTI_ALIAS_FLAG); p.shader = LinearGradient(0f, 0f, 0f, (h * .62).toFloat(), intArrayOf(c("mid"), c("horizon"), c("haze")), null, Shader.TileMode.CLAMP); x.drawRect(0f, 0f, w.toFloat(), h.toFloat(), p); p.shader = null
-            val sky = h * .30; for ((k, q) in listOf("haze" to .10, "far" to .19, "near" to .27).withIndex()) { p.color = c(q.first); val path = Path(); Rim.crest(w, 41 + k, 26.0 - k * 3).forEachIndexed { j, a -> val y = (h * q.second + a[1]).toFloat(); if (j == 0) path.moveTo(-4f, y); path.lineTo(a[0].toFloat(), y) }; path.lineTo(w.toFloat() + 4, h.toFloat()); path.lineTo(-4f, h.toFloat()); path.close(); x.drawPath(path, p) }
-            val rim = Rim(w, h - sky, 7, if (n > 0) "$n" else "", 0, false, u); x.drawBitmap(rim.picture, null, RectF(0f, (sky - Rim.ABOVE).toFloat(), w.toFloat(), h.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
+            val sky = h * .26; for ((k, q) in listOf("haze" to .087, "far" to .165, "near" to .234).withIndex()) { p.color = c(q.first); val path = Path(); Rim.crest(w, 41 + k, 26.0 - k * 3).forEachIndexed { j, a -> val y = (h * q.second + a[1]).toFloat(); if (j == 0) path.moveTo(-4f, y); path.lineTo(a[0].toFloat(), y) }; path.lineTo(w.toFloat() + 4, h.toFloat()); path.lineTo(-4f, h.toFloat()); path.close(); x.drawPath(path, p) }
+            // The words stand below the number and beside the button. In a narrow piece they are fewer, at last none: the number says it.
+            val dm = app.resources.displayMetrics; fun sp(v: Float) = (TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, v, dm) / dm.density).toDouble(); val bold = Paint().apply { typeface = Typeface.DEFAULT_BOLD; textSize = sp(16f).toFloat() }; val came = if (n == 1) "thing came back" else "things came back"
+            val says = (if (n == 0) listOf("All quiet today", "All quiet", "Quiet") else listOf(came, "came back", "back")).firstOrNull { bold.measureText(it) <= w - 82 }.orEmpty(); val more = first != null && h >= 150 && w >= 170; val foot = 14 + (if (says.isEmpty()) 0.0 else sp(16f) * 1.34 + 6) + if (more) sp(14f) * 1.34 else 0.0
+            val rim = Rim(w, h - sky, 283, if (n > 0) "$n" else "", 0, false, u, foot = foot); x.drawBitmap(rim.picture, null, RectF(0f, (sky - Rim.ABOVE).toFloat(), w.toFloat(), h.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
             fun open(go: String, k: Int) = PendingIntent.getActivity(app, k, Intent(app, MainActivity::class.java).putExtra("go", go).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val says = if (n == 0) "All quiet today" else if (n == 1) "thing came back" else "things came back"
-            return RemoteViews(app.packageName, R.layout.widget).apply { setImageViewBitmap(R.id.scene, b); setTextViewText(R.id.says, says); setTextViewText(R.id.first, first.orEmpty()); setViewVisibility(R.id.first, if (first == null || h < 150) android.view.View.GONE else android.view.View.VISIBLE); setContentDescription(R.id.scene, if (n == 0) says else "$n $says"); setOnClickPendingIntent(R.id.all, open(if (n > 0) "visit" else "today", 11)); setOnClickPendingIntent(R.id.save, open("save", 12)) }
+            return RemoteViews(app.packageName, R.layout.widget).apply { setImageViewBitmap(R.id.scene, b); setTextViewText(R.id.says, says); setTextViewText(R.id.first, first.orEmpty()); setViewVisibility(R.id.says, if (says.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE); setViewVisibility(R.id.first, if (more) android.view.View.VISIBLE else android.view.View.GONE); setContentDescription(R.id.scene, if (n == 0) "All quiet today" else "$n $came"); setOnClickPendingIntent(R.id.all, open(if (n > 0) "visit" else "today", 11)); setOnClickPendingIntent(R.id.save, open("save", 12)) }
         }
     }
 }
