@@ -9,3 +9,4 @@
 -keepattributes Signature,InnerClasses,EnclosingMethod,Exceptions,*Annotation*,SourceFile,LineNumberTable
 -dontwarn com.google.re2j.**
 -dontwarn org.jspecify.**
+-dontwarn com.google.ai.edge.litert.**

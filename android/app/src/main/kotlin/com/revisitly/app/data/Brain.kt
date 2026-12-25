@@ -66,13 +66,13 @@ class Brain(private val c: Context, private val scope: CoroutineScope) {
     suspend fun look() {
         val m = model ?: return; if (state == State.CHECKING || state == State.HERE) return; if (withContext(Dispatchers.IO) { file(m).length() == m.size }) { state = State.HERE; return }
         val id = sp.getLong("get", -1); if (id < 0) return
-        val now = withContext(Dispatchers.IO) { runCatching { dm.query(DownloadManager.Query().setFilterById(id))?.use { q -> if (!q.moveToFirst()) null else { fun n(k: String) = q.getLong(q.getColumnIndexOrThrow(k)); Triple(n(DownloadManager.COLUMN_STATUS).toInt(), n(DownloadManager.COLUMN_REASON).toInt(), n(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)) } } }.getOrNull() }
+        val now = withContext(Dispatchers.IO) { runCatching { dm.query(DownloadManager.Query().setFilterById(id))?.use { q -> if (!q.moveToFirst()) null else { fun n(k: String) = q.getLong(q.getColumnIndexOrThrow(k)); Triple(n(DownloadManager.COLUMN_STATUS).toInt(), n(DownloadManager.COLUMN_REASON).toInt(), n(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR) to q.getString(q.getColumnIndexOrThrow(DownloadManager.COLUMN_LOCAL_URI))) } } }.getOrNull() }
         if (now == null) { drop(); return } // stopped in the list of downloads
-        val (s, reason, bytes) = now; share = (bytes.toFloat() / m.size).coerceIn(0f, 1f)
+        val (s, reason, more) = now; val (bytes, where) = more; share = (bytes.toFloat() / m.size).coerceIn(0f, 1f)
         when (s) {
             DownloadManager.STATUS_PAUSED -> state = if (reason == DownloadManager.PAUSED_QUEUED_FOR_WIFI || reason == DownloadManager.PAUSED_WAITING_FOR_NETWORK) State.WAITING else State.COMING
             DownloadManager.STATUS_PENDING, DownloadManager.STATUS_RUNNING -> state = State.COMING
-            DownloadManager.STATUS_SUCCESSFUL -> { state = State.CHECKING; val whole = withContext(Dispatchers.IO) { runCatching { part(m).length() == m.size && sum(part(m)) == m.sum && part(m).renameTo(file(m)) }.getOrDefault(false) }; sp.edit { remove("get") }; runCatching { dm.remove(id) }; if (whole) state = State.HERE else fail("It arrived damaged. Try again.") }
+            DownloadManager.STATUS_SUCCESSFUL -> { state = State.CHECKING; val whole = withContext(Dispatchers.IO) { runCatching { val f = Uri.parse(where).path?.let { File(it) } ?: part(m); f.length() == m.size && sum(f) == m.sum && f.renameTo(file(m)) }.getOrDefault(false) }; sp.edit { remove("get") }; runCatching { dm.remove(id) }; if (whole) state = State.HERE else fail("It arrived damaged. Try again.") }
             else -> { runCatching { dm.remove(id) }; fail(if (reason == DownloadManager.ERROR_INSUFFICIENT_SPACE) "The phone has no room for it. It needs ${m.large}." else "It did not arrive. Try again.") }
         }
     }
@@ -81,7 +81,7 @@ class Brain(private val c: Context, private val scope: CoroutineScope) {
     /** Everything of it goes from the phone. */
     fun drop() {
         val id = sp.getLong("get", -1); if (id >= 0) runCatching { dm.remove(id) }; sp.edit { clear() }; model = null; on = false; share = 0f; why = ""; state = State.NONE
-        scope.launch(Dispatchers.IO) { one.withLock { free(); val keep = model?.let { part(it).name }; dir?.listFiles()?.filter { it.name != keep }?.forEach { it.delete() }; c.cacheDir.resolve("brain").deleteRecursively() } }
+        scope.launch(Dispatchers.IO) { one.withLock { free(); val keep = model?.id; dir?.listFiles()?.filter { keep == null || !it.name.startsWith(keep) }?.forEach { it.delete() }; c.cacheDir.resolve("brain").deleteRecursively() } }
     }
 
     // ---------- writing

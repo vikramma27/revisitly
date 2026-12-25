@@ -11,7 +11,7 @@ def sh(c, **k): return adb('shell', c, **k)
 def keep(name, text): open(OUT + name, 'w', encoding='utf-8').write(text + '\n')
 
 def boot():
-    p = subprocess.Popen([SDK + 'emulator/emulator', '-avd', os.environ.get('AVD', 'phone'), '-port', '5580', '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-no-metrics', '-gpu', 'swiftshader_indirect', '-memory', '4096', '-cores', '4'], stdout=open(OUT + 'emulator.log', 'w'), stderr=subprocess.STDOUT)
+    p = subprocess.Popen([SDK + 'emulator/emulator', '-avd', os.environ.get('AVD', 'phone'), '-port', '5580', '-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-no-metrics', '-gpu', 'swiftshader_indirect', '-memory', os.environ.get('MEMORY') or '4096', '-cores', '4'], stdout=open(OUT + 'emulator.log', 'w'), stderr=subprocess.STDOUT)
     end = time.time() + 600
     while time.time() < end and p.poll() is None:
         try:
