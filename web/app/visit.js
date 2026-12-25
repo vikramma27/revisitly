@@ -5,11 +5,11 @@ import { world, sitOn, sameBirds, wide, daysTo, onPicture } from './scene.js';
 import { play } from './sound.js';
 import { stateOf, untilOf, skips, ridgeOf } from '../core/library.js';
 import { sort, placeOf, NAMES } from '../core/kinds.js';
-import { site, gap } from '../core/text.js';
+import { site } from '../core/text.js';
 import { ahead, DAY, LATER, GONE, HAZY, CLEAR } from '../core/schedule.js';
 import { dye, why, nameOf, ridges } from './today.js';
 import { open, outside, openLabel, player, marksList, reading } from './viewer.js';
-import { cover, look, veil, ready } from './looks.js';
+import { cover, look, veil, veiled, ready } from './looks.js';
 import { faces } from './photo.js';
 import { SHEET } from './cover.js';
 
@@ -50,8 +50,6 @@ export async function visit(ids, nav, { extra } = {}) {
 }
 
 const NUM = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
-/** A thought does not come back whole. Its question stands there, or one word of it is folded away. */
-const veiled = i => { if (i.kind !== 'note') return null; if (i.ask) return { ...i, title: i.ask, cue: 'Say it to yourself first.' }; const g = gap(i.title, i.log.length); return g && { ...i, title: i.title.slice(0, g[0]) + '\u0001' + i.title.slice(...g) + '\u0002' + i.title.slice(g[1]), cue: 'One word is folded away.' }; };
 const WAY = { [CLEAR]: 'Clear', [HAZY]: 'Hazy', [GONE]: 'Forgotten' };
 /** The page is folded with the finger: up is clear, sideways is hazy, down is forgotten. Half way there it goes by itself; before that it smooths out again. */
 function flick(node, end, days) {

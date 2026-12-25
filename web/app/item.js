@@ -1,5 +1,5 @@
 import { store, files } from './store.js';
-import { el, icon, bird, button, round, say, choose, grow, inDays, ago, dateOf, count, quiet } from './ui.js';
+import { el, icon, bird, button, round, say, choose, sheet, grow, inDays, ago, dateOf, count, quiet } from './ui.js';
 import { stateOf, topicsOf, untilOf, kin } from '../core/library.js';
 import { recall, DAY, LATER } from '../core/schedule.js';
 import { site, questionFrom, words, keywords } from '../core/text.js';
@@ -13,6 +13,7 @@ import { daysTo } from './scene.js';
 import { state } from './library.js';
 import { visit } from './visit.js';
 import { mind } from './mind.js';
+import { ridgeDays } from './days.js';
 
 export function item(id, nav) { // one thing is a sheet: in front what it is, on its back why it was kept
   if (!store.item(id)) return null; const node = el('main'); let writing = 0, play = null, back = false, turning = false;
@@ -44,7 +45,7 @@ export function item(id, nav) { // one thing is a sheet: in front what it is, on
       near.length ? el('section.block', null, el('h2', null, 'Goes well with'), el('ul.rows', null, near.map(x => row(x, nav, state(x))))) : null));
   }
   function behind(i, t) {
-    const help = el('button.text', { type: 'button', onclick: async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Thinking …'; const n = store.item(id), q = await mind.question(n) ?? questionFrom([n.note, n.gist].join(' '), n.title); b.disabled = false; b.textContent = 'Suggest a question'; if (!q) return say('Write a sentence or two in your note first. The question comes from your own words.'); const was = { ask: n.ask, answer: n.answer }; store.edit(id, q); draw(); say('A suggestion. Change it as you like.', () => { store.edit(id, was); draw(); }); } }, 'Suggest a question');
+    const help = el('button.text', { type: 'button', onclick: async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Thinking …'; const n = store.item(id), q = (store.prefs.helper ? await mind.question(n) : null) ?? questionFrom([n.note, n.gist].join(' '), n.title); b.disabled = false; b.textContent = 'Suggest a question'; if (!q) return say('Write a sentence or two in your note first. The question comes from your own words.'); const was = { ask: n.ask, answer: n.answer }; store.edit(id, q); draw(); say('A suggestion. Change it as you like.', () => { store.edit(id, was); draw(); }); } }, 'Suggest a question');
     const tags = el('input', { type: 'text', value: i.tags.join(', '), placeholder: 'Separate them with commas', 'aria-label': 'Tags', onchange: e => edit({ tags: [...new Set(e.target.value.split(',').map(x => x.trim().replace(/^#/, '')).filter(Boolean))].slice(0, 20) }) });
     const older = i.older.length ? el('details.older', null, el('summary', null, 'Earlier words from another device'), i.older.slice().reverse().map(o => el('div', null, el('small', null, `${{ title: 'Title', note: 'Note', ask: 'Question', answer: 'Answer' }[o.f]}, ${dateOf(o.at)}`), el('p', null, o.v), button('Use this again', () => { store.edit(id, { [o.f]: o.v }); draw(); })))) : null;
     return el('section.leaf.behind', null, rim({ seed: 31, tone: t?.paper ?? 7 }), el('div.inner', null, el('div.line', null, el('p.of', null, nameOf(i)), button('Turn it back', () => turn(), { sign: 'undo' })),
@@ -55,7 +56,9 @@ export function item(id, nav) { // one thing is a sheet: in front what it is, on
   /** Remembers the second at which the video or the recording is now. */
   function markNow() { const t = Math.floor(play.now()), i = store.item(id); writing = 0; store.edit(id, { marks: [...(i.marks ?? []), [Date.now(), 't' + t, '']] }); draw(); say(`Marked ${clockOf(t)}. Tap the mark to jump there.`); }
   async function move() { const i = store.item(id), g = await choose('Move to', topicsOf(store.lib).map(t => ({ label: t.name, bird: t.paper, value: t.id, on: t.id === i.topic }))); if (g) store.edit(id, { topic: g }); }
-  async function when() { const n = Date.now(), g = await choose('When should it come back?', [[0, 'Today'], [1, 'Tomorrow'], [3, 'In 3 days'], [7, 'In a week'], [30, 'In a month']].map(([d, l]) => ({ label: l, text: d > 1 ? inDays(d, n + d * DAY).replace(/^on /, '') : '', sign: 'clock', value: d + 1 })).concat({ label: 'Not any more, just keep it', sign: 'still', value: -1 })); if (!g) return; if (g < 0) store.edit(id, { still: true }); else store.edit(id, { returnAt: n + (g - 1) * DAY, still: false }); }
+  function when() {
+    const i = store.item(id), paper = () => store.topic(i.topic)?.paper ?? 7; sheet('When should it come back?', close => { const days = ridgeDays({ back: 1, paper }); return [days, button('Let it fly', () => { const b = days.back, n = Date.now(); close(); if (b === 0) return store.edit(id, { still: true }); const at = b.on ?? n + b * DAY; store.edit(id, { returnAt: at, still: false }); fold('hazy'); say(`Comes back ${inDays(b.on ? Math.ceil((at - n) / DAY) : b, at)}.`, () => store.edit(id, { returnAt: i.returnAt, still: i.still })); }, { kind: 'main' }), button('Already today', () => { close(); store.edit(id, { returnAt: Date.now(), still: false }); }, { kind: 'text' })]; });
+  }
   async function menu() { const i = store.item(id), g = await choose('This page', [navigator.share && i.url && { label: 'Share', sign: 'share', value: 'share' }, i.url && { label: 'Copy the link', sign: 'link', value: 'copy' }, !i.still && { label: 'Just keep it', text: 'It never returns by itself.', sign: 'still', value: 'still' }, { label: 'Delete', text: 'You can bring it back for 30 days.', sign: 'trash', value: 'del', bad: true }].filter(Boolean));
     if (g === 'share') navigator.share({ title: i.title, url: i.url }).catch(() => {}); if (g === 'copy') navigator.clipboard.writeText(i.url).then(() => say('Copied.')); if (g === 'still') store.edit(id, { still: true }); if (g === 'del') { nav.back('library'); store.edit(id, { del: Date.now() }); say('Deleted.', () => store.edit(id, { del: 0 })); } }
   draw(); return { node, redraw: draw, leave: () => { play?.stop(); deaf(); }, tab: 'library', title: store.item(id).title, focus: () => [id] };

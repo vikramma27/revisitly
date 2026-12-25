@@ -45,11 +45,12 @@ void main(){
 //@ ridge.vert
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec4 aFace;   // facet normal, own shade
+layout(location=3) in vec4 aOwn;    // the paper of something known well; w: 1 is nobody's (what comes when nothing is given)
 layout(location=2) in vec3 aDepth;  // how far back (0 near, 1 far), below the crest (0 crest, 1 foot), across the pleat (0 to 1)
-out vec3 vW, vDepth; flat out vec4 vFace; out float vCrest;
-void main(){ vW = aPos; vCrest = aDepth.x < .1 ? 20. : length(aPos.xz) * .33; vFace = aFace; vDepth = aDepth; gl_Position = uView * vec4(aPos, 1.); }
+out vec3 vW, vDepth; flat out vec4 vFace, vOwn; out float vCrest;
+void main(){ vW = aPos; vOwn = aOwn; vCrest = aDepth.x < .1 ? 20. : length(aPos.xz) * .33; vFace = aFace; vDepth = aDepth; gl_Position = uView * vec4(aPos, 1.); }
 //@ ridge.frag
-in vec3 vW, vDepth; flat in vec4 vFace; in float vCrest;
+in vec3 vW, vDepth; flat in vec4 vFace, vOwn; in float vCrest;
 uniform float uLit[5];              // how much light falls on each ridge: it is spoken of
 out vec4 o;
 void main(){
@@ -61,6 +62,8 @@ void main(){
   vec3 c = base * (1. + side * mix(.62, .40, back));
   c += uLight * max(side, 0.) * mix(.06, .07, back) * (.4 + uGlow);
   c += uLight * through * uGlow * mix(.05, .34, back) * (1. - foot);                      // thin paper lets the lamp shine through
+  const vec3 EYES = vec3(.3, .59, .11); float own = 1. - vOwn.w;                            // its colour, as light or dark as the mountain is there
+  c = mix(c, min(vOwn.rgb * (dot(c, EYES) + .03) / (dot(vOwn.rgb, EYES) + .03), vec3(1.)), own * mix(.85, .6, back));
   float edge = min(vDepth.z, 1. - vDepth.z), wide = fwidth(vDepth.z);
   c *= 1. - .16 * smoothstep(wide * 2.2 + .05, 0., edge);                                  // the crease
   float px = max(fwidth(vW.y), 1e-4);                       // metres under the cut edge, metres in a pixel

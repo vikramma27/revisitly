@@ -2,7 +2,7 @@
 import { World, loadWorld, PLACES } from '../world/world.js';
 import { isNight, skyAt, mix, smooth, hex, mixRgb } from '../world/math.js';
 import { store } from './store.js';
-import { itemsOf, clarity, stateOf, untilOf, ridgeOf } from '../core/library.js';
+import { itemsOf, clarity, stateOf, untilOf, ridgeOf, rooted } from '../core/library.js';
 import { dayOf } from '../core/schedule.js';
 import { quiet, zone } from './ui.js';
 import { print, onLook } from './looks.js';
@@ -10,7 +10,7 @@ import { photo, faces } from './photo.js';
 
 /** The sheet in front of the pages shows what stood on the screen; the birds behind them show their covers. */
 export const printer = (id, size, long) => size > 512 && faces.has(id) ? photo(faces.get(id), size) : print(id, size, long);
-const nothing = new Proxy({}, { get: (_, k) => k === 'none' ? true : ['fold', 'unfold'].includes(k) ? () => Promise.resolve() : ['pick', 'sign', 'grab'].includes(k) ? () => null : () => {} });
+const nothing = new Proxy({}, { get: (_, k) => k === 'none' ? true : ['fold', 'unfold'].includes(k) ? () => Promise.resolve() : ['pick', 'sign', 'grab', 'where'].includes(k) ? () => null : () => {} });
 export let world = nothing; let perch = null, files, follow = null;
 const PLACE = { ...PLACES, visit: { eye: [1.2, 3.5, 0], yaw: -.03, horizon: .37 }, start: { eye: [0, 3.5, 0], yaw: 0, horizon: .47 } };
 
@@ -36,7 +36,7 @@ let holdLight = false; export const hold = on => holdLight = on;
 export function setStill() { if (world.none) return; world.still = quiet(); world.settled = false; world.dirty = true; document.documentElement.classList.toggle('still', quiet()); }
 export const wide = () => innerWidth >= 900;
 // Beside a wide page the sky needs room: the mountains stand lower there.
-const LOW = Object.fromEntries(Object.entries(PLACE).map(([k, p]) => [k, { ...p, horizon: Math.min(.6, p.horizon + (k === 'start' ? 0 : k === 'today' ? .18 : .17)) }]));
+const LOW = Object.fromEntries(Object.entries(PLACE).map(([k, p]) => [k, { ...p, ...(k === 'library' && { eye: [1, 4.4, -2], yaw: .02 }), horizon: Math.min(.6, p.horizon + (k === 'start' ? 0 : k === 'above' ? .06 : k === 'today' ? .18 : .17)) }]));
 function layout() { if (world.none) return; const p = Object.keys(world.places).find(k => world.places[k] === world.place); world.places = wide() ? LOW : PLACE; if (p) world.go(p, { now: true, clear: world.clear }); world.offset = wide() ? .2 : 0; world.size(); world.gather(); world.dirty = true; }
 /** While the page shows an edge of paper, the birds that are back sit on it. f gives [{ id, x, y, size }] or nothing. */
 export function sitOn(f) { const was = perch; perch = f ? () => world.perch(f()) : null; if (!f && was) world.perch([]); if (f) world.perch(f()); }
@@ -46,4 +46,6 @@ export function clearOf(node) { const sky = node.querySelector('.sky'); if (!sky
 export const onPicture = f => { follow = f; f?.(); };
 export const daysTo = i => dayOf(stateOf(i, untilOf(store.lib, i)).due, zone()) - dayOf(Date.now(), zone());
 /** One bird for each thing that returns, above the ridge of its day. */
-export function sameBirds(extra = []) { const now = Date.now(); world.setBirds(itemsOf(store.lib).filter(i => !i.still || extra.includes(i.id)).map(i => ({ id: i.id, paper: store.lib.topics[i.topic]?.paper ?? 7, presence: clarity(i, now), group: Math.max(0, ridgeOf(daysTo(i))) }))); }
+export function sameBirds(extra = []) { const now = Date.now(); world.setBirds(itemsOf(store.lib).filter(i => !i.still || extra.includes(i.id)).map(i => ({ id: i.id, paper: store.lib.topics[i.topic]?.paper ?? 7, presence: clarity(i, now), group: Math.max(0, ridgeOf(daysTo(i))) }))); world.setMine(rooted(store.lib)); }
+/** The sky of an hour as a background, and the ink that can be read on it. */
+export function skyOf(hour) { if (!files) return { css: isNight(hour) ? '#0B2A33' : '#9FC9CF', ink: isNight(hour) ? '#F7FBF9' : '#10211F' }; const s = skyAt(files.sky, hour), mid = s.mid[0] * .3 + s.mid[1] * .59 + s.mid[2] * .11; return { css: `linear-gradient(${hex(s.zenith)}, ${hex(s.mid)} 46%, ${hex(s.horizon)} 74%, ${hex(s.far)} 74.5%, ${hex(s.near)})`, ink: mid > .5 ? '#10211F' : '#F7FBF9' }; }

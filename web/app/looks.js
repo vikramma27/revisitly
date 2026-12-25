@@ -2,7 +2,7 @@
 // Worked out once on this device and kept here; it can be made again at any time, so it does not travel.
 import { files, looks, copies, words as kept, store } from './store.js';
 import { sort, canOpen, endOf } from '../core/kinds.js';
-import { videoId, minutes, site } from '../core/text.js';
+import { videoId, minutes, site, gap } from '../core/text.js';
 import { unpack, readText, wordsOf, bare, fromHtml } from '../core/unpack.js';
 import { paint, slide, under, wrap } from './cover.js';
 
@@ -88,6 +88,8 @@ export function fromPage({ html, title, by, about, picture }) { const { blocks }
 /** bare: its title stands beside it, so the cover does not say it again. least: how small letters may get (part of the size). */
 /** What a thing looks like while it is asked about: a word may be folded away. By id; only during a revisit. */
 export const veil = new Map();
+/** A thought does not come back whole. Its question stands there, or one word of it is folded away. */
+export const veiled = i => { if (i.kind !== 'note') return null; if (i.ask) return { ...i, title: i.ask, cue: 'Say it to yourself first.' }; const g = gap(i.title, i.log.length); return g && { ...i, title: i.title.slice(0, g[0]) + '\u0001' + i.title.slice(...g) + '\u0002' + i.title.slice(g[1]), cue: 'One word is folded away.' }; };
 /** `as`: painted like this, whatever the library says. `open`: the folded word is shown. */
 export function cover(i, size, { bare, least, as, open } = {}) { const c = document.createElement('canvas'); c.className = 'cover'; c.setAttribute('aria-hidden', 'true'); c.dataset.look = i.id; c.how = { bare, least, as, open }; const k = Math.min(devicePixelRatio || 1, 2); c.width = c.height = Math.round(size * k); c.ready = draw(c, i); return c; }
 async function draw(c, i) { const L = look(i.id), now = c.how.as ?? store.lib.items[i.id] ?? i, paper = store.lib.topics[now.topic]?.paper ?? 7; const x = c.getContext('2d'); if (!L?.cover || !pictures.has(i.id)) paint(x, c.width, now, L ?? {}, { ...c.how, paper }); if (L?.cover) { const img = await pictureOf(i.id, L); if (img) paint(x, c.width, now, L, { ...c.how, paper, img }); } c.flap = x.flap?.map(v => v / c.width); }

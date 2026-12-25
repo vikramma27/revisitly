@@ -1,6 +1,6 @@
 import { store, files } from './store.js';
 import { el, icon, bird, button, count, say, choose, sheet, saveFile, ago, dateOf } from './ui.js';
-import { itemsOf, topicsOf, trashOf, clarity, merge, tidy } from '../core/library.js';
+import { itemsOf, topicsOf, trashOf, clarity, merge, tidy, rooted } from '../core/library.js';
 import { parse, add } from '../core/importer.js';
 import { pack } from '../core/zip.js';
 import { Box } from '../core/unpack.js';
@@ -10,27 +10,31 @@ import { rim } from './rim.js';
 import { sync } from './sync.js';
 import { light, setStill } from './scene.js';
 import { play } from './sound.js';
+import { callMe, clock } from './call.js';
+import { mind } from './mind.js';
 
 let install = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); install = e; store.tell('install'); });
 export function you(sub, nav) {
-  const node = el('main');
+  const node = el('main'); let clever = false; mind.ready().then(ok => { if (ok) { clever = true; draw(); } });
   const line = (sign, name, text, f, more) => el('li', null, el('button.set', { type: 'button', onclick: f, ...more }, icon(sign), el('span.what', null, el('b', null, name), text && el('small', null, text))));
   const flip = (sign, name, text, on, f) => el('li', null, el('button.set', { type: 'button', role: 'switch', 'aria-checked': String(on), onclick: () => f(!on) }, icon(sign), el('span.what', null, el('b', null, name), text && el('small', null, text)), el('i.flip')));
   const draw = () => {
-    const p = store.prefs, all = itemsOf(store.lib), seen = all.filter(i => i.log.some(e => e[1] > 0)), now = Date.now(), clear = seen.filter(i => clarity(i, now) >= .9).length, SKY = { clock: 'Follows your clock', system: 'Follows your device', day: 'Always day', night: 'Always night' };
+    const p = store.prefs, all = itemsOf(store.lib), seen = all.filter(i => i.log.some(e => e[1] > 0)), now = Date.now(), clear = seen.filter(i => clarity(i, now) >= .9).length, own = rooted(store.lib).length, SKY = { clock: 'Follows your clock', system: 'Follows your device', day: 'Always day', night: 'Always night' };
     const account = !sync.possible ? null : !sync.on ? el('div.account', null, el('p', null, 'Have the same library on your phone and here. It is kept in a hidden folder of your own Google Drive, and nowhere else.'), button('Continue with Google', () => sync.signIn(), { kind: 'main' }), sync.error && el('p.bad', null, sync.error))
       : el('div.account', null, el('p', null, el('b', null, p.email), el('br'), { working: 'Joining your devices …', idle: p.synced ? 'Up to date, ' + new Date(p.synced).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Ready', waiting: 'Google asks for a tap after an hour.', error: sync.error, off: '' }[sync.state]), el('div.row-of', null, sync.state === 'waiting' ? button('Connect again', () => sync.signIn(), { kind: 'main', sign: 'sync' }) : button('Sync now', () => sync.now(), { sign: 'sync', disabled: sync.state === 'working' }), button('Sign out', () => { sync.signOut(); say('Signed out. Your library stays in this browser.'); }, { kind: 'text' })));
-    node.replaceChildren(el('header.sky', null, el('h1.cut', null, p.name ? p.name : 'You'), el('p.lead', null, all.length ? `${count(all.length, 'thing')} saved.${seen.length ? ` You looked at ${seen.length} again, and ${clear === seen.length ? 'still know all of them' : 'still know ' + clear} well.` : ''}` : 'Your library lives in this browser.')),
+    node.replaceChildren(el('header.sky', null, el('h1.cut', null, p.name ? p.name : 'You'), el('p.say.cut', null, !all.length ? 'Your library lives in this browser.' : !seen.length ? `${count(all.length, 'thing')} saved. The first ones are on their way back.` : seen.length === 1 ? (clear ? 'The one you looked at again is still with you.' : 'One thing looked at again.') : clear === seen.length ? `All ${clear} things you looked at again are still with you.` : clear ? `${clear} of the ${seen.length} things you looked at again are still with you.` : `${seen.length} things looked at again.`), own > 0 && el('p.own', null, own === 1 ? 'One fold of these mountains is yours: what stays with you colours the land.' : `${own} folds of these mountains are yours: what stays with you colours the land.`)),
       el('section.leaf', null, rim({ seed: 29 }), el('div.inner', null, account,
-        el('section.block', null, el('h2', null, 'How it feels'), el('ul.sets', null,
+        el('section.block', null, el('h2', null, 'How it feels'), el('ul.sets', null, line('bell', 'When it calls', p.call < 0 ? 'Never' : `At ${clock(p.call)}, ${p.by === 'app' ? 'if something came back' : 'by your calendar'}`, callMe),
           line('sun', 'Sky', SKY[p.sky], async () => { const g = await choose('Sky', Object.entries(SKY).map(([value, label]) => ({ value, label, sign: value === 'night' ? 'star' : value === 'clock' ? 'clock' : 'sun', on: p.sky === value }))); if (g) store.pref({ sky: g }); }),
           line('today', 'How many a day', p.limit ? `At most ${p.limit}` : 'All of them', async () => { const g = await choose('How many may come back in a day?', [3, 7, 12, 20, 0].map(n => ({ value: n + 1, label: n ? `At most ${n}` : 'All of them', text: { 3: 'A minute or two', 7: 'About five minutes' }[n], sign: 'today', on: p.limit === n }))); if (g) store.pref({ limit: g - 1 }); }),
-          flip('sound', 'Sounds', 'Paper, wings and a few soft notes', p.sound, v => { store.pref({ sound: v }); play('clear'); }), flip('spark', 'Less movement', 'Pages change at once, birds hold still', p.still, v => { store.pref({ still: v }); setStill(); }))),
+          flip('sound', 'Sounds', 'Paper, wings and a few soft notes', p.sound, v => { store.pref({ sound: v }); play('clear'); }), flip('spark', 'Less movement', 'Pages change at once, birds hold still', p.still, v => { store.pref({ still: v }); setStill(); }),
+          clever && flip('eye', 'Ask the browser’s own AI for questions', 'A small model from Google. It runs on this computer and sends nothing.', p.helper, v => v ? ask() : store.pref({ helper: false })))),
         el('section.block', null, el('h2', null, 'Your library'), el('ul.sets', null,
           line('down', 'Bring things along', 'Bookmarks, Pocket, Raindrop, a list of links or a Revisitly file', bring), line('up', 'Take everything with you', 'One archive with everything: your files, your notes, and a page any browser opens', take), line('trash', 'Recently deleted', trashOf(store.lib).length ? count(trashOf(store.lib).length, 'thing') + ', kept for 30 days' : 'Empty', trash),
           line('link', 'A save button for your browser', 'Saves the page you are on, with its title', saver), install && line('plus', 'Put Revisitly on this device', 'As an app of its own, also without a connection', async () => { install.prompt(); await install.userChoice; install = null; draw(); }))),
         el('section.block', null, el('h2', null, 'About'), el('ul.sets', null, el('li', null, el('a.set', { href: '../' }, icon('star'), el('span.what', null, el('b', null, 'What Revisitly is'), el('small', null, 'And the Android app')))), el('li', null, el('a.set', { href: '../privacy.html' }, icon('eye'), el('span.what', null, el('b', null, 'Privacy'), el('small', null, 'No server, no ads, no counting')))), line('close', 'Remove everything', 'From this browser' + (sync.on ? ' and from your Drive' : ''), wipe))))));
   };
+  function ask() { sheet('Questions from a small AI', close => [el('p', null, 'It reads your own words about a thing and suggests a question for next time. It can be wrong, and you can change everything it writes.'), el('p.quiet', null, 'Google allows it only from the age of 18.'), button('I am 18 or older, switch it on', () => { store.pref({ helper: true }); close(); }, { kind: 'main' }), button('Leave it off', () => close(), { kind: 'text' })]); }
   /** Everything in one archive: the library, the files as they were, and a plain page that any browser shows. */
   async function take() {
     say('Packing …'); const enc = new TextEncoder(), list = [{ name: 'library.json', bytes: enc.encode(JSON.stringify({ app: 'revisitly', made: new Date().toISOString(), library: store.lib })) }], esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), texts = await kept.all().catch(() => new Map()), names = new Map(); let left = 0, sum = 0;
