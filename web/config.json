@@ -1,4 +1,5 @@
 {
-  "googleWebClientId": "532444272756-dstu9oh9mi8jqkv2nksrlnc4501nhh03.apps.googleusercontent.com",
-  "googleOrigins": []
+  "googleWebClientId": "749313970134-o0ina93c46ltpnmfpcp7mdnm651qroe6.apps.googleusercontent.com",
+  "googleOrigins": ["https://vikramma27.github.io"],
+  "googleAndroid": true
 }
