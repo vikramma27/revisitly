@@ -100,7 +100,7 @@ object Words {
     fun gap(text: String, turn: Int = 0): Pair<Int, Int>? {
         class One(val a: Int, val b: Int, val w: String, val k: Int) { var v = 0.0 }
         val all = WORD.findAll(text).mapIndexed { k, m -> One(m.range.first, m.range.last + 1, fold(m.value), k) }.toList(); if (all.size < 3) return null; val count = all.groupingBy { it.w }.eachCount()
-        for (x in all) x.v = (if (DIGITS.matches(x.w)) 1.6 else if (x.w.length > 2 && x.w !in STOP && x.w !in DULL) min(x.w.length, 12) / 12.0 + .25 * x.k / all.size else 0.0) * (if (count.getValue(x.w) > 1) .3 else 1.0)
+        for (x in all) x.v = (if (DIGITS.matches(x.w)) 1.6 else if (x.w.length > 2 && x.w !in STOP && x.w !in DULL) min(x.w.length, 12) / 12.0 + .25 * x.k / all.size else 0.0) * (if (count.getValue(x.w) > 1) .3 else 1.0) * (if (x.a > 140) .2 else 1.0) // on a small sheet the end of a long thought may not be seen
         val good = all.filter { it.v > 0 }.sortedWith(compareByDescending<One> { it.v }.thenBy { it.k }); if (good.isEmpty()) return null; val g = good[turn % min(3, good.size)]; return g.a to g.b
     }
     /** A thought does not come back whole. Its question stands there, or one word of it is folded away. [title]: what the sheet says, the folded word between two signs. */
