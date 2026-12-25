@@ -4,6 +4,7 @@ import { Film, along, HOURS, momentAt } from './film.js';
 import { mix, clamp, smooth, easeInOut, skyAt, mixRgb, hex, qMul, qAxis, qFly, qMix, Follow } from './world/math.js';
 import { HELD, FLY } from './world/flock.js';
 import { Noise } from './noise.js';
+import { Through } from './through.js';
 import { rim } from './app/rim.js';
 import { paint, voices, CUT } from './app/cover.js';
 import { makeItem } from './core/library.js';
@@ -75,7 +76,7 @@ function words() {
 }
 
 /** What may lie under the name and the button at the top: sheets of paper, and words. */
-const sheets = all('.card, #after, #own, .get .btn'), spoken = all('.says p, .hero h1, .line, .tag > *'), reach = document.createRange();
+const sheets = all('.card, #after, #own, .get .btn, #sheet .text, #yours h2, #yours .turns'), spoken = all('.says p, .hero h1, .line, .tag > *'), reach = document.createRange();
 /** Which part of the page is on the screen decides who works. Where only paper is seen, nothing is drawn. */
 const VIEW = { noon: [4, 0], evening: [4, 0], wake: [4, 0] };
 function where() {
@@ -103,19 +104,14 @@ function leaf(k, on, n) {
 /** After the first one has been answered, or when somebody goes on, the others come in from both sides. */
 function everybody() { if (woke) return; woke = true; world.flock.birds.forEach((b, k) => { if (b.id === 'swift' || b.id === 'own') return; b.hidden = false; b.mode = FLY; b.fold = 1; b.spot = b.roost = null; b.p = [(k % 2 ? 1 : -1) * (34 + k * 7 % 30), 9 + k * 5 % 17, -46 - k * 3 % 20]; b.v = [(k % 2 ? -1 : 1) * 5, 0, 0]; }); world.stir(); world.wake(2); }
 const turn3 = (n, deg, axis = 'X') => n.style.transform = `rotate${axis}(${deg.toFixed(2)}deg)`, part = (t, a, b) => easeInOut(clamp((t - a) / (b - a)));
-/** The way through the 5. The widest place of the number is looked for once: [across, down, how wide], in parts of its size. */
-let widest = null; function hole() { if (widest) return widest; const W = 150, H = 200, x = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); x.canvas.width = W; x.canvas.height = H; x.font = `900 160px ${CUT}`; x.fillText('5', 12, 176); const a = x.getImageData(0, 0, W, H).data, d = new Float32Array(W * H); let best = 0, at = 0; for (let k = 0; k < W * H; k++) d[k] = a[k * 4 + 3] > 127 ? 1e4 : 0; const near = (k, l) => { for (const [o, c] of l) d[k] = Math.min(d[k], d[k + o] + c); }; for (let k = W + 1; k < W * H; k++) if (d[k]) near(k, [[-1, 1], [-W, 1], [-W - 1, 1.41], [-W + 1, 1.41]]); for (let k = W * H - W - 2; k > 0; k--) if (d[k]) { near(k, [[1, 1], [W, 1], [W + 1, 1.41], [W - 1, 1.41]]); if (d[k] > best) { best = d[k]; at = k; } } return best ? widest = [(at % W - 12) / 160, (Math.floor(at / W) - 176) / 160, best / 160] : [.2, -.2, .06]; }
 /** How far somebody is on the way through: 0 the paper stands still and is read, 1 it lies behind. */
 function flight() { const g = $('#gate'), n = $('#minutes'), H = n.offsetHeight, v = innerHeight, top = Math.min(v * .14, v - H + 64), r = box(g), room = Math.max(1, r.height - 30 - H), gone = top - r.top - 30; return { top, gone, p: still || !world ? 0 : clamp((gone - v * .32) / (room - v * .32)), over: gone >= room - 1 }; }
-function through5() {
-  const n = $('#minutes'), { top, p } = flight(), v = innerHeight, w = innerWidth; if (n.pin !== top) n.style.top = (n.pin = top).toFixed(1) + 'px'; if (n.p === p) return; n.p = p; n.style.willChange = p > 0 && p < 1 ? 'transform' : ''; n.style.visibility = p >= 1 ? 'hidden' : ''; if (!p || p >= 1 || !rims.five.cut) return n.style.transform = '';
-  const [X, Y, z] = rims.five.cut, [a, b, d] = hole(), x = X + a * z, y = Y + b * z, far = Math.hypot(w, v) / 2 / (d * z) * 1.12, e = smooth(0, .62, p), k = Math.exp(Math.log(far) * p ** 1.5), dx = Math.min((w / 2 - x) * e, x * (k - 1)); /* its left edge never comes into sight */ n.style.transformOrigin = `${x.toFixed(1)}px ${y.toFixed(1)}px`; n.style.transform = `translate(${dx.toFixed(1)}px, ${((v / 2 - top - y) * e).toFixed(1)}px) scale(${k.toFixed(4)})`;
-}
+let through5 = null;
 /** Paper that moves with the scrolling: the strip of kinds, the one sheet, the notice with its strips. */
 function pages() {
   const v = innerHeight, wide = innerWidth >= 900, strip = box('#strip'); if (strip.top < v && strip.bottom > 0) { const L = all('#strip li'), W = Math.max(150, Math.min(wide ? 380 : 360, innerWidth * .78, v - 250)), t = -strip.top / (strip.height - v), open = part(t, .10, .26), a = mix(82, wide ? 7 : 5, open) * Math.PI / 180, step = W * Math.cos(a), total = step * L.length;
     const q = clamp((t - .24) / .74) * (L.length - 1), i = Math.floor(q), run = wide ? innerWidth * .06 - Math.max(0, total + innerWidth * .12 - innerWidth) * part(t, .26, 1.02) : (innerWidth - W) / 2 - (i + part(q - i, .3, .7)) * step, x0 = mix(innerWidth / 2 - total / 2, run, clamp(open * 1.3 - .3)); L[0].parentNode.style.setProperty('--w', W + 'px'); L.forEach((n, k) => { n.style.transform = k % 2 ? `translateX(${(x0 + (k + 1) * step - W).toFixed(1)}px) rotateY(${(-a * 180 / Math.PI).toFixed(2)}deg)` : `translateX(${(x0 + k * step).toFixed(1)}px) rotateY(${(a * 180 / Math.PI).toFixed(2)}deg)`; leaf(k, wide ? t > .30 + k * .078 : t > .24 + .74 * (k + .17) / (L.length - 1), n); }); }
-  through5(); const sheet = box('#sheet'); if (sheet.top < v && sheet.bottom > 0 && one.node) { const raw = (-sheet.top - v * .4) / (sheet.height - v * 1.4), t = clamp(raw), come = clamp((raw + .16) / .16), flip = part(t, .20, .38), fold = clamp((t - .56) / .22), g = fold < .5 ? fold * 2 : 2 - fold * 2, low = come < 1 ? 1 - part(come, .4, 1) : part(g, 0, .62), high = come < 1 ? 1 - part(come, 0, .6) : part(g, .36, 1);
+  const fly = flight(), five = $('#minutes'); if (five.pin !== fly.top) five.style.top = (five.pin = fly.top).toFixed(1) + 'px'; (through5 ??= new Through(five, rims.five)).draw(fly.p, fly.top); const sheet = box('#sheet'); if (sheet.top < v && sheet.bottom > 0 && one.node) { const raw = (-sheet.top - v * .4) / (sheet.height - v * 1.4), t = clamp(raw), come = clamp((raw + .16) / .16), flip = part(t, .20, .38), fold = clamp((t - .56) / .22), g = fold < .5 ? fold * 2 : 2 - fold * 2, low = come < 1 ? 1 - part(come, .4, 1) : part(g, 0, .62), high = come < 1 ? 1 - part(come, 0, .6) : part(g, .36, 1);
     const front = flip < 1 ? 0 : fold < .5 ? 1 : 2, back = flip > 0 && flip < 1; if (one.front !== front) { one.front = front; one.fronts.forEach(l => l.forEach((m, k) => m.classList.toggle('on', k === front))); } if (one.back !== back) { one.back = back; one.backs.forEach(m => m.classList.toggle('on', back)); one.thirds.forEach(n => n.b.classList.toggle('over', !back)); }
     const lean = mix(-24, 15, clamp(raw + .1)), nod = 5 * Math.sin(raw * 5); one.node.style.visibility = come > 0 ? '' : 'hidden'; one.turn.style.transform = `rotateX(${nod.toFixed(2)}deg) rotateY(${((back ? flip * 180 : 0) + lean).toFixed(2)}deg)`; turn3(one.thirds[2], low * 178.5); turn3(one.thirds[0], high * -177); one.under.style.transform = `rotateX(${nod.toFixed(2)}deg) rotateY(${lean.toFixed(2)}deg)`; one.under.style.opacity = (1 - clamp(Math.max(low, high, back ? Math.sin(flip * Math.PI) : 0) * 7)).toFixed(3); const turning = back ? Math.sin(flip * Math.PI) * .32 : 0;
     one.thirds.forEach((n, k) => { const f = k === 2 ? low : k === 0 ? high : Math.max(low, high) * .5; n.dark.style.opacity = (turning + Math.sin(Math.min(f, .5) * Math.PI) * .34).toFixed(3); n.dark2.style.opacity = (turning * .7 + (k !== 1 ? (1 - f) * .3 : 0)).toFixed(3); });
