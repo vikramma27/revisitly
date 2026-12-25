@@ -93,7 +93,7 @@ def tidy(name):
     """What stays when the system collects what nobody needs any more, and which pictures are held."""
     pid = sh('pidof ' + APP, ok=False); sh(f'kill -10 {pid}', ok=False); time.sleep(2.5); memory(name + ', tidied up'); keep('bitmaps-' + name + '.txt', sh(f'am dumpbitmaps {pid}', ok=False))
 def busy(name):
-    pid = sh('pidof ' + APP, ok=False); l = [x for x in sh(f'top -b -n 2 -d 5 -p {pid}', ok=False).splitlines() if pid and x.strip().startswith(pid)]; note(f'chip {name}: {l[-1].split()[8] if l else "?"} % of one core over 5 s')
+    pid = sh('pidof ' + APP, ok=False); l = [x for x in sh(f'top -b -n 2 -d 5 -p {pid}', ok=False).splitlines() if pid and x.strip().startswith(pid)]; note(f'chip {name}: {l[-1].split()[8] if l else "?"} % of one core over 5 s'); return float(l[-1].split()[8]) if l else 999. # not measured is not at rest
 facts = []
 def note(x): facts.append(x); print('  ', x, flush=True); keep('facts.txt', '\n'.join(facts))
 
@@ -124,7 +124,7 @@ def land():
     """The land after a year, and how it came to be."""
     seed(lib=lived()); note(f'start after a year: {start(9)} ms'); shot('today'); memory('today after a year'); tap('Climb up'); time.sleep(16); shot('above')
     p = film('growing', 14); time.sleep(1.2)
-    if tap('Watch it grow', need=False): time.sleep(1.2); shot('growing-1'); time.sleep(.8); shot('growing-2'); cut('growing', p); whole_again = wait('Your land', 15); note(f'the land has grown: {whole_again is not None}'); whole_again or wrong.append('"Watch it grow" does not come to its end.'); time.sleep(3); shot('grown'); busy('after the land has grown')
+    if tap('Watch it grow', need=False): time.sleep(1.2); shot('growing-1'); time.sleep(.8); shot('growing-2'); cut('growing', p); whole_again = wait('Your land', 15); note(f'the land has grown: {whole_again is not None}'); whole_again or wrong.append('"Watch it grow" does not come to its end.'); time.sleep(3); shot('grown'); busy('after the land has grown'); time.sleep(50); busy('in the grown land, a minute later') < 3 or wrong.append('The grown land does not come to rest.')
     else: cut('growing', p); wrong.append('There is no "Watch it grow" after a year.')
     sh('input keyevent BACK'); time.sleep(3); tap('Unfold the first'); time.sleep(4); shot('visit'); tap('Stop here', need=False); time.sleep(2); go('library'); shot('library'); go('item', 'i13'); shot('item'); sky('night'); start(9); shot('night-today'); tap('Climb up'); time.sleep(14); shot('night-above')
 def seed(files=False, lib=None, **prefs):
@@ -239,7 +239,7 @@ def hands():
     for k in range(6): shot(f'save-fold-{k}')
     time.sleep(3); shot('saved')
     go('save', pause=2.5); write('https://en.wikipedia.org/wiki/Swift'); time.sleep(7); shot('save-link'); sh('input keyevent BACK'); time.sleep(1); shot('save-link-all'); tap('Fold it and let it fly'); time.sleep(5)
-    sh('input keyevent HOME'); time.sleep(2); memory('away'); sh(f"am start -n {SHARE} -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' --es android.intent.extra.SUBJECT 'Big\\ Buck\\ Bunny'"); time.sleep(7); shot('share-link'); tap('Fold it and let it fly')
+    sh('input keyevent HOME'); time.sleep(2); memory('away'); sh(f"am start -n {SHARE} -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'https://www.youtube.com/watch?v=aqz-KE-bpKQ' --es android.intent.extra.SUBJECT 'Big Buck Bunny'"); time.sleep(7); shot('share-link'); tap('Fold it and let it fly')
     for k in range(4): shot(f'share-fly-{k}')
     sh(f'cp {HOME}files/library.json {HOME}cache/x; true'); adb('push', THINGS + 'manual.pdf', HOME + 'cache/manual.pdf'); sh(f'chown $(stat -c %U:%G {HOME}) {HOME}cache/manual.pdf {HOME}cache/x; restorecon -R {HOME}cache'); time.sleep(2)
     sh(f'am start -n {SHARE} -a android.intent.action.SEND -t application/pdf --eu android.intent.extra.STREAM file://{HOME}cache/manual.pdf'); time.sleep(5); shot('share-pdf'); tap('Fold it and let it fly'); time.sleep(5); kept = sh(f'cat {HOME}files/library.json')
