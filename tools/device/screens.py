@@ -267,6 +267,22 @@ def leave(title='Fold it and let it fly'):
     for _ in range(3):
         sh('input keyevent BACK'); time.sleep(1.1)
         if not find(title): return
+def answer(words, act, name, most=8):
+    """A message is there for some seconds only: it is photographed, and what it offers is tapped where it stood. Only a thing that says exactly [act] counts."""
+    end = time.time() + most
+    while time.time() < end:
+        nodes = tree(); a = find(words, nodes); b = next((e for e in nodes if act in (e.get('text'), e.get('content-desc'))), None)
+        if a and b: x, y, X, Y = box(b); photo(name); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); return True
+        time.sleep(.4)
+    shot(name); return False
+def reason(words):
+    """What the lowest field of the sheet says; it lies below the picture, the finger goes there and back."""
+    scroll(); got = fields(); sh('input swipe 360 560 360 1240 420'); time.sleep(.8); note(f'further down the sheet says {got}'); return words in got
+def typed(text):
+    """Writes and looks whether every letter arrived. If not, what the phone said meanwhile is kept, for the cause."""
+    write(text); time.sleep(2.5); got = fields(); ok = text in got
+    if not ok: note(f'typed "{text}", the fields say {got}'); keep('typing.txt', adb('logcat', '-d', '-b', 'main,system', '-v', 'time', ok=False)[-400_000:]); shot('typing')
+    return ok
 def check(what, ok): note(f'{what}: {ok}'); ok or (wrong.append(f'Not so: {what}.'), shot('wrong-' + re.sub(r'\W+', '-', what.lower())[:50])); return ok
 def pick(name):
     """Chooses a file in the phone's own chooser."""
@@ -283,10 +299,10 @@ def kept():
     for id, f in (('b1', d + 'long.txt'), ('b2', d + 'odd.mp4'), ('b3', d + 'odd.png'), ('b5', THINGS + 'manual.pdf'), ('b6', THINGS + 'evening.mp4'), ('x0', d + 'old.md')): adb('push', f, f'{HOME}files/things/{id}')
     sh(f'chown -R {owner} {HOME}files; restorecon -R {HOME}'); start(8); shot('kept-today')
     # What was begun is still there when the sheet, or the whole app, has gone.
-    go('save'); write('Bread wants time'); time.sleep(1); leave(); check('closing the sheet says that it waits', wait('It waits here for you', 5) is not None); shot('begun-closed'); tap('Go on', 4, need=False); time.sleep(1.5); check('"Go on" brings the words back', 'Bread wants time' in fields()); shot('begun-go-on')
+    go('save'); write('Bread wants time'); time.sleep(1); leave(); check('closing the sheet says that it waits', answer('It waits here for you', 'Go on', 'begun-closed')); time.sleep(1.5); check('"Go on" brings the words back', 'Bread wants time' in fields()); shot('begun-go-on')
     sh('input keyevent HOME'); time.sleep(2); sh('am force-stop ' + APP); start(6); go('save', pause=4); check('the words are there after the app was ended', 'Bread wants time' in fields()); check('it says where one left off', find('Where you left off') is not None); shot('begun-again'); tap('Start afresh', 5, need=False); time.sleep(1.5); check('"Start afresh" empties the sheet', 'Bread wants time' not in fields() and find('Start afresh') is None); shot('begun-afresh')
     # Words beside a link are the reason why it is kept.
-    write('Read this first https://en.wikipedia.org/wiki/Origami'); time.sleep(9); sh('input keyevent BACK'); time.sleep(1); shot('link-with-words'); note(f'the fields say {fields()}'); tap('Fold it and let it fly'); time.sleep(5); lib = json.loads(sh(f'cat {HOME}files/library.json')); new = [i for i in lib['items'].values() if 'Origami' in i.get('url', '')]; check('words beside a link are kept with it', any('Read this first' in i.get('note', '') + i.get('title', '') for i in new)); note(f'link: {[(i["title"], i.get("note")) for i in new]}')
+    check('every letter of an address arrives', typed('Read this first https://en.wikipedia.org/wiki/Origami')); time.sleep(7); sh('input keyevent BACK'); time.sleep(1); shot('link-with-words'); note(f'the fields say {fields()}'); tap('Fold it and let it fly'); time.sleep(5); lib = json.loads(sh(f'cat {HOME}files/library.json')); new = [i for i in lib['items'].values() if 'Origami' in i.get('url', '')]; check('words beside a link are kept with it', any('Read this first' in i.get('note', '') + i.get('title', '') for i in new)); note(f'link: {[(i["title"], i.get("note")) for i in new]}')
     check('a page saved from the sheet is kept', any(int(sh(f'stat -c %s {HOME}files/pages/{i["id"]}.txt', ok=False) or 0) > 500 for i in new if re.fullmatch(r'[\w-]+', i['id'])))
     # Files are added to each other, and each can be taken out.
     for f in ('manual.pdf', 'hills.jpg'): adb('push', THINGS + f, '/sdcard/Download/' + f)
@@ -294,10 +310,10 @@ def kept():
     z.writestr('library.json', json.dumps(dict(app='revisitly', library=dict(v=2, topics={}, items={i['id']: i for i in old})))); z.write(THINGS + 'notes.md', 'files/z1/notes.md'); z.writestr('pages/z2.txt', 'A page about small animals\nhttps://example.com/animals\n\nplain words'); z.writestr('pages/z2.json', json.dumps(dict(title='A page about small animals', by='', blocks=[dict(k='h2', t='The quokka'), dict(k='p', t='It smiles at everybody.')]))); z.close(); adb('push', d + 'revisitly-old.zip', '/sdcard/Download/revisitly-old.zip'); sh('content call --uri content://media --method scan_volume --arg external_primary', ok=False); time.sleep(3)
     go('save'); write('Why I need it'); time.sleep(.8); sh('input keyevent BACK'); time.sleep(1); tap('File')
     if pick('manual.pdf'):
-        check('words typed before a file are its reason', 'Why I need it' in fields()); shot('picked-one'); tap('File')
+        shot('picked-one'); check('words typed before a file are its reason', reason('Why I need it')); tap('File')
         if pick('hills.jpg'):
             check('a second file is added to the first', find('2 files, each becomes a bird of its own') is not None); shot('picked-two'); tap('Take it out', 5, need=False); time.sleep(1.2); check('one file can be taken out again', find('2 files') is None and find('It stays on this phone') is not None); shot('picked-out')
-        leave(); time.sleep(1); go('save'); check('picked files wait with their reason', find('It stays on this phone') is not None and 'Why I need it' in fields()); shot('picked-again'); tap('Take it out', 5, need=False); time.sleep(1); check('without the file its reason stays', 'Why I need it' in fields()); leave()
+        leave(); time.sleep(1); go('save'); check('picked files wait with their reason', find('It stays on this phone') is not None and reason('Why I need it')); shot('picked-again'); tap('Take it out', 5, need=False); time.sleep(1); check('without the file its reason stays', reason('Why I need it')); leave()
     go('save'); tap('Start afresh', 3, need=False); time.sleep(1); sh('input keyevent BACK') if 'mInputShown=true' in sh('dumpsys input_method', ok=False) else None; time.sleep(1); tap('Voice'); time.sleep(4); shot('recording'); sh('input keyevent BACK'); check('a recording is kept when the sheet closes', wait('The recording is kept', 6) is not None); shot('recording-kept'); go('save'); check('the recording waits', find('Voice note') is not None); shot('recording-again'); tap('Take it out', 5, need=False); time.sleep(1); leave()
     # An archive brings back words, files and kept pages, and the way back takes only them away again.
     go('you'); scroll(3)
@@ -307,8 +323,8 @@ def kept():
             scroll()
         tap('Bring things along')
         if not pick('revisitly-old.zip'): break
-        check(f'the archive is brought back{back}', wait('3 things brought back' + back, 6) is not None); shot('brought-back' + ('-again' if back else ''))
-        if not back: tap('Undo', 4, need=False); time.sleep(1.5); lib = json.loads(sh(f'cat {HOME}files/library.json')); check('its undo takes only that away', all(lib['items'].get(k, {}).get('del') for k in ('z0', 'z1', 'z2')) and not lib['items']['k0'].get('del'))
+        check(f'the archive is brought back{back}', answer('3 things brought back', 'Undo', 'brought-back') if not back else wait('3 things brought back' + back, 6) is not None); back and shot('brought-back-again')
+        if not back: time.sleep(1.5); lib = json.loads(sh(f'cat {HOME}files/library.json')); check('its undo takes only that away', all(lib['items'].get(k, {}).get('del') for k in ('z0', 'z1', 'z2')) and not lib['items']['k0'].get('del'))
         else: time.sleep(2); check('its file and its page are here', all(int(sh(f'stat -c %s {HOME}files/{f}', ok=False) or 0) > 9 for f in ('things/z1', 'pages/z2.txt')))
     # Gone for good, when somebody wants it.
     for _ in range(3):
@@ -321,14 +337,14 @@ def kept():
     memory('after a long text was searched'); sh('input keyevent BACK'); time.sleep(1)
     # Where somebody stopped reading.
     for id, name in (('b5', 'manual'), ('b1', 'text')):
-        go('read', id, 6); scroll(1 if id == 'b5' else 4); shot(name + '-stopped'); at = next((x['text'] for x in tree() if re.search(r'Line \d+ of|\d+ / \d+', x.get('text', ''))), ''); sh('input keyevent BACK'); time.sleep(1.5); go('read', id, 5); check(f'the {name} opens where one stopped', find('Here you stopped last time') is not None); note(f'stopped at {at[:20]}, opens at {next((x["text"] for x in tree() if re.search(r"Line .d+ of|.d+ / .d+".replace(".d", chr(92) + "d"), x.get("text", ""))), "")[:20]}'); shot(name + '-again'); tap('To the beginning', 4, need=False); time.sleep(1.5); shot(name + '-beginning'); sh('input keyevent BACK'); time.sleep(1.2)
+        go('read', id, 6); scroll(1 if id == 'b5' else 4); shot(name + '-stopped'); at = next((x['text'] for x in tree() if re.search(r'Line \d+ of|\d+ / \d+', x.get('text', ''))), ''); sh('input keyevent BACK'); time.sleep(1.5); go('read', id, 3); check(f'the {name} opens where one stopped', find('Here you stopped last time') is not None); note(f'stopped at {at[:20]}, opens at {next((x["text"] for x in tree() if re.search(r"Line .d+ of|.d+ / .d+".replace(".d", chr(92) + "d"), x.get("text", ""))), "")[:20]}'); shot(name + '-again'); tap('To the beginning', 4, need=False); time.sleep(1.5); shot(name + '-beginning'); sh('input keyevent BACK'); time.sleep(1.2)
     # What the phone cannot show.
     go('read', 'b2', 4); tap('Play'); check('a film that cannot be played is said plainly', wait('This phone cannot play this kind of video', 8) is not None and find('Open in another app') is not None); shot('cannot-play'); sh('input keyevent BACK'); time.sleep(1)
     for id, words, name in (('b3', 'This phone cannot show this kind of picture', 'cannot-show'), ('b4', 'This file is on the device you saved it with', 'on-the-other-device')): go('read', id, 4); check(f'"{words}"', find(words) is not None); shot(name); sh('input keyevent BACK'); time.sleep(1)
     # A film over the whole screen, and back.
     go('item', 'b6', 4); shot('film-page'); tap('Play'); time.sleep(3); shot('film-plays'); tap('Fill the screen'); time.sleep(5); photo('film-full'); check('the film fills the screen', find('Leave the full screen') is not None); sh('input keyevent BACK'); time.sleep(3); check('Back leads to its page again', find('Mark this moment') is not None); shot('film-back')
     # A new day begins at four, also while the app stays open.
-    go('today', pause=5); check('two things came back', find('two things came back') is not None); t = datetime.datetime.fromtimestamp(int(sh('date +%s')), datetime.timezone.utc) + datetime.timedelta(days=1); sh('date ' + t.strftime('%m%d0359%Y.20'), ok=False); time.sleep(12); check('before four it is still yesterday', find('two things came back') is not None); time.sleep(50); check('after four the new day has come by itself', find('three things came back') is not None or find('3 things came back') is not None); shot('new-day'); note('clock ' + sh('date'))
+    go('today', pause=5); check('two things came back', find('two things came back') is not None); t = datetime.datetime.fromtimestamp(int(sh('date +%s')), datetime.timezone.utc) + datetime.timedelta(days=1); sh('date ' + t.strftime('%m%d0359%Y.20'), ok=False); time.sleep(12); check('before four it is still yesterday', find('two things came back') is not None); time.sleep(50); lib = json.loads(sh(f'cat {HOME}files/library.json')); end = t.replace(hour=4, minute=0, second=0, microsecond=0) + datetime.timedelta(days=1); n = sum(1 for i in lib['items'].values() if not i.get('del') and not i.get('still') and 0 < (i.get('returnAt') or 0) < end.timestamp() * 1000); check(f'after four the new day has come by itself, with {n} things', n > 2 and (find(f'{n} things came back') or find(f'{("zero one two three four five six seven eight nine".split())[n]} things came back')) is not None); shot('new-day'); note('clock ' + sh('date'))
     # The phone is full.
     sh("fallocate -l $(($(df -k /data | tail -1 | awk '{print $4}') * 1024)) /data/local/tmp/full; dd if=/dev/zero of=/data/local/tmp/more bs=65536 2>/dev/null; dd if=/dev/zero of=/data/local/tmp/last bs=512 2>/dev/null; true", ok=False, t=300); note('room left: ' + sh('df -k /data | tail -1', ok=False))
     try:

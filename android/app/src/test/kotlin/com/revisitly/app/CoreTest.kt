@@ -72,6 +72,13 @@ class CoreTest {
         for (q in listOf("PS-007", "ps-007", "ps 007")) { assertEquals(q, "f5", hits(q).firstOrNull()); assertNull(q, Words.wish(q)); assertEquals("a page with $q", listOf("n"), hits(q, mapOf("n" to Words.bag("The support PS-007 carries\nthe hot leg.")))) }
         assertEquals(emptyList<String>(), hits("PS-999"))
     }
+    /** A text without empty lines is one block of a million letters; the reader gets it in pieces, and not a word is missing. */
+    @Test fun longBlocksComeInPieces() {
+        val lines = (1..24_000).joinToString("\n") { "Line $it of a long text about paper and wind." }; val some = listOf(Block("h1", "Paper"), Block("p", lines), Block("li", Unpack.B + "word ".repeat(1000) + Unpack.b + "end", n = 3), Block("p", "after")); val l = Unpack.pieces(some)
+        assertEquals(listOf(0, 1, 2, 3), l.map { it.at }.distinct()); assertTrue(l.all { it.b.t.length <= 1802 }); assertEquals(lines, l.filter { it.at == 1 }.joinToString("\n") { it.b.t }); assertTrue(l.filter { it.at == 1 }.all { it.b.t.startsWith("Line ") })
+        val li = l.filter { it.at == 2 }; assertEquals("word ".repeat(1000) + "end", li.joinToString("") { Unpack.bare(it.b.t) }); assertEquals(3, li[0].b.n); assertTrue(li.drop(1).all { it.b.n == -1 && it.more && it.b.t[0] == Unpack.B }); assertFalse(li[0].more); assertFalse(li.last().goes); assertTrue(li.dropLast(1).all { it.goes })
+        val run = "\ud83d\ude00".repeat(5000); val r = Unpack.pieces(listOf(Block("p", "a$run"))); assertEquals("a$run", r.joinToString("") { it.b.t }); assertTrue(r.none { it.b.t.last().isHighSurrogate() })
+    }
     /** What was written beside a link, deep inside a long text or in a kept page of an archive is still there afterwards. */
     @Test fun nothingGetsLost() {
         assertEquals("why", Words.withWords("why", "")); assertEquals("beside", Words.withWords("", "beside")); assertEquals("beside\nwhy", Words.withWords("why", "beside")); assertEquals("why, and beside it", Words.withWords("why, and beside it", "beside"))

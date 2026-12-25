@@ -28,7 +28,8 @@ def boot():
 def shot(name): open(OUT + name + '.png', 'wb').write(adb('exec-out', 'screencap', '-p', raw=True)); print(name, flush=True)
 def done():
     """Ends the phone and says what went wrong."""
-    crash = adb('logcat', '-d', '-b', 'crash', ok=False); keep('crash.txt', crash); keep('errors.txt', adb('logcat', '-d', '*:E', ok=False))
+    crash = adb('logcat', '-d', '-b', 'crash', ok=False); keep('crash.txt', crash); errors = adb('logcat', '-d', '*:E', ok=False); keep('errors.txt', errors)
     if APP in crash: wrong.append('The app crashed: ' + crash[-1800:])
+    if 'ANR in ' + APP in errors: wrong.append('The app stood still for more than five seconds ("not responding").')
     adb('emu', 'kill', ok=False)
     if wrong: sys.exit('\n'.join(wrong))

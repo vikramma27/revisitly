@@ -23,6 +23,8 @@ class Closed(message: String) : Exception(message)
 
 /** One piece of a text to read. [k]: h1 h2 h3 p li quote code row img; [d] depth and [n] number of a point in a list. Bold and slanted words in [t] stand between the signs [Unpack.B] [Unpack.b], [Unpack.I] [Unpack.i]. */
 data class Block(val k: String, val t: String = "", val d: Int = 0, val n: Int = 0, val cells: List<String>? = null, val head: Boolean = false, val src: String = "")
+/** A block as the reader lays it out, or a piece of a very long one. [at]: the number of its block; [more]: it goes on from the piece above; [goes]: it goes on below. */
+class Piece(val at: Int, val b: Block, val more: Boolean = false, val goes: Boolean = false)
 data class Chapter(val t: String, val at: Int)
 /** How a cell looks. Colours as #RRGGBB, "" when the file says nothing. */
 data class CellLook(val code: String = "", val bold: Boolean = false, val ink: String = "", val fill: String = "", val right: Boolean = false, val centre: Boolean = false)
@@ -188,6 +190,12 @@ object Unpack {
         }
         code?.let { if (it.isNotEmpty()) out += Block("code", it.joinToString("\n")) }; flush(); return out
     }
+    private const val LONG = 1800
+    /** What the reader lays out: a very long block (a text without empty lines is one) comes in pieces, because a phone stands still while it measures a million letters at once. The blocks keep their numbers, for the marks count them. */
+    fun pieces(all: List<Block>): List<Piece> { val out = ArrayList<Piece>(all.size); all.forEachIndexed { k, one -> val t = one.t; if (t.length <= LONG || one.k == "row" || one.k == "img") { out += Piece(k, one); return@forEachIndexed }
+        var a = 0; var bold = false; var slant = false; while (a < t.length) { var z = min(t.length, a + LONG); if (z < t.length) { val back = z - 1 downTo a + LONG / 2; z = (back.firstOrNull { t[it] == '\n' } ?: back.firstOrNull { t[it].white })?.plus(1) ?: if (t[z - 1].isHighSurrogate()) z - 1 else z }
+            val s = StringBuilder(z - a + 4); if (bold) s.append(B); if (slant) s.append(I); for (j in a until z) { when (t[j]) { B -> bold = true; Unpack.b -> bold = false; I -> slant = true; Unpack.i -> slant = false }; if (j < z - 1 || z == t.length || t[j] != '\n') s.append(t[j]) }
+            out += Piece(k, one.copy(t = s.toString(), n = if (a > 0 && one.k == "li") -1 else one.n), a > 0, z < t.length); a = z } }; return out }
     private val TIMES = Regex("^[0-9]+$|-->|^WEBVTT"); private val TAGS = Regex("<[^>]+>")
     fun fromText(text: String, end: String): List<Block> {
         val s = text.replace(LINES, "\n"); if (end == "md" || end == "markdown") return fromMarkdown(s); if (end == "html" || end == "htm") return fromHtml(s).blocks; val parts = s.split(GAPS)
