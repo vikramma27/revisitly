@@ -157,6 +157,11 @@ export class World {
   fold(rect, id, o = {}) { return this.act('fold', rect, id, o); }
   /** The bird `id` comes and unfolds into a page exactly at `rect`. Resolves when the page lies flat. */
   unfold(id, rect, o = {}) { return this.act('unfold', rect, id, o); }
+  /** A finger folds the page: to(k, x, y): 0 lies flat, 1 is a bird, pulled so many px. go(how): lets it fly. back(): smooths it out again. */
+  grab(rect, id, o = {}) {
+    if (this.still || this.lost) return null; const end = this.act('fold', rect, id, { ...o, held: 0, off: [0, 0], pull: [0, 0] }), h = this.heroes.at(-1); if (h?.bird.id !== id) return null;
+    return { to: (k, x, y) => { h.held = clamp(k); h.pull = [x, y]; this.wake(); }, go: how => { h.how = how; h.held = null; h.rate = 1.3; this.wake(); return end; }, back: () => { h.held = 0; h.pull = [0, 0]; h.home = true; this.wake(); return end; } };
+  }
   act(kind, rect, id, o) {
     const b = this.flock.birds.find(b => b.id === id); if (!b || this.lost) return Promise.resolve(); this.heroes.find(h => h.bird === b)?.done();
     if (this.still) { if (kind === 'fold') { b.mode = FLY; b.spot = null; b.hidden = false; b.fold = 1; } this.dirty = true; return Promise.resolve(); }
@@ -184,12 +189,13 @@ export class World {
   /** How large a bird may be that is folded before the eyes: it never outgrows the window. */
   inHand() { return .35 * Math.min(this.w, this.h * .62) / this.h * 2 * Math.tan(this.fov / 2) * (REACH - 1.6); }
   heroStep(h, dt) {
-    const b = h.bird, c = this.cardPose(h.rect); h.t += dt * h.rate; const long = c.flap[0] + c.flap[1] > .02; b.hidden = false;
+    const b = h.bird, c = this.cardPose(h.rect), long = c.flap[0] + c.flap[1] > .02; b.hidden = false;
+    if (h.held == null) h.t += dt * h.rate; else { const k = 1 - Math.exp(-dt * (h.home ? 13 : 24)); h.t += (h.held * ((long ? .24 : .06) + .66) - h.t) * k; h.off = h.off.map((v, q) => v + (h.pull[q] - v) * k); if (h.home && h.t < .012) { h.kind = 'unfold'; return h.done(); } }
     if (h.kind === 'fold') { // seconds: 0 the page lifts, .13 its lower part turns behind, .18-.72 six creases, stillness, .84 one deep wing beat, then away
       const t = h.t, T0 = long ? .24 : .06, F = clamp((t - T0) / .58), beat = T0 + .70, fly = beat + .06, len1 = { drop: 1.0, waver: 1.25, soar: 1.05 }[h.how] ?? 1.1, u = clamp((t - fly) / len1), go = u < .5 ? 2 * u * u * .9 + u * .1 : 1 - (2 - 2 * u) ** 2 / 2;
       const crease = t < .02 ? -1 : t < T0 ? 0 : F < .3 ? 1 : F < .5 ? 2 : F < .72 ? 3 : F < 1 ? 4 : t < beat ? 5 : 6; if (crease !== h.crease) { h.crease = crease; h.onstep?.(crease); }
       const end = this.flock.centres[b.group % this.flock.centres.length], held = this.at(h.rect.x + h.rect.w / 2, Math.min(h.rect.y + h.rect.h * .42, this.h * .62), REACH - 1.6), up = easeInOut(clamp(t / (fly * .9)));
-      const S = [0, 1, 2].map(i => mix(c.p[i], held[i], up)); const wave = h.how === 'waver' ? Math.sin(u * 13) * .8 * Math.sin(u * Math.PI) : 0, high = h.how === 'drop' ? -1.3 * Math.sin(clamp(u / .55) * Math.PI) : h.how === 'soar' ? 1.7 * Math.sin(u * Math.PI) : 1.0 * Math.sin(u * Math.PI);
+      const inPx = 2 * Math.tan(this.fov / 2) * (REACH - 1.6) / this.h, [ox, oy] = h.off ?? [0, 0]; const S = [0, 1, 2].map(i => mix(c.p[i], held[i], up) + (this.right[i] * ox - this.up[i] * oy) * inPx * up); const wave = h.how === 'waver' ? Math.sin(u * 13) * .8 * Math.sin(u * Math.PI) : 0, high = h.how === 'drop' ? -1.3 * Math.sin(clamp(u / .55) * Math.PI) : h.how === 'soar' ? 1.7 * Math.sin(u * Math.PI) : 1.0 * Math.sin(u * Math.PI);
       const at = v => [0, 1, 2].map(i => mix(S[i], end[i], v)); b.p = at(go).map((x, i) => x + this.up[i] * (high * Math.min(1, 1.4 - go * .8)) + this.right[i] * (wave * 1.6 + Math.sin(u * 3.1) * .9 * (1 - go)));
       const dir = [0, 1, 2].map(i => end[i] - S[i] + this.up[i] * (h.how === 'drop' ? -3 : 2) * Math.cos(u * 2.6)), l = len(...dir) || 1;
       // While it is folded it turns to show its profile, then it looks where it flies.

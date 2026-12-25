@@ -7,7 +7,8 @@ import { topicsOf, itemsOf, makeItem, ridgeOf } from '../core/library.js';
 import { shared, titleFrom, guessTopic, pageKey } from '../core/text.js';
 import { sort, NAMES, sizeOf, placeOf } from '../core/kinds.js';
 import { DAY } from '../core/schedule.js';
-import { gather, adopt, fromPage, pictureOf } from './looks.js';
+import { gather, adopt, fromPage, pictureOf, cover, ready } from './looks.js';
+import { faces } from './photo.js';
 import { paint, SHEET } from './cover.js';
 
 let lastTopic = '', handed = null;
@@ -25,6 +26,13 @@ export async function keep({ text = '', blob = null, title = '', note = '', topi
   else if (s.url) Object.assign(o, { kind: 'link', url: s.url, title: title.trim() || L?.title || titleFrom(s.url) });
   else { const [first, ...rest] = raw.split('\n'), long = first.length > 90; Object.assign(o, { kind: 'note', title: long ? first.slice(0, first.lastIndexOf(' ', 84) > 30 ? first.lastIndexOf(' ', 84) : 84) + ' …' : first, note: long || rest.join('').trim() ? raw + (note.trim() ? '\n\n' + note.trim() : '') : note.trim() }); }
   const i = store.addItem(o); if (L && !L.why) { await adopt(i.id, L).catch(() => {}); const more = {}; if (L.secs) more.mins = Math.max(1, Math.round(L.secs / 60)); if (L.by) more.by = L.by.slice(0, 120); if (L.about) more.gist = L.about.slice(0, 600); if (Object.keys(more).length) store.edit(i.id, more); } else gather(i, blob).catch(() => {}); return store.item(i.id);
+}
+
+/** The small sheet somebody has just written on comes to the middle, grows, folds and flies. */
+async function raise(from, id, page) {
+  const r = from.getBoundingClientRect(), side = Math.min(page.width - 48, 400, innerHeight * .56), x = page.x + (page.width - side) / 2, y = Math.max(20, (innerHeight - side) * .42), c = cover(store.item(id), side); Object.assign(c.style, { position: 'fixed', left: x + 'px', top: y + 'px', width: side + 'px', height: side + 'px', zIndex: 30, transformOrigin: '0 0', boxShadow: '0 18px 50px rgb(4 20 24 / .34)' });
+  await Promise.race([ready(id).then(() => c.ready), new Promise(ok => setTimeout(ok, 220))]); document.body.append(c); faces.set(id, c); const k = r.width / side, cut = Math.max(0, 1 - r.height / r.width);
+  return async () => { if (!quiet()) await c.animate([{ transform: `translate(${r.x - x}px, ${r.y - y}px) scale(${k})`, clipPath: `inset(0 0 ${cut * 100}% 0)` }, { transform: 'none', clipPath: 'inset(0 0 0 0)' }], { duration: 340, easing: 'cubic-bezier(.3, .7, .2, 1)' }).finished.catch(() => {}); const flown = world.fold({ x, y, w: side, h: side }, id, { how: 'off', onstep: k => { if (k >= 0 && k < 5) play('crease'); if (k === 6) play('wings'); } }); requestAnimationFrame(() => requestAnimationFrame(() => c.remove())); setTimeout(() => faces.delete(id), 900); return flown; };
 }
 
 export function catchIt({ text = '', title = '', note = '', topic = '', file = null, all = null } = {}) {
@@ -64,9 +72,9 @@ export function catchIt({ text = '', title = '', note = '', topic = '', file = n
       if (doubled) { store.edit(doubled.id, { returnAt: due || now + DAY, still, note: [doubled.note, extra.value.trim()].filter(Boolean).join('\n') }); ids.push(doubled.id); }
       else try { for (const b of blobs.length ? blobs : [null]) ids.push((await keep({ text: raw, blob: b, title: b && blobs.length > 1 ? '' : name.value, note: extra.value, topic: chosen, due: at, still, L: b === (blobs[0] ?? null) ? L : null })).id); } catch { go.disabled = false; return say('The browser has no room for this file.'); }
       const words = (ids.length > 1 ? count(ids.length, 'thing') + ' ' : '') + (still ? (ids.length > 1 ? 'kept in ' : 'Kept in ') + store.topic(chosen).name + '.' : (ids.length > 1 ? 'come back ' : 'Comes back ') + inDays(Math.round((due - now) / DAY), due) + '.');
-      const veil = page.parentElement, fly = !still && !world.none; sameBirds(ids); const w = Math.min(rect.width, 460), h = Math.min(w * 1.42, innerHeight * .78), at0 = { x: rect.x + (rect.width - w) / 2, y: Math.max(rect.y, innerHeight - h - 40), w, h }; veil.classList.add('folding');
-      if (fly) { if (!quiet()) await new Promise(r => setTimeout(r, 60)); page.style.visibility = 'hidden'; world.fold(at0, ids[0], { how: 'off', onstep: k => { if (k >= 0 && k < 5) play('crease'); if (k === 6) play('wings'); } }); } else play('fold'); close();
-      setTimeout(() => say(words, () => { if (was) store.edit(was.id, { returnAt: was.returnAt, still: was.still, note: was.note }); else ids.forEach(id => store.edit(id, { del: Date.now() })); }), fly && !quiet() ? 1300 : 0); store.tell('saved');
+      const veil = page.parentElement, fly = !still && !world.none; sameBirds(ids);
+      if (fly) { const lift = await raise(face.getClientRects().length ? face : page.querySelector('.catch-side'), ids[0], rect); veil.classList.add('folding'); close(); lift(); } else { play('fold'); close(); }
+      setTimeout(() => say(words, () => { if (was) store.edit(was.id, { returnAt: was.returnAt, still: was.still, note: was.note }); else ids.forEach(id => store.edit(id, { del: Date.now() })); }), fly && !quiet() ? 1500 : 0); store.tell('saved');
     }
     if (!topicsOf(store.lib).length) chosen = ''; drawTopics(); setTimeout(() => { grow(main); grow(extra); }); if (blobs.length) take(blobs); else look();
     return [el('div.catch', null, face, el('div.catch-side', null, main, name, known)), sources, el('div.field', null, el('span', null, 'Topic'), chips), el('label.field', null, el('span', null, 'Why keep it?'), extra), el('div.field', null, el('span', null, 'Comes back'), when, date), el('div.go-on', null, go)];

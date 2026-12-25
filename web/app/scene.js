@@ -6,8 +6,11 @@ import { itemsOf, clarity, stateOf, untilOf, ridgeOf } from '../core/library.js'
 import { dayOf } from '../core/schedule.js';
 import { quiet, zone } from './ui.js';
 import { print, onLook } from './looks.js';
+import { photo, faces } from './photo.js';
 
-const nothing = new Proxy({}, { get: (_, k) => k === 'none' ? true : ['fold', 'unfold'].includes(k) ? () => Promise.resolve() : ['pick', 'sign'].includes(k) ? () => null : () => {} });
+/** The sheet in front of the pages shows what stood on the screen; the birds behind them show their covers. */
+export const printer = (id, size, long) => size > 512 && faces.has(id) ? photo(faces.get(id), size) : print(id, size, long);
+const nothing = new Proxy({}, { get: (_, k) => k === 'none' ? true : ['fold', 'unfold'].includes(k) ? () => Promise.resolve() : ['pick', 'sign', 'grab'].includes(k) ? () => null : () => {} });
 export let world = nothing; let perch = null, files, follow = null;
 const PLACE = { ...PLACES, visit: { eye: [1.2, 3.5, 0], yaw: -.03, horizon: .37 }, start: { eye: [0, 3.5, 0], yaw: 0, horizon: .47 } };
 
@@ -19,7 +22,7 @@ export function light(hour = hourNow(), now) {
   root.style.setProperty('--on-sky', dark ? '#10211F' : '#F7FBF9'); root.style.setProperty('--sky-glow', dark ? 'rgb(255 255 255 / .35)' : 'rgb(4 20 24 / .45)'); document.querySelector('meta[name=theme-color]').content = hex(up); document.body.style.background = `linear-gradient(${hex(up)}, ${hex(s.mid)} 24%, ${hex(s.horizon)} 40%, ${hex(s.far)} 41%, ${hex(s.near)} 60%)`;
 }
 export async function startScene(canvas, front) {
-  try { files = await loadWorld('../world/'); world = new World(canvas, files, { still: quiet(), places: PLACE, front }); world.printer = (id, size, long) => print(id, size, long); world.size(); } catch (e) { console.warn('Without the moving world:', e.message); canvas.remove(); front.remove(); world = nothing; }
+  try { files = await loadWorld('../world/'); world = new World(canvas, files, { still: quiet(), places: PLACE, front }); world.printer = printer; world.size(); } catch (e) { console.warn('Without the moving world:', e.message); canvas.remove(); front.remove(); world = nothing; }
   light(undefined, true); if (world.none) return; layout(); addEventListener('resize', layout); onLook(id => world.forget(id));
   world.under = () => { const l = document.querySelector('.visit') ? null : document.querySelector('.page:not(.leaving) .leaf'); if (!l) return null; const r = l.getBoundingClientRect(), y = Math.max(0, r.y + 34); return { x: r.x, y, w: r.width, h: innerHeight - y }; };
   world.onframe = () => { perch?.(); follow?.(); }; world.start();

@@ -8,7 +8,7 @@ const shelf = name => ({ put: (id, x) => run(name, 'readwrite', s => s.put(x, id
 /** files: what was attached. looks: covers and facts. copies: pages kept as they were. words: everything that can be searched. */
 export const files = shelf('files'), looks = shelf('looks'), copies = shelf('copies'), words = shelf('words');
 
-const PREFS = { started: false, sky: 'clock', limit: 7, sound: true, still: false, name: '', email: '', synced: 0, last: '' };
+const PREFS = { started: false, sky: 'clock', limit: 7, sound: true, still: false, name: '', email: '', synced: 0, last: '', flicked: false };
 const heard = new Set(); let timer, tabs, broken = '';
 export const store = {
   lib: empty(), prefs: { ...PREFS },

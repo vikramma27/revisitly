@@ -14,6 +14,8 @@ const tell = id => heard.forEach(f => f(id));
 export function look(id) { if (known.has(id)) return known.get(id); known.set(id, null); const i = store.lib.items[id]; if (i) queue(() => looks.get(id).then(async L => { if (!L || L.v !== 1 || (L.again && Date.now() > L.again)) L = await gather(i).catch(() => L); if (L) { known.set(id, L); tell(id); } }).catch(() => {})); return null; }
 // Two at a time: a library with a thousand things must not make the device hot.
 const line = []; let running = 0; function queue(f) { line.push(f); next(); } function next() { while (running < 2 && line.length) { running++; line.pop()().finally(() => { running--; next(); }); } }
+/** Everything that is needed to show it is at hand. */
+export const ready = id => lookNow(id).then(L => pictureOf(id, L)).catch(() => null);
 export async function lookNow(id) { const L = known.get(id); if (L) return L; const s = await looks.get(id).catch(() => null); if (s?.v === 1) { known.set(id, s); return s; } const i = store.lib.items[id]; return i ? gather(i) : null; }
 
 /** The picture of a thing, ready to be drawn. The last forty stay in memory. */
@@ -87,7 +89,7 @@ export function fromPage({ html, title, by, about, picture }) { const { blocks }
 /** What a thing looks like while it is asked about: a word may be folded away. By id; only during a revisit. */
 export const veil = new Map();
 /** `as`: painted like this, whatever the library says. `open`: the folded word is shown. */
-export function cover(i, size, { bare, least, as, open } = {}) { const c = document.createElement('canvas'); c.className = 'cover'; c.setAttribute('aria-hidden', 'true'); c.dataset.look = i.id; c.how = { bare, least, as, open }; const k = Math.min(devicePixelRatio || 1, 2); c.width = c.height = Math.round(size * k); draw(c, i, size > 200); return c; }
+export function cover(i, size, { bare, least, as, open } = {}) { const c = document.createElement('canvas'); c.className = 'cover'; c.setAttribute('aria-hidden', 'true'); c.dataset.look = i.id; c.how = { bare, least, as, open }; const k = Math.min(devicePixelRatio || 1, 2); c.width = c.height = Math.round(size * k); c.ready = draw(c, i); return c; }
 async function draw(c, i) { const L = look(i.id), now = c.how.as ?? store.lib.items[i.id] ?? i, paper = store.lib.topics[now.topic]?.paper ?? 7; const x = c.getContext('2d'); if (!L?.cover || !pictures.has(i.id)) paint(x, c.width, now, L ?? {}, { ...c.how, paper }); if (L?.cover) { const img = await pictureOf(i.id, L); if (img) paint(x, c.width, now, L, { ...c.how, paper, img }); } c.flap = x.flap?.map(v => v / c.width); }
 onLook(id => document.querySelectorAll(`canvas[data-look="${CSS.escape(id)}"]`).forEach(c => { const i = store.lib.items[id]; if (i) draw(c, i); }));
 /** What is printed on the bird: the cover, and below it the rest of the page when it is unfolded. */
