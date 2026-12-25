@@ -9,7 +9,7 @@
 :root.night { --paper: #0F252A; --well: #18343A; --press: #214249; --ink: #EDF5F2; --ink2: #B7C8C4; --ink3: #93A8A3; --line: #27454C; --on-ink: #0B1D21; --good: #7FD3A8; --bad: #FF9481; --over: #F1F7F4; --shade: 0 8 10; --dye: #FF8468; --on-dye: #0B1D21; --crease: #37585F; --lit: #17343A; --pleat: 0 0 0; color-scheme: dark; }
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-body { margin: 0; font: 420 17px/1.48 Commissioner, system-ui, sans-serif; font-optical-sizing: auto; color: var(--ink); background: #14333A; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; font: 420 1.0625rem/1.48 Commissioner, system-ui, sans-serif; font-optical-sizing: auto; color: var(--ink); background: #14333A; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; padding: 0; } ul, ol { list-style: none; }
 button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; } button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
 a { color: inherit; } svg { display: block; } [hidden] { display: none !important; }

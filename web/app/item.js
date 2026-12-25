@@ -1,42 +1,55 @@
 import { store, files } from './store.js';
-import { el, icon, bird, button, round, say, choose, grow, inDays, ago, dateOf, count } from './ui.js';
+import { el, icon, bird, button, round, say, choose, grow, inDays, ago, dateOf, count, quiet } from './ui.js';
 import { stateOf, topicsOf, untilOf, kin } from '../core/library.js';
 import { recall, DAY, LATER } from '../core/schedule.js';
 import { site, questionFrom, words, keywords } from '../core/text.js';
 import { sort, NAMES, placeOf, canOpen, clockOf } from '../core/kinds.js';
 import { open, outside, openLabel, player, marksList, inside, reading } from './viewer.js';
 import { cover, look, onLook } from './looks.js';
-import { cutPath } from './rim.js';
+import { cutPath, rim } from './rim.js';
+import { play as fold } from './sound.js';
 import { row, nameOf } from './today.js';
 import { daysTo } from './scene.js';
 import { state } from './library.js';
 import { visit } from './visit.js';
 import { mind } from './mind.js';
 
-export function item(id, nav) { // one thing: what it is on top, why it was kept below
-  if (!store.item(id)) return null; const node = el('main'); let writing = 0, play = null;
+export function item(id, nav) { // one thing is a sheet: in front what it is, on its back why it was kept
+  if (!store.item(id)) return null; const node = el('main'); let writing = 0, play = null, back = false, turning = false;
   const edit = patch => { writing = Date.now(); store.edit(id, patch); };
+  /** Turns the sheet over. first: the field that waits for words. */
+  async function turn(first) {
+    if (turning) return; turning = true; back = !back; play?.stop(); fold('crease'); const leaf = node.querySelector('.leaf'), half = back ? -90 : 90;
+    if (!quiet()) await leaf.animate([{ transform: 'rotateY(0)' }, { transform: `rotateY(${half}deg)`, filter: 'brightness(.78)' }], { duration: 230, easing: 'cubic-bezier(.5,0,.9,.6)' }).finished.catch(() => {});
+    draw(); document.getElementById('stage').scrollTo({ top: 0 }); if (!quiet()) node.querySelector('.leaf').animate([{ transform: `rotateY(${-half}deg)`, filter: 'brightness(.78)' }, { transform: `rotateY(${half * .06}deg)`, offset: .72 }, { transform: 'rotateY(0)' }], { duration: 430, easing: 'cubic-bezier(.2,.7,.3,1)' }); turning = false;
+    (back ? node.querySelector(`[aria-label="${first ?? 'Why you keep it'}"]`) ?? node.querySelector('textarea') : node.querySelector('.turn-over'))?.focus({ preventScroll: true });
+  }
   const draw = why => {
     const i = store.item(id); if (!i) return nav.back('library'); if (why && node.contains(document.activeElement) && document.activeElement.matches('input,textarea') && Date.now() - writing < 1500) return;
-    const t = store.topic(i.topic), m = stateOf(i, untilOf(store.lib, i)); node.className = 'page item p' + (t?.paper ?? 7);
-    const title = el('textarea.title.cut', { rows: 1, value: i.title, 'aria-label': 'Title', placeholder: 'Title', oninput: e => { grow(e.target); edit({ title: e.target.value.replace(/\n/g, ' ') }); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } } });
-    const area = (f, label, hint, more) => { const a = el('textarea', { rows: 1, value: i[f], placeholder: hint, 'aria-label': label, oninput: e => { grow(e.target); edit({ [f]: e.target.value }); } }); return el('label.field', null, el('span', null, label), a, more); };
-    const help = el('button.text', { type: 'button', onclick: async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Thinking …'; const n = store.item(id), q = await mind.question(n) ?? questionFrom([n.note, n.gist].join(' '), n.title); b.disabled = false; b.textContent = 'Suggest a question'; if (!q) return say('Write a sentence or two in your note first. The question comes from your own words.'); const was = { ask: n.ask, answer: n.answer }; store.edit(id, q); draw(); say('A suggestion. Change it as you like.', () => { store.edit(id, was); draw(); }); } }, 'Suggest a question');
-    const tags = el('input', { type: 'text', value: i.tags.join(', '), placeholder: 'loops, supports, week 3', 'aria-label': 'Tags', onchange: e => edit({ tags: [...new Set(e.target.value.split(',').map(x => x.trim().replace(/^#/, '')).filter(Boolean))].slice(0, 20) }) });
-    const older = i.older.length ? el('details.older', null, el('summary', null, 'Earlier words from another device'), i.older.slice().reverse().map(o => el('div', null, el('small', null, `${{ title: 'Title', note: 'Note', ask: 'Question', answer: 'Answer' }[o.f]}, ${dateOf(o.at)}`), el('p', null, o.v), button('Use this again', () => { store.edit(id, { [o.f]: o.v }); draw(); })))) : null;
-    const kind = sort(i), L = look(id), plays = kind === 'video' || kind === 'audio'; if (!play && plays) play = player(i); if (!plays) play = null;
-    const thought = i.kind === 'note'; const stage = el('div.stage-of', { class: 'k-' + kind }, thought ? el('div.thought', null, title) : play ? play.node : el('button.face-of', { type: 'button', 'aria-label': openLabel(i), onclick: () => open(store.item(id)) }, cover(i, Math.min(innerWidth, 560)))); if (!plays || !play.node.classList.contains('sound')) stage.style.clipPath = cutPath(Math.min(innerWidth, 560), 31);
-    facts = el('p.quiet.facts'); tellFacts(i, L); const from = i.url ? placeOf(i.url) || site(i.url) : i.kind === 'note' ? 'a thought' : NAMES[kind][0];
-    const near = kin(store.lib, i, x => new Set([...x.tags.map(t => t.toLowerCase()), ...keywords(x.title + ' ' + x.note + ' ' + x.gist, 9)]), 3);
-    const opener = i.kind === 'note' ? null : plays ? (i.url ? button('Open the original', () => outside(i), { sign: 'out' }) : null) : el('div.row-of', null, button(openLabel(i), () => open(store.item(id)), { kind: 'main' }));
-    node.replaceChildren(el('header.sky', null, el('div.tools', null, round('back', 'Back', () => nav.back(t ? 'topic/' + t.id : 'library')), round('more', 'More', menu))),
-      el('section.leaf', null, stage, el('div.inner', null, el('div.line', null, el('button.topic', { type: 'button', onclick: move, 'aria-label': 'Topic: ' + (t?.name ?? 'none') + '. Change' }, bird(t?.paper ?? 7, i.still ? 'flat' : 'fly', 26), t?.name ?? 'No topic'), el('small', null, [from, 'saved ' + ago(i.at)].join(' · '))), !thought && title, facts, opener,
-        plays && play.timed && el('div.row-of', null, button('Mark this moment', () => markNow(), { sign: 'mark' })), marksList(i, w => play ? play.seek(+w.slice(1)) : open(store.item(id), w)),
-        area('note', 'Why you keep it', 'What is worth keeping, in your own words?'), i.gist ? area('gist', 'In short', '') : null, area('ask', 'Question for next time', 'Ask yourself something', el('span.under', null, help)), i.ask || i.answer ? area('answer', 'Answer', 'The answer') : null,
-        flight(i, m), el('div.row-of', null, i.still ? button('Let it return again', () => store.edit(id, { still: false, returnAt: Date.now() + DAY }), { sign: 'today' }) : [button('Look at it now', () => visit([id], nav, { extra: true }), { sign: 'eye' }), button('Change the day', when, { sign: 'clock' })]),
-        near.length ? el('section.block', null, el('h2', null, 'Speaks about the same'), el('ul.rows', null, near.map(x => row(x, nav, state(x))))) : null, el('label.field', null, el('span', null, 'Tags'), tags), older)));
+    const t = store.topic(i.topic); node.className = 'page item p' + (t?.paper ?? 7); node.replaceChildren(el('header.sky', null, el('div.tools', null, round('back', 'Back', () => back ? turn() : nav.back(t ? 'topic/' + t.id : 'library')), round('more', 'More', menu))), back ? behind(i, t) : front(i, t));
     node.querySelectorAll('textarea').forEach(grow); requestAnimationFrame(() => node.querySelectorAll('textarea').forEach(grow));
   };
+  const area = (i, f, label, hint, more) => { const a = el('textarea', { rows: 1, value: i[f], placeholder: hint, 'aria-label': label, oninput: e => { grow(e.target); edit({ [f]: e.target.value }); } }); return el('label.field', null, el('span', null, label), a, more); };
+  function front(i, t) {
+    const m = stateOf(i, untilOf(store.lib, i)), title = el('textarea.title.cut', { rows: 1, value: i.title, 'aria-label': 'Title', placeholder: 'Title', oninput: e => { grow(e.target); edit({ title: e.target.value.replace(/\n/g, ' ') }); }, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } } });
+    const kind = sort(i), L = look(id), plays = kind === 'video' || kind === 'audio'; if (!play && plays) play = player(i); if (!plays) play = null;
+    const thought = i.kind === 'note', stage = el('div.stage-of', { class: 'k-' + kind }, thought ? el('div.thought', null, title) : play ? play.node : el('button.face-of', { type: 'button', 'aria-label': openLabel(i), onclick: () => open(store.item(id)) }, cover(i, Math.min(innerWidth, 560), { bare: true }))); stage.style.clipPath = cutPath(Math.min(innerWidth, 560), 31);
+    facts = el('p.quiet.facts'); tellFacts(i, L); const from = i.url ? placeOf(i.url) || site(i.url) : thought ? 'a thought' : NAMES[kind][0];
+    const near = kin(store.lib, i, x => new Set([...x.tags.map(t => '#' + t.toLowerCase()), ...keywords(x.title + ' ' + x.note + ' ' + x.gist, 9)]), 3);
+    const opener = thought ? null : plays ? (i.url ? button(placeOf(i.url) ? 'Open on ' + placeOf(i.url) : 'Open the web page', () => outside(i), { sign: 'out' }) : null) : button(openLabel(i), () => open(store.item(id)), { kind: 'main' });
+    const words = [!thought && i.note, i.ask].filter(Boolean), over = el('button.turn-over', { type: 'button', onclick: () => turn() }, el('small', null, 'On the back'), words.length ? words.map(w => el('b', null, w.length > 150 ? w.slice(0, 150).replace(/\s\S*$/, '') + ' …' : w)) : el('b.empty', null, thought ? 'A question for next time?' : 'Why do you keep it? What should it ask you next time?'));
+    return el('section.leaf', null, stage, el('div.inner', null, el('div.line', null, el('button.topic', { type: 'button', onclick: move, 'aria-label': 'Topic: ' + (t?.name ?? 'none') + '. Change' }, bird(t?.paper ?? 7, i.still ? 'flat' : 'fly', 26), t?.name ?? 'No topic'), el('small', null, [from, 'saved ' + ago(i.at)].join(' · '))), !thought && title, facts, thought && area(i, 'note', 'The rest of it', 'Write on …'),
+      plays ? el('div.row-of', null, play.timed && button('Mark this moment', () => markNow(), { sign: 'mark' }), opener) : opener, marksList(i, w => play ? play.seek(+w.slice(1)) : open(store.item(id), w)), over,
+      flight(i, m), el('div.row-of', null, i.still ? button('Let it return again', () => store.edit(id, { still: false, returnAt: Date.now() + DAY }), { sign: 'today' }) : [button('Revisit it now', () => visit([id], nav, { extra: true }), { sign: 'eye' }), button('Change the day', when, { sign: 'clock' })]),
+      near.length ? el('section.block', null, el('h2', null, 'Goes well with'), el('ul.rows', null, near.map(x => row(x, nav, state(x))))) : null));
+  }
+  function behind(i, t) {
+    const help = el('button.text', { type: 'button', onclick: async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Thinking …'; const n = store.item(id), q = await mind.question(n) ?? questionFrom([n.note, n.gist].join(' '), n.title); b.disabled = false; b.textContent = 'Suggest a question'; if (!q) return say('Write a sentence or two in your note first. The question comes from your own words.'); const was = { ask: n.ask, answer: n.answer }; store.edit(id, q); draw(); say('A suggestion. Change it as you like.', () => { store.edit(id, was); draw(); }); } }, 'Suggest a question');
+    const tags = el('input', { type: 'text', value: i.tags.join(', '), placeholder: 'Separate them with commas', 'aria-label': 'Tags', onchange: e => edit({ tags: [...new Set(e.target.value.split(',').map(x => x.trim().replace(/^#/, '')).filter(Boolean))].slice(0, 20) }) });
+    const older = i.older.length ? el('details.older', null, el('summary', null, 'Earlier words from another device'), i.older.slice().reverse().map(o => el('div', null, el('small', null, `${{ title: 'Title', note: 'Note', ask: 'Question', answer: 'Answer' }[o.f]}, ${dateOf(o.at)}`), el('p', null, o.v), button('Use this again', () => { store.edit(id, { [o.f]: o.v }); draw(); })))) : null;
+    return el('section.leaf.behind', null, rim({ seed: 31, tone: t?.paper ?? 7 }), el('div.inner', null, el('div.line', null, el('p.of', null, nameOf(i)), button('Turn it back', () => turn(), { sign: 'undo' })),
+      i.kind !== 'note' && area(i, 'note', 'Why you keep it', 'What is worth keeping, in your own words?'), area(i, 'ask', 'Question for next time', 'Ask yourself something', el('span.under', null, help)), i.ask || i.answer ? area(i, 'answer', 'Answer', 'The answer') : null, i.gist ? area(i, 'gist', 'In short', '') : null, el('label.field', null, el('span', null, 'Tags'), tags), older));
+  }
   let facts = null; const tellFacts = (i, L) => { facts.textContent = [i.by, L?.pages && count(L.pages, 'page'), L?.secs && clockOf(L.secs), L?.rows && count(L.rows, 'row'), !L?.secs && !L?.pages && i.mins > 1 && `about ${i.mins} minutes`].filter(Boolean).join(' · '); facts.hidden = !facts.textContent; };
   const deaf = onLook(x => x === id && facts?.isConnected && tellFacts(store.item(id), look(id)));
   /** Remembers the second at which the video or the recording is now. */
@@ -58,5 +71,5 @@ function flight(i, m) {
     put('path', { d: `M8 ${H - 14}H${W - 8}`, class: 'ground' }); put('path', { d: next, class: 'next' }); put('path', { d: past, class: 'past' }); for (const e of log) put('rect', { x: x(e[0]) - 5, y: y(1) - 5, width: 10, height: 10, transform: `rotate(45 ${x(e[0])} ${y(1)})`, class: 'look' });
     if (!i.still) put('path', { d: `M${x(end)} ${y(1) - 4}V${H - 14}`, class: 'due' });
   }
-  return el('figure', null, m.visits ? s : null, el('figcaption', null, words));
+  return el('figure', null, m.visits ? [el('figcaption', null, el('small', null, 'How clearly you probably know it')), s, el('div.days', null, el('small', null, 'first look ' + dateOf(log[0][0])), !i.still && el('small', null, 'back ' + dateOf(end)))] : null, el('figcaption', null, words));
 }

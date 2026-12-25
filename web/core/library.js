@@ -70,7 +70,7 @@ export function skips(i) { let n = 0; for (const e of i.log.slice().sort((a, b) 
 /** Things that speak about the same: the nearest first. `bag(i)`: its strong words. */
 export function kin(lib, item, bag, n = 4) {
   const all = Object.values(lib.items).filter(i => !i.del), bags = new Map(all.map(i => [i.id, new Set(bag(i))])), known = new Map(); for (const b of bags.values()) for (const w of b) known.set(w, (known.get(w) ?? 0) + 1); const mine = bags.get(item.id) ?? new Set();
-  return all.filter(i => i.id !== item.id).map(i => { let s = 0; const b = bags.get(i.id); for (const w of b) if (mine.has(w)) s += Math.log(1 + all.length / known.get(w)); return { i, s: s / Math.sqrt((b.size || 1) * (mine.size || 1)) }; }).filter(x => x.s >= .3).sort((a, b) => b.s - a.s || (a.i.id < b.i.id ? -1 : 1)).slice(0, n).map(x => x.i);
+  return all.filter(i => i.id !== item.id).map(i => { let s = 0, n = 0; const b = bags.get(i.id); for (const w of b) if (mine.has(w)) { n += w[0] === '#' ? 2 : 1; s += Math.log(1 + all.length / known.get(w)); } return { i, n, s: s / Math.sqrt((b.size || 1) * (mine.size || 1)) }; }).filter(x => x.s >= (x.n > 1 ? .3 : 1.2)).sort((a, b) => b.s - a.s || (a.i.id < b.i.id ? -1 : 1)).slice(0, n).map(x => x.i);
 }
 /** 0 to 1: how clearly it is probably still remembered. */
 export function clarity(item, now) { const m = stateOf(item); return m.visits ? recall((now - m.last) / DAY, m.s) : 1; }

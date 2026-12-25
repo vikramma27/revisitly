@@ -50,7 +50,7 @@ out vec3 vW, vDepth; flat out vec4 vFace; out float vCrest;
 void main(){ vW = aPos; vCrest = aDepth.x < .1 ? 20. : length(aPos.xz) * .33; vFace = aFace; vDepth = aDepth; gl_Position = uView * vec4(aPos, 1.); }
 //@ ridge.frag
 in vec3 vW, vDepth; flat in vec4 vFace; in float vCrest;
-uniform float uCall;                // the ridge that is spoken of (0 to 4), -1 none
+uniform float uLit[5];              // how much light falls on each ridge: it is spoken of
 out vec4 o;
 void main(){
   // A sheet of paper folded like a fan and lit from behind: every second pleat turns to the lamp.
@@ -66,7 +66,7 @@ void main(){
   float px = max(fwidth(vW.y), 1e-4);                       // metres under the cut edge, metres in a pixel
   c += (uLight * .6 + uHorizon * .3) * (smoothstep(px * 2.2, 0., down * vCrest) * .34 + exp(-down * vCrest / (dist * .012)) * .10) * (.45 + .55 * uGlow);   // the cut edge of the sheet
   c = mix(c, uHaze, foot * mix(.05, .80, sqrt(back)));                                       // light lies between the sheets
-  if (abs(uCall - floor(back * 4. + .5)) < .5) c = mix(c, uLight, .16 * (1. - foot));
+  c = mix(c, uLight, .30 * uLit[int(back * 4. + .5)] * (1. - foot));
   c += tooth(vW.xy * mix(.05, .012, back)) * mix(.03, .018, back);
   o = vec4(grain(c, gl_FragCoord.xy), 1.);
 }
@@ -136,7 +136,7 @@ void main(){
   if (dot(n, v) < 0.) n = -n;
   float tips = max(abs(vSheet.x), abs(vSheet.y)), flat1 = 1. - smoothstep(.0, .12, vFold); vec3 paper = vPaper.rgb, print = uSheetInk;
   if (vPrint.x >= 0.) { vec4 t = texture(uPrints, vec3(vUv, vPrint.x)); if (t.a < .5) discard; print = t.rgb; }
-  if (front) paper = mix(vPrint.x >= 0. ? mix(print, print * paper * 1.25, .22) : mix(uSheetInk, paper, 1. - flat1), vPaper.rgb, smoothstep(.70, .73, tips) * smoothstep(.1, .5, vFold));  // the page itself, with corners of the topic's paper
+  if (front) paper = mix(vPrint.x >= 0. ? mix(print, print * paper * 1.25, .22) : mix(uSheetInk, paper, 1. - flat1), vPaper.rgb, smoothstep(-1., 1., (tips - .715) / max(fwidth(tips), 1e-4)) * smoothstep(.1, .3, vFold));  // the page itself, with corners of the topic's paper
   else paper = mix(vec3(1., .985, .95), paper, .86);
   vec3 l = normalize(uSunDir + vec3(0., .22, .1));
   float d = dot(n, l), lit = max(d, 0.), through = max(-d, 0.);

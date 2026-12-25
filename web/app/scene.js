@@ -21,6 +21,7 @@ export function light(hour = hourNow(), now) {
 export async function startScene(canvas, front) {
   try { files = await loadWorld('../world/'); world = new World(canvas, files, { still: quiet(), places: PLACE, front }); world.printer = (id, size, long) => print(id, size, long); world.size(); } catch (e) { console.warn('Without the moving world:', e.message); canvas.remove(); front.remove(); world = nothing; }
   light(undefined, true); if (world.none) return; layout(); addEventListener('resize', layout); onLook(id => world.forget(id));
+  world.under = () => { const l = document.querySelector('.visit') ? null : document.querySelector('.page:not(.leaving) .leaf'); if (!l) return null; const r = l.getBoundingClientRect(), y = Math.max(0, r.y + 34); return { x: r.x, y, w: r.width, h: innerHeight - y }; };
   world.onframe = () => { perch?.(); follow?.(); }; world.start();
   document.addEventListener('visibilitychange', () => document.hidden ? world.stop() : world.start());
   setInterval(() => { if (store.prefs.sky === 'clock' && !holdLight && !document.hidden) light(); }, 60000);
@@ -32,10 +33,12 @@ let holdLight = false; export const hold = on => holdLight = on;
 export function setStill() { if (world.none) return; world.still = quiet(); world.settled = false; world.dirty = true; document.documentElement.classList.toggle('still', quiet()); }
 export const wide = () => innerWidth >= 900;
 // Beside a wide page the sky needs room: the mountains stand lower there.
-const LOW = Object.fromEntries(Object.entries(PLACE).map(([k, p]) => [k, { ...p, horizon: Math.min(.6, p.horizon + (k === 'start' ? 0 : k === 'today' ? .10 : .17)) }]));
-function layout() { if (world.none) return; const p = Object.keys(world.places).find(k => world.places[k] === world.place); world.places = wide() ? LOW : PLACE; if (p) world.go(p, { now: true }); world.offset = wide() ? .2 : 0; world.size(); world.gather(); world.dirty = true; }
+const LOW = Object.fromEntries(Object.entries(PLACE).map(([k, p]) => [k, { ...p, horizon: Math.min(.6, p.horizon + (k === 'start' ? 0 : k === 'today' ? .18 : .17)) }]));
+function layout() { if (world.none) return; const p = Object.keys(world.places).find(k => world.places[k] === world.place); world.places = wide() ? LOW : PLACE; if (p) world.go(p, { now: true, clear: world.clear }); world.offset = wide() ? .2 : 0; world.size(); world.gather(); world.dirty = true; }
 /** While the page shows an edge of paper, the birds that are back sit on it. f gives [{ id, x, y, size }] or nothing. */
 export function sitOn(f) { const was = perch; perch = f ? () => world.perch(f()) : null; if (!f && was) world.perch([]); if (f) world.perch(f()); }
+/** Down to there words stand in the sky of a page. */
+export function clearOf(node) { const sky = node.querySelector('.sky'); if (!sky?.querySelector('h1,.lead,.when')) return 0; return Math.max(...[...sky.children].filter(c => !c.matches('.signs')).map(c => c.offsetTop + c.offsetHeight)) + 22; }
 /** Called with every picture of the world, for words that stand in it. */
 export const onPicture = f => { follow = f; f?.(); };
 export const daysTo = i => dayOf(stateOf(i, untilOf(store.lib, i)).due, zone()) - dayOf(Date.now(), zone());

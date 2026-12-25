@@ -9,7 +9,7 @@ const EYE = 3.4;
 /** Where the camera stands on each page. horizon: how far down the picture the horizon lies (0 top, 1 bottom). */
 export const PLACES = {
   dawn:    { eye: [0, 3.6, 5],     yaw: 0,    horizon: .66 },
-  today:   { eye: [0, 3.9, -1],    yaw: 0,    horizon: .335 },
+  today:   { eye: [0, 3.9, -1],    yaw: 0,    horizon: .24 },
   library: { eye: [4.5, 4.4, -2],  yaw: -.10, horizon: .25 },
   topic:   { eye: [-4, 5, -4],     yaw: .10,  horizon: .24 },
   item:    { eye: [-6, 6, -6],     yaw: .15,  horizon: .22 },
@@ -72,7 +72,7 @@ class Birds {
 export class World {
   /** front: a second, clear canvas over the pages. Only what is being folded or unfolded is drawn there. */
   constructor(canvas, files, { still = false, places = PLACES, density = 2, seed = 7, front = null } = {}) {
-    this.canvas = canvas; this.front = front; this.printer = null; this.call = -1; this.patience = 14; this.files = files; this.places = places; this.density = density; this.still = still;
+    this.canvas = canvas; this.front = front; this.printer = null; this.call = -1; this.lit = new Float32Array(5); /* the paper that lies under a bird being folded, { x, y, w, h } or nothing: only there it throws a shadow */ this.under = null; this.patience = 14; this.files = files; this.places = places; this.density = density; this.still = still;
     const gl = this.gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'low-power' });
     if (!gl) throw new Error('no webgl2');
     this.rnd = seeded(seed); this.flock = new Flock(seeded(seed + 1)); this.time = 0;
@@ -105,9 +105,11 @@ export class World {
   get aspect() { return this.w / this.h || .5; }
   get fov() { return (this.aspect < 1 ? .86 : .66) / this.cam.zoom.x; }
   setHour(h, now) { if (now || this.still) { this.hourNow.jump(h); } else { let d = h - this.hourNow.x; d -= Math.round(d / 24) * 24; this.hourNow.to = this.hourNow.x + d; } this.dirty = true; }
-  go(name, { now = false, speed = 2.3 } = {}) {
-    const p = this.place = this.places[name] ?? this.place, c = this.cam;
-    for (const [f, v] of [[c.x, p.eye[0]], [c.y, p.eye[1]], [c.z, p.eye[2]], [c.yaw, p.yaw], [c.horizon, p.horizon], [c.zoom, p.zoom ?? 1]]) { f.speed = speed; now || this.still ? f.jump(v) : f.to = v; }
+  /** clear: down to there (px) words stand in the sky; the mountains begin below them. */
+  go(name, { now = false, speed = 2.3, clear = 0 } = {}) {
+    const p = this.place = this.places[name] ?? this.place, c = this.cam, half = this.h / 2 / Math.tan((this.aspect < 1 ? .86 : .66) / (p.zoom ?? 1) / 2), top = Math.max(...RIDGES.map(R => (EYE + R.z * (R.line + R.rise) - p.eye[1]) / (R.z + p.eye[2]))); this.clear = clear;
+    const horizon = clear ? Math.max(p.horizon, Math.min(.66, (clear + top * half) / this.h)) : p.horizon; this.flock.eye = p.eye; this.flock.roof = clear ? Math.max(.12, (horizon * this.h - clear) / half) : 9;
+    for (const [f, v] of [[c.x, p.eye[0]], [c.y, p.eye[1]], [c.z, p.eye[2]], [c.yaw, p.yaw], [c.horizon, horizon], [c.zoom, p.zoom ?? 1]]) { f.speed = speed; now || this.still ? f.jump(v) : f.to = v; }
     this.gather(); this.dirty = true; this.stir(); if (!now) this.wake();
   }
   /** Every ridge has its own flock above it: the near ones are large and few, the far ones a mist of small wings. */
@@ -116,7 +118,7 @@ export class World {
     this.flock.spreads = RIDGES.map(R => Math.max(1.5, half * R.z * .42)); this.flock.spread = this.flock.spreads[1];
   }
   /** Where a ridge can be spoken of: a place on its slope, in pixels. */
-  sign(k, at) { const R = RIDGES[k], tan = Math.tan(this.fov / 2), d = R.z + this.eye[2], x = this.eye[0] + ((at * 2 - 1) * tan * this.aspect) * d - Math.sin(this.cam.yaw.x) * d, y = crestAt(k, x); const p = this.project([x, y, -R.z]); return p && { x: p[0], y: p[1] }; }
+  sign(k, at) { if (!this.m) this.look(); const R = RIDGES[k], tan = Math.tan(this.fov / 2), d = R.z + this.eye[2], x = this.eye[0] + ((at * 2 - 1) * tan * this.aspect) * d - Math.sin(this.cam.yaw.x) * d, y = crestAt(k, x); const p = this.project([x, y, -R.z]); return p && { x: p[0], y: p[1] }; }
   /** One bird for each: { id, paper, presence, group }. New ones join from far away, missing ones leave. */
   setBirds(list, { from } = {}) {
     const old = new Map(this.flock.birds.map(b => [b.id, b])), max = this.max ?? 420, rnd = this.rnd;
@@ -161,6 +163,14 @@ export class World {
     this.frontBirds?.forget(id); const from = { p: [...b.p], q: [...b.q], s: b.scale, rest: b.rest }; b.mode = HELD; b.spot = b.roost = null; const f = this.cardPose(rect).flap; b.long = this.front ? f[1] || -f[0] : 0; b.hidden = false;
     return new Promise(ok => { const h = { kind, rect, bird: b, t: 0, from, rate: 1, crease: -1, ...o, done: () => { if (!this.heroes.includes(h)) return; this.heroes = this.heroes.filter(x => x !== h); b.shade = 0; b.flap4 = null; b.long = 0; if (kind === 'fold') { b.fold = 1; b.mode = FLY; b.presence = h.presence ?? b.presence; } else { b.fold = 0; b.scale = this.cardPose(rect).s; b.hidden = true; } ok(); } }; this.heroes.push(h); this.wake(); });
   }
+  /** The end of a visit: these birds rise, cross the sky side by side, and come down on the ridges of their days. x, y: where they cross (px). onland(ridge): the first one is there. */
+  parade(ids, x, y, onland) {
+    const list = ids.map(id => this.flock.birds.find(b => b.id === id)).filter(Boolean).slice(0, 12), D = 14, u = this.w * .13, seen = new Set(); if (this.still || !list.length) { for (const b of list) if (!seen.has(b.group)) { seen.add(b.group); onland?.(b.group); } return; }
+    const all = list.map((b, k) => { const row = Math.ceil(k / 2), side = k % 2 ? 1 : -1, dx = -row * Math.min(74, this.w * .13), dy = side * row * Math.min(22, this.h * .024) + row * 3, c = this.flock.centres[b.group % this.flock.centres.length]; b.mode = HELD; b.hidden = false; b.fold = 1; b.spot = b.roost = null; b.rest = 0; return { b, t: -row * .05, from: [...b.p], size: b.scale, a: [x - 2 * u + dx, y + 26 + dy], z: [x + 2 * u + dx, y - 10 + dy], to: [c[0], c[1], c[2]] }; });
+    const curve = (p, q, r, s, t) => p.map((_, i) => .5 * (2 * q[i] + (r[i] - p[i]) * t + (2 * p[i] - 5 * q[i] + 4 * r[i] - s[i]) * t * t + (3 * q[i] - p[i] - 3 * r[i] + s[i]) * t ** 3)); let left = all.length;
+    const way = (o, t) => { const A = this.at(...o.a, D), Z = this.at(...o.z, D), low = o.from.map((v, i) => 2 * v - A[i]), end = o.to.map((v, i) => 2 * v - Z[i]); return t < 1 ? curve(low, o.from, A, Z, t) : t < 2 ? curve(o.from, A, Z, o.to, t - 1) : curve(A, Z, o.to, end, t - 2); };
+    this.actor = dt => { for (const o of all) { if (o.done) continue; o.t += dt; const t = clamp(o.t / 1.15, 0, 3), b = o.b, p = way(o, t), q = way(o, Math.min(t + .03, 3)), s = mix(o.size, .36, smooth(0, 1, t)); b.p = p; b.q = qMix(b.q, qFly(q[0] - p[0], q[1] - p[1], q[2] - p[2], Math.sin(t * 2 + o.a[1]) * .22), 1 - Math.exp(-dt * 7)); b.scale = mix(s, b.size, smooth(2, 3, t)); this.flock.wings(b, dt, t < .9 ? .85 : t < 2.1 ? .5 : .3); if (t >= 2.72 && !seen.has(b.group)) { seen.add(b.group); this.flash(b.group % 5); onland?.(b.group); } if (t >= 3) { o.done = true; b.mode = FLY; b.v = [0, -.5, -2]; if (!--left) this.actor = null; } } this.wake(1); }; this.wake(4);
+  }
   /** Somebody touched the screen: what is under way ends quickly. */
   hurry() { this.stir(); for (const h of this.heroes) if (h.kind === 'fold' || h.t > .25) h.rate = 3.4; }
   /** The bird of a page that is not shown any more goes back to its flock. */
@@ -171,6 +181,8 @@ export class World {
     const m = Math.min(rect.w, rect.h), p = this.at(rect.x + m / 2, rect.y + m / 2, REACH), s = m / this.h * Math.tan(this.fov / 2) * REACH, R = this.right, U = this.up, k = Math.SQRT1_2;
     return { p, q: qBasis(R.map((r, i) => (U[i] - r) * k), this.back, R.map((r, i) => (r + U[i]) * k)), s: s / k, flap: [(rect.w - m) / m * 2, (rect.h - m) / m * 2] };
   }
+  /** How large a bird may be that is folded before the eyes: it never outgrows the window. */
+  inHand() { return .35 * Math.min(this.w, this.h * .62) / this.h * 2 * Math.tan(this.fov / 2) * (REACH - 1.6); }
   heroStep(h, dt) {
     const b = h.bird, c = this.cardPose(h.rect); h.t += dt * h.rate; const long = c.flap[0] + c.flap[1] > .02; b.hidden = false;
     if (h.kind === 'fold') { // seconds: 0 the page lifts, .13 its lower part turns behind, .18-.72 six creases, stillness, .84 one deep wing beat, then away
@@ -182,7 +194,7 @@ export class World {
       const dir = [0, 1, 2].map(i => end[i] - S[i] + this.up[i] * (h.how === 'drop' ? -3 : 2) * Math.cos(u * 2.6)), l = len(...dir) || 1;
       // While it is folded it turns to show its profile, then it looks where it flies.
       const R = this.right, U = this.up, B = this.back, side = facing(R.map((r, i) => r * .86 - B[i] * .5 + U[i] * .12), [0, 1, 2].map(i => U[i] * .84 + B[i] * .54)), nose = dir.map(x => x / l), away = qFly(nose[0], nose[1], nose[2], Math.sin(u * 5 + 1) * .4 + wave * .5);
-      b.q = qMix(qMix(c.q, side, smooth(.16, .92, F)), away, smooth(0, .3, u)); b.fold = F * .999 + (F >= 1 ? .001 : 0); b.scale = mix(mix(c.s, c.s * .62, smooth(.2, 1, F)), b.size, easeInOut(clamp(u / .8))); b.rest = 0;
+      b.q = qMix(qMix(c.q, side, smooth(.16, .92, F)), away, smooth(0, .3, u)); b.fold = F * .999 + (F >= 1 ? .001 : 0); b.scale = mix(mix(c.s, Math.min(c.s * .62, this.inHand()), smooth(.2, 1, F)), b.size, easeInOut(clamp(u / .8))); b.rest = 0;
       b.flap4 = long ? [...c.flap, turned(clamp(t / .25)), 1] : null; b.shade = t < fly + .5 ? smooth(0, .12, t) * (1 - smooth(.1, .5, u)) : 0;
       const first = clamp((t - beat) / .2); if (t < beat) { b.flap = .16; b.tip = -.05; } else if (first < 1) { b.flap = .16 + Math.sin(first * TAU) * -1.0; b.tip = Math.sin(first * TAU - .9) * .5; b.phase = 0; b.amp = .8; } else this.flock.wings(b, dt, h.how === 'drop' ? .95 : .72);
       b.v = nose.map(x => x * 6); if (u >= 1) h.done();
@@ -218,7 +230,7 @@ export class World {
   size() {
     const c = this.canvas, w = c.clientWidth || 1, h = c.clientHeight || 1, k = Math.min(devicePixelRatio || 1, this.density) * this.sharp, W = Math.round(w * k), H = Math.round(h * k);
     if (c.width !== W || c.height !== H) { c.width = W; c.height = H; this.dirty = true; }
-    if (this.w !== w || this.h !== h) { this.w = w; this.h = h; this.gather(); this.dirty = true; }
+    if (this.w !== w || this.h !== h) { this.w = w; this.h = h; this.gather(); this.look(); this.dirty = true; }
   }
   start() { if (this.running) return; this.running = true; this.last = 0; const f = now => { if (!this.running) return; this.raf = requestAnimationFrame(f); this.tick(now); }; this.raf = requestAnimationFrame(f); }
   stop() { this.running = false; cancelAnimationFrame(this.raf); }
@@ -244,10 +256,12 @@ export class World {
   settle() {
     for (const f of [...Object.values(this.cam), this.slide, this.hourNow]) f.jump(f.to); this.tiltX.jump(0); this.tiltY.jump(0); this.light = skyAt(this.files.sky, this.hourNow.x); this.look();
     if (!this.settled) { this.settled = true; for (let i = 0; i < 160; i++) this.flock.step(.05); }
-    this.spots(); for (const b of this.flock.birds) if (b.spot) { b.mode = REST; b.wait = 0; b.p = [...b.spot.p]; b.q = b.spot.q; b.scale = b.spot.size; b.rest = 1; b.flap = 0; } b_near(this.flock.birds);
+    for (let k = 0; k < 5; k++) this.lit[k] = k === this.call ? .85 : 0; this.spots(); for (const b of this.flock.birds) if (b.spot) { b.mode = REST; b.wait = 0; b.p = [...b.spot.p]; b.q = b.spot.q; b.scale = b.spot.size; b.rest = 1; b.flap = 0; } b_near(this.flock.birds);
   }
+  /** Ridge k lights up and slowly goes out again. */
+  flash(k) { this.lit[k] = 1; this.wake(1.6); }
   step(dt) {
-    this.time += dt; for (const f of [...Object.values(this.cam), this.tiltX, this.tiltY, this.slide, this.hourNow]) f.step(dt);
+    this.time += dt; for (let k = 0; k < 5; k++) { const to = k === this.call ? .85 : 0; this.lit[k] += (to - this.lit[k]) * (1 - Math.exp(-dt * (to > this.lit[k] ? 9 : 2.4))); } for (const f of [...Object.values(this.cam), this.tiltX, this.tiltY, this.slide, this.hourNow]) f.step(dt);
     if (!this.skyFor || Math.abs(this.skyFor - this.hourNow.x) > .002) { this.skyFor = this.hourNow.x; this.light = skyAt(this.files.sky, this.hourNow.x); }
     this.look(); this.spots(); this.flock.step(dt); for (const h of [...this.heroes]) this.heroStep(h, dt); this.actor?.(dt);
   }
@@ -258,7 +272,7 @@ export class World {
   draw() {
     const gl = this.gl, c = this.canvas; gl.viewport(0, 0, c.width, c.height); gl.clear(gl.DEPTH_BUFFER_BIT); const held = this.front && !this.frontLost ? this.heroes.map(h => h.bird) : [];
     gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(this.empty); gl.uniformMatrix4fv(this.use(this.sky).uUnview, false, this.un); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.enable(gl.DEPTH_TEST); gl.bindVertexArray(this.landVao); gl.uniform1f(this.use(this.ridge).uCall, this.call); gl.drawArrays(gl.TRIANGLES, 0, this.landCount);
+    gl.enable(gl.DEPTH_TEST); gl.bindVertexArray(this.landVao); gl.uniform1fv(this.use(this.ridge)['uLit[0]'], this.lit); gl.drawArrays(gl.TRIANGLES, 0, this.landCount);
     this.birds.draw(held.length ? this.flock.birds.filter(b => !held.includes(b)) : this.flock.birds, p => this.use(p), this, this.printer); if (this.front && !this.frontLost) this.drawFront(held);
   }
   /** What is being folded is drawn over everything: over the page, the title, the bar. The rest of the time this layer is empty. */
@@ -266,10 +280,10 @@ export class World {
     const f = this.front, gl = this.frontGl; if (!held.length) { if (this.frontOn) { this.frontOn = false; f.style.visibility = 'hidden'; } return; }
     if (f.width !== this.canvas.width || f.height !== this.canvas.height) { f.width = this.canvas.width; f.height = this.canvas.height; } if (!this.frontOn) { this.frontOn = true; f.style.visibility = 'visible'; }
     gl.viewport(0, 0, f.width, f.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); const set = p => this.use(p, gl);
-    gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.frontBirds.shadow(held, set, this); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); this.frontBirds.draw(held, set, this, this.printer);
+    gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); const on = this.under?.(), k = f.width / this.w; if (on) { gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.round(on.x * k), Math.round((this.h - on.y - on.h) * k), Math.max(0, Math.round(on.w * k)), Math.max(0, Math.round(on.h * k))); this.frontBirds.shadow(held, set, this); gl.disable(gl.SCISSOR_TEST); } gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); this.frontBirds.draw(held, set, this, this.printer);
   }
   put(D, n, b, layer = -1) {
-    const o = n * STRIDE, near = b.near, k = near > 0 ? near * .45 : 0; // the searched ones come towards the eye
+    const o = n * STRIDE, near = b.near, k = near > 0 && !b.spot ? near * .45 : 0; // the searched ones come towards the eye
     D[o] = mix(b.p[0], this.eye[0] - this.back[0] * 13, k); D[o + 1] = mix(b.p[1], this.eye[1] - this.back[1] * 13 + 1.6, k); D[o + 2] = mix(b.p[2], this.eye[2] - this.back[2] * 13, k);
     D[o + 3] = b.scale; D.set(b.q, o + 4); D[o + 8] = b.fold; D[o + 9] = b.flap; D[o + 10] = b.tip; D[o + 11] = b.rest;
     D.set(this.papers[b.paper % 8], o + 12); D[o + 15] = clamp(b.spot || b.mode === HELD ? 1 : mix(.42, 1, b.presence) + Math.min(near, 0) * .75); D[o + 16] = layer; D[o + 17] = b.long;

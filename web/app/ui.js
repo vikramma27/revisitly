@@ -31,6 +31,7 @@ export const round = (sign, label, onclick, more) => el('button.round', { type: 
 // ---- a message at the bottom, with a way back
 /** A message goes when the page changes, unless it was said just now. */
 let gone, told = 0; export const hush = () => { if (performance.now() - told < 700) return; clearTimeout(gone); document.getElementById('say').replaceChildren(); };
+export const unsay = () => { clearTimeout(gone); document.getElementById('say').replaceChildren(); };
 export function say(text, undo, label = 'Undo') {
   const box = document.getElementById('say'); clearTimeout(gone); told = performance.now(); const m = el('div.said', null, el('span', null, text), undo && el('button', { type: 'button', onclick: () => { m.remove(); undo(); } }, label)); box.replaceChildren(m); gone = setTimeout(() => { m.classList.add('off'); setTimeout(() => m.remove(), 250); }, undo ? 6500 : 3600);
 }

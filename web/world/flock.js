@@ -22,7 +22,7 @@ function air(x, y, z, t, out) {
 }
 
 export class Flock {
-  constructor(rnd) { this.rnd = rnd; this.birds = []; this.time = 0; this.centres = [[0, 9, -30]]; this.spreads = [5]; this.spread = 5; this.pace = 5; this.scare = null; this.floor = 1.5; this.w = [0, 0, 0]; }
+  constructor(rnd) { this.rnd = rnd; this.birds = []; this.time = 0; this.centres = [[0, 9, -30]]; this.spreads = [5]; this.spread = 5; this.pace = 5; this.scare = null; this.floor = 1.5; this.w = [0, 0, 0]; /* where words stand no bird flies: roof is the steepest look up from the eye */ this.eye = [0, 3.9, 0]; this.roof = 9; }
 
   /** One centre for each group, moving slowly so that the flock keeps turning. */
   step(dt) {
@@ -50,7 +50,7 @@ export class Flock {
     }
     if (n) { ax += (vx / n - b.v[0]) * 1.1; ay += (vy / n - b.v[1]) * 1.1; az += (vz / n - b.v[2]) * 1.1; }
     air(b.p[0], b.p[1], b.p[2], t, a); ax += a[0] * 1.5; ay += a[1] * 1.3; az += a[2] * 1.5;
-    const low = c[1] - S * .3 - .5; if (b.p[1] < low) ay += (low - b.p[1]) * 5;
+    const low = c[1] - S * .3 - .5; if (b.p[1] < low) ay += (low - b.p[1]) * 5; const top = this.eye[1] + this.roof * (this.eye[2] - b.p[2]); if (b.p[1] > top) ay -= (b.p[1] - top) * 9;
     if (this.scare) { const s = this.scare, x = b.p[0] - s.p[0], y = b.p[1] - s.p[1], z = (b.p[2] - s.p[2]) * .4, r = len(x, y, z) || 1; if (r < s.r) { const f = (1 - r / s.r) * 46 * s.left; ax += x / r * f; ay += y / r * f; az += z / r * f; } }
     b.v[0] += ax * dt; b.v[1] += ay * dt; b.v[2] += az * dt;
     const sp = len(...b.v) || 1, want = this.pace * (1 + .18 * Math.sin(b.mood)), f = mix(1, clamp(sp, want * .7, want * (this.scare ? 2.1 : 1.35)) / sp, 1 - Math.exp(-dt * 5));

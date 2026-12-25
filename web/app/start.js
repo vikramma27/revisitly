@@ -29,7 +29,8 @@ export function start(_, nav) {
     world.wake(1); }
   const show = async (...kids) => { box.classList.add('gone'); await wait(box.childElementCount ? 300 : 0); if (left) return; box.replaceChildren(...kids); box.classList.remove('gone'); };
   /** Waits, unless somebody taps to go on. */
-  const beat = ms => Promise.race([wait(ms), new Promise(r => skip = r)]);
+  const beat = ms => Promise.race([new Promise(r => setTimeout(r, ms)), // words need their time, also without movement
+     new Promise(r => skip = r)]);
   const end = () => { left = true; hold(false); store.pref({ started: true }); light(); nav.go('today', { replace: true }); };
   const line = t => el('h1.cut', null, t);
   async function one() {

@@ -1,5 +1,5 @@
 import { store } from './store.js';
-import { startScene, world, sitOn, sameBirds, light, setStill } from './scene.js';
+import { startScene, world, sitOn, clearOf, sameBirds, light, setStill } from './scene.js';
 import { el, icon, closeSheets, topSheet, say, quiet, hush } from './ui.js';
 import { play } from './sound.js';
 import { today } from './today.js';
@@ -37,7 +37,7 @@ function show(name, arg) {
   page = { name, key, arg, ...made }; const node = page.node; node.classList.add('page', name);
   if (old) { old.node.classList.remove('entering', 'to-on', 'to-off', 'to-up', 'to-down'); old.node.classList.add('leaving', 'to-' + how); old.node.style.top = -was + 'px'; old.node.inert = true; setTimeout(() => old.node.remove(), quiet() ? 0 : 430); node.classList.add('entering', 'to-' + how); setTimeout(() => node.classList.remove('entering', 'to-' + how), 700); }
   stage.append(node); stage.scrollTop = scrolls.get(key) ?? 0; world.scroll(stage.scrollTop);
-  world.go(page.place ?? name); sitOn(page.perch ?? null); world.focus(page.focus?.() ?? null);
+  world.go(page.place ?? name, { clear: clearOf(node) }); sitOn(page.perch ?? null); world.focus(page.focus?.() ?? null);
   bar.hidden = name === 'start'; markTab(page.tab ?? name); document.title = (page.title ? page.title + ' · ' : '') + 'Revisitly';
   if (old) stage.focus({ preventScroll: true });
 }
