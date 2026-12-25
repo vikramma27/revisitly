@@ -21,7 +21,7 @@ export function why(i) { const m = stateOf(i, untilOf(store.lib, i)); if (i.retu
 export const nameOf = i => i.title || i.note.slice(0, 90) || site(i.url) || i.file;
 /** One thing in a list: a pleat of paper with its cover. */
 /** A thing that is back today does not give its answer away: its question stands there, or the word that is folded away stays under its flap. */
-function asked(i) { const as = veiled(i); if (!as) return nameOf(i); const [a, b] = [as.title.indexOf('\u0001'), as.title.indexOf('\u0002')]; return a < 0 ? as.title : [as.title.slice(0, a), el('i.folded', { role: 'img', 'aria-label': 'one word is covered', style: { width: Math.max(1.6, (b - a - 1) * .53) + 'em' } }), as.title.slice(b + 1)]; }
+export function asked(i) { const as = veiled(i); if (!as) return nameOf(i); const [a, b] = [as.title.indexOf('\u0001'), as.title.indexOf('\u0002')]; return a < 0 ? as.title : [as.title.slice(0, a), el('i.folded', { role: 'img', 'aria-label': 'one word is covered', style: { width: Math.max(1.6, (b - a - 1) * .53) + 'em' } }), as.title.slice(b + 1)]; }
 /** On a quiet day somebody comes who was not called: something the person once wrote, without a question and without an answer to give. */
 const ownWords = i => (i.kind === 'note' ? i.title + (i.note && !i.note.startsWith(i.title.slice(0, 20)) ? '\n' + i.note : '') : i.note).trim();
 export function guest(all, now = Date.now()) { const day = new Date(now).toDateString(), l = all.filter(i => now - i.at > 14 * DAY && ownWords(i).length > 11 && (i.still || daysTo(i) > 1)); return l.length ? l.sort((a, b) => hash(day + a.id) - hash(day + b.id))[0] : null; }

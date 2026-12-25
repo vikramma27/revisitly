@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import com.revisitly.app.core.*
+import com.revisitly.app.data.Store
 import kotlinx.coroutines.launch
 import kotlin.math.exp
 import kotlin.math.ln
@@ -64,7 +65,7 @@ import kotlin.math.max
         }
         if (low && !thought) item("stage") { Row(Modifier.fillMaxWidth().padding(bottom = 18.dp)) { Box(Modifier.weight(if (player != null) 1.1f else .8f)) { stage() }; Column(Modifier.weight(1f).padding(start = 20.dp, end = 24.dp, top = 4.dp), Arrangement.spacedBy(8.dp)) { what() } } } else { item("stage") { stage() }; piece("what", 6.dp) { what() } }
         piece("over", 4.dp, 26.dp) { Over(paper, listOfNotNull(i.note.takeIf { !thought && it.isNotBlank() }, i.ask.ifBlank { null }), if (thought) "A question for next time?" else "Why do you keep it? What should it ask you next time?", turn) }
-        piece("flight", 0.dp, 26.dp) { Flight(nav, i, m); FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { if (i.still) Btn("Let it return again", Modifier.weight(1f), sign = "today") { nav.store.edit(id) { copy(still = false, returnAt = System.currentTimeMillis() + Schedule.DAY) } } else { Btn("Revisit now", Modifier.weight(1f), sign = "eye") { nav.visit(listOf(id), true) }; Btn("Another day", Modifier.weight(1f), sign = "clock") { nav.scope.launch { changeDay(nav, i) } } } } }
+        piece("flight", 0.dp, 26.dp) { Flight(nav, i, m); FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { if (i.still) Btn("Let it return again", Modifier.weight(1f), sign = "today") { nav.store.edit(id) { copy(still = false, returnAt = System.currentTimeMillis() + Schedule.DAY) } } else { Btn("Revisit now", Modifier.weight(1f), sign = "eye") { nav.visit(listOf(id), true) }; Btn("Another day", Modifier.weight(1f), sign = "clock") { changeDay(nav, i) } } } }
         val near = nav.store.lib.kin(i, 3) { x -> (x.tags.map { "#" + it.lowercase() } + Words.keywords(x.title + " " + x.note + " " + x.gist, 9)).toSet() }
         if (near.isNotEmpty()) { piece("near", 6.dp, 10.dp) { Section("Goes well with") }; items(near.size, { "n" + near[it].id }) { k -> ThingRow(nav, near[k], k, nav.state(near[k])) { nav.go("item", near[k].id) } } }
     } }
@@ -90,7 +91,11 @@ import kotlin.math.max
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Small("first look " + dateOf(log[0].at)); if (!i.still) Small("back " + dateOf(end)) } }; Quiet(words) }
 }
 private suspend fun moveIt(nav: Desk, i: Item) { val to = nav.choose("Topic", nav.store.lib.shownTopics.map { Option(it.name, it.id, bird = it.paper, on = it.id == i.topic) } + Option("New topic", "", "plus")) ?: return; if (to.isEmpty()) nav.sheet("New topic") { close -> var n by remember { mutableStateOf("") }; Field(n, { n = it.take(80) }, "Name", "What it is about", single = true); Btn("Make it", Modifier.fillMaxWidth(), Kind.MAIN, enabled = n.isNotBlank()) { val t = nav.store.addTopic(n); nav.store.edit(i.id) { copy(topic = t.id) }; close() } } else nav.store.edit(i.id) { copy(topic = to) } }
-private suspend fun changeDay(nav: Desk, i: Item) { val now = System.currentTimeMillis(); val d = nav.choose("When shall it return?", listOf(Option("Tomorrow", 1, "today"), Option("In 3 days", 3, "clock"), Option("In a week", 7, "clock"), Option("In a month", 30, "clock"), Option("On a day …", -1, "edit"), Option("Only keep it", 0, "still", "It stays in the library and never returns by itself."))) ?: return; if (d < 0) nav.pickDay(0) { t -> nav.store.edit(i.id) { copy(still = false, returnAt = t) } } else nav.store.edit(i.id) { if (d == 0) copy(still = true) else copy(still = false, returnAt = now + d * Schedule.DAY) } }
+/** The bird is set down on the ridge of the day on which it shall return. */
+private fun changeDay(nav: Nav, i: Item) = nav.sheet("When should it come back?") { close -> var back by remember { mutableIntStateOf(1) }; var on by remember { mutableLongStateOf(0L) }; val paper = nav.paperOf(i)
+    Dyed(paper) { Days(back, on, paper, nav.still, if (ROOM.current.low) 112.dp else 142.dp) { n -> if (n < 0) nav.pickDay(on) { on = it; back = -1 } else { back = n; nav.play("tap"); nav.feel() } }
+        Btn("Let it fly", Modifier.fillMaxWidth(), Kind.MAIN) { close(); if (back == 0) nav.store.edit(i.id) { copy(still = true) } else { val now = System.currentTimeMillis(); val at = if (back < 0) on else now + back * Schedule.DAY; val n = (Schedule.dayOf(at, Store.zone) - Schedule.dayOf(now, Store.zone)).toInt(); nav.store.edit(i.id) { copy(still = false, returnAt = at) }; nav.play("hazy"); nav.feel(); nav.say("Comes back ${inDays(n, at)}.") { nav.store.edit(i.id) { copy(still = i.still, returnAt = i.returnAt) } } } }
+        if (nav.daysTo(i) > 0) Btn("Already today", kind = Kind.TEXT) { close(); nav.store.edit(i.id) { copy(still = false, returnAt = System.currentTimeMillis()) } } } }
 private suspend fun more(nav: Nav, i: Item) {
     when (nav.choose("This thing", listOfNotNull(Option("Share it", "share", "out"), if (i.url.isNotEmpty()) Option("Copy the address", "copy", "link") else null, Option("Move to another topic", "move", "move"), if (i.kind == "link") Option("Fetch it again", "again", "sync", "Title, picture and text of the page.") else null, Option("Delete", "drop", "trash", "It stays in Recently deleted for 30 days.", bad = true)))) {
         "share" -> nav.share(i); "copy" -> { nav.copy(i.url); nav.say("Copied.") }; "move" -> moveIt(nav, i); "again" -> { nav.looks.forget(i.id); nav.looks.gather(i); nav.say("Done.") }
