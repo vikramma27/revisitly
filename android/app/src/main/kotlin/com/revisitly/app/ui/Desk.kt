@@ -27,6 +27,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import com.revisitly.app.Revisitly
@@ -85,6 +86,8 @@ fun Desk.factsOf(i: Item): String { val known = looks.known[i.id]; return listOf
 
 /** The folded upper edge of a sheet that comes up. */
 val PEAK = GenericShape { s, _ -> val h = minOf(s.width / 412f, s.height / 340f); moveTo(0f, 18 * h); for ((x, y) in listOf(.16f to 6f, .27f to 15f, .44f to 9f, .66f to 0f, .81f to 12f, 1f to 5f)) lineTo(s.width * x, y * h); lineTo(s.width, s.height); lineTo(0f, s.height); close() }
+/** The keyboard leaves so little of the window that there is room only for what is written, where it goes and the button. */
+@Composable fun tight(): Boolean { val d = LocalDensity.current; val keys = WindowInsets.ime; val high = LocalWindowInfo.current.containerSize.height; return remember(d, high) { derivedStateOf { val k = keys.getBottom(d); k > 0 && with(d) { (high - k).toDp() } < 340.dp } }.value }
 /** The sheets that come up over the page. */
 @Composable fun Sheets(desk: Desk) { desk.sheets.forEach { s -> key(s) { OneSheet(desk, s) } } }
 @OptIn(ExperimentalLayoutApi::class) @Composable private fun OneSheet(desk: Desk, s: Sheet) {
@@ -93,16 +96,15 @@ val PEAK = GenericShape { s, _ -> val h = minOf(s.width / 412f, s.height / 340f)
     LaunchedEffect(s.going) { if (!s.going) up.animateTo(1f, tween(if (desk.still) 1 else 400, easing = OUT)) else { if (!s.folding) up.animateTo(0f, tween(if (desk.still) 1 else 220, easing = FastOutLinearInEasing)); desk.sheets -= s; s.onClose() } }
     BackHandler(enabled = desk.sheets.lastOrNull() === s) { close() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val low = maxWidth > maxHeight && maxHeight < 480.dp; val wide = maxWidth >= 840.dp && !low; val typing = low && WindowInsets.isImeVisible
+        val low = maxWidth > maxHeight && maxHeight < 480.dp; val wide = maxWidth >= 840.dp && !low; val typing = tight()
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (s.folding) 0f else up.value }.background(Color(0xFF10211F).copy(alpha = .46f)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close", onClick = close).clearAndSetSemantics { })
         if (s.folding) return@BoxWithConstraints
-        Column(Modifier.align(if (wide) Alignment.Center else Alignment.BottomCenter).statusBarsPadding().sides().padding(top = if (low) 6.dp else 20.dp).imePadding().widthIn(max = if (low && s.whole) 780.dp else 620.dp).fillMaxWidth()
+        Column(Modifier.align(if (wide) Alignment.Center else Alignment.BottomCenter).statusBarsPadding().sides().padding(top = if (typing) 0.dp else if (low) 6.dp else 20.dp).imePadding().widthIn(max = if (low && s.whole) 780.dp else 620.dp).fillMaxWidth()
             .onGloballyPositioned { val b = it.boundsInRoot(); s.card = Card(b.left.toDouble(), b.top.toDouble(), b.width.toDouble(), b.height.toDouble()) }
-            .graphicsLayer { translationY = (1 - up.value) * size.height * .7f + drag; rotationX = (1 - up.value) * -24f; cameraDistance = 14f; transformOrigin = TransformOrigin(.5f, 1f) }
+            .graphicsLayer { translationY = (1 - up.value) * size.height * .7f + drag; rotationX = (1 - up.value) * -24f; far(); transformOrigin = TransformOrigin(.5f, 1f) }
             .clip(PEAK).background(l.paper).drawBehind { drawRect(Brush.verticalGradient(listOf((if (l.lamp) Color(0xFF96CDCD) else Color(0xFF143438)).copy(alpha = .08f), Color.Transparent), 0f, 90.dp.toPx())) }.clickable(remember { MutableInteractionSource() }, null, enabled = false) { }
             .pointerInput(Unit) { detectVerticalDragGestures(onDragEnd = { if (drag > 90.dp.toPx()) close() else scope.launch { animate(drag, 0f) { v, _ -> drag = v } } }, onDragCancel = { drag = 0f }) { _, d -> drag = maxOf(0f, drag + d) } }.semantics { paneTitle = s.title }) {
-            // With the keyboard up a phone held sideways has room for nothing but what is written.
-            if (!typing || !s.whole) Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 14.dp, top = if (low) 12.dp else 22.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { H(s.title, Modifier.weight(1f), if (low) 24f else 31f); Round("close", "Close", onClick = close) } else Spacer(Modifier.height(16.dp))
+            if (!typing || !s.whole) Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 14.dp, top = if (low) 12.dp else 22.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { H(s.title, Modifier.weight(1f), if (low) 24f else 31f); Round("close", "Close", onClick = close) } else Spacer(Modifier.height(if (low) 10.dp else 16.dp))
             if (s.whole) CompositionLocalProvider(ROOM provides ROOM.current.copy(low = low)) { s.body(this, close) } else Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 22.dp).navigationBarsPadding(), Arrangement.spacedBy(20.dp)) { s.body(this, close) }
         }
     }

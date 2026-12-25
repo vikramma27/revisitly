@@ -16,8 +16,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import com.revisitly.app.core.shownTopics
@@ -65,16 +67,18 @@ private enum class Act { DARK, KEEP, LOST, RISE, BACK, FIRST, FLYING, TOMORROW, 
             } } }
     }
 }
+/** Held sideways the words stand in the sky. The dusk comes to them from one side and leaves the clock and the other half of the picture alone. */
+private fun Modifier.dusk(x: Float, y: Float, across: Float, along: Float) = drawBehind { val c = Offset(size.width * x, size.height * y); val r = size.height * along; val ink = Color(0xFF08191D); scale(size.width * across / r, 1f, c) { drawCircle(Brush.radialGradient(0f to ink.copy(alpha = .88f), .55f to ink.copy(alpha = .76f), .8f to ink.copy(alpha = .34f), 1f to Color.Transparent, center = c, radius = r), r, c) } }
 /** Words at the foot of the picture, on the dark of the nearest ridge. */
-@Composable private fun Told(body: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().background(Brush.verticalGradient(.45f to Color.Transparent, .78f to Color(0x9908191D), 1f to Color(0xD908191D))).navigationBarsPadding().statusBarsPadding().sides().verticalScroll(rememberScrollState(), reverseScrolling = true).padding(horizontal = 26.dp).padding(top = if (ROOM.current.low) 16.dp else 60.dp, bottom = if (ROOM.current.low) 14.dp else 26.dp).widthIn(max = 620.dp), Arrangement.spacedBy(12.dp, Alignment.Bottom), content = body)
+@Composable private fun Told(body: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxSize().then(if (ROOM.current.low) Modifier.dusk(.2f, .62f, .66f, .66f) else Modifier.background(Brush.verticalGradient(.45f to Color.Transparent, .78f to Color(0x9908191D), 1f to Color(0xD908191D)))).navigationBarsPadding().statusBarsPadding().sides().verticalScroll(rememberScrollState(), reverseScrolling = true).padding(horizontal = 26.dp).padding(top = if (ROOM.current.low) 16.dp else 60.dp, bottom = if (ROOM.current.low) 14.dp else 26.dp).widthIn(max = 620.dp), Arrangement.spacedBy(12.dp, Alignment.Bottom), content = body)
 @Composable private fun Say(light: String, strong: String = "") = BasicText(buildAnnotatedString { if (strong.isEmpty()) append(light) else { withStyle(SpanStyle(fontWeight = FontWeight(300))) { append(light) }; append(strong) } }, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, type(big(46f), 620, cut = true).copy(shadow = Shadow(Color(0x66041418), Offset(0f, 2f), 18f)))
 
 /** The first page: one thing somebody would like to remember. */
 @Composable private fun First(nav: Nav, later: () -> Unit, fold: (String, Draft?, Card) -> Unit) { var text by rememberSaveable { mutableStateOf("") }; var file by remember { mutableStateOf<Draft?>(null) }; var card by remember { mutableStateOf(Card(0.0, 0.0, 1.0, 1.0)) }; val scope = rememberCoroutineScope(); val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> if (u != null) scope.launch { file = nav.draft(u) } }; val l = look
-    val low = ROOM.current.low; val f = file
-    val ask: @Composable () -> Unit = { H("What is one thing you would like to remember?", size = if (low) 25f else 30f); if (f != null) T(f.name, weight = 600) else Field(text, { text = it }, "One thing you would like to remember", "A link, or a thought in your own words", show = false, least = if (low) 1 else 2, most = 7) }
-    val acts: @Composable () -> Unit = { Btn("Fold it", Modifier.fillMaxWidth(), Kind.MAIN, enabled = text.isNotBlank() || f != null) { fold(text, f, card) }; Btn("A photo or a file", Modifier.fillMaxWidth(), sign = "file") { runCatching { pick.launch(arrayOf("*/*")) } } }
-    Column(Modifier.fillMaxSize().statusBarsPadding().sides().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = if (low) 10.dp else 70.dp), Arrangement.spacedBy(14.dp)) {
+    val low = ROOM.current.low; val typing = tight(); val f = file
+    val ask: @Composable () -> Unit = { if (!typing) H("What is one thing you would like to remember?", size = if (low) 25f else 30f); if (f != null) T(f.name, weight = 600) else Field(text, { text = it }, "One thing you would like to remember", "A link, or a thought in your own words", show = false, least = if (low) 1 else 2, most = 7) }
+    val acts: @Composable () -> Unit = { Btn("Fold it", Modifier.fillMaxWidth(), Kind.MAIN, enabled = text.isNotBlank() || f != null) { fold(text, f, card) }; if (!typing || !low) Btn("A photo or a file", Modifier.fillMaxWidth(), sign = "file") { runCatching { pick.launch(arrayOf("*/*")) } } }
+    Column(Modifier.fillMaxSize().statusBarsPadding().sides().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(top = if (typing) 4.dp else if (low) 10.dp else 70.dp), Arrangement.spacedBy(14.dp)) {
         Dyed(0) { Column(Modifier.widthIn(max = if (low) 760.dp else 560.dp).fillMaxWidth().onGloballyPositioned { val r = it.boundsInRoot(); card = Card(r.left.toDouble(), r.top.toDouble(), r.width.toDouble(), maxOf(r.height, if (low) 0f else r.width * 1.2f).toDouble()) }.clip(PEAK).background(Brush.verticalGradient(listOf(lerp(l.paper, Color(0xFF143438), .07f), l.paper), 0f, 260f)).background(l.paper.copy(alpha = .2f)).padding(24.dp, if (low) 28.dp else 38.dp, 24.dp, if (low) 18.dp else 24.dp), Arrangement.spacedBy(20.dp)) {
             if (low) Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) { Column(Modifier.weight(1.25f), Arrangement.spacedBy(8.dp)) { ask() }; Column(Modifier.weight(1f), Arrangement.spacedBy(10.dp)) { acts() } } else { ask(); acts() } } }
         CompositionLocalProvider(LocalLook provides lookAt(1f)) { Btn("Later", kind = Kind.TEXT, onClick = later) }
@@ -82,7 +86,7 @@ private enum class Act { DARK, KEEP, LOST, RISE, BACK, FIRST, FLYING, TOMORROW, 
 /** The hour of the call: the sun is moved, and the light over the mountains goes with it. */
 @Composable private fun Hour(nav: Nav, done: () -> Unit) { var at by rememberSaveable { mutableIntStateOf(480) }; val call = rememberCall(nav, done); LaunchedEffect(at) { nav.app.held = at / 60.0 }
     val words: @Composable () -> Unit = { Say("When may they ", "knock?"); Lead("Move the sun. Once a day, and only when something came back."); Spacer(Modifier.height(2.dp)); Btn("At ${clock(at)}", Modifier.widthIn(min = 220.dp), Kind.MAIN, dye = VERMILION) { call(at) }; Btn("I will look by myself", kind = Kind.TEXT, onClick = done) }
-    if (ROOM.current.low) Row(Modifier.fillMaxSize().background(Brush.horizontalGradient(.4f to Color.Transparent, .7f to Color(0xB308191D), 1f to Color(0xE608191D))).systemBarsPadding().sides(), verticalAlignment = Alignment.CenterVertically) { Dial(nav, at, Modifier.weight(1f).fillMaxHeight(.92f)) { at = it }
+    if (ROOM.current.low) Row(Modifier.fillMaxSize().dusk(.8f, .56f, .5f, .64f).systemBarsPadding().sides(), verticalAlignment = Alignment.CenterVertically) { Dial(nav, at, Modifier.weight(1f).fillMaxHeight(.92f)) { at = it }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 26.dp), Arrangement.spacedBy(10.dp)) { words() } }
     else Column(Modifier.fillMaxSize()) { Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) { Dial(nav, at, Modifier.fillMaxWidth().fillMaxHeight(.8f)) { at = it } }
         Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, .3f to Color(0xB308191D), 1f to Color(0xE608191D))).navigationBarsPadding().padding(26.dp, 60.dp, 26.dp, 26.dp).widthIn(max = 620.dp), Arrangement.spacedBy(12.dp)) { words() } } }
