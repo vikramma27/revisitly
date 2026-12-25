@@ -74,5 +74,5 @@ function flight(i, m) {
     put('path', { d: `M8 ${H - 14}H${W - 8}`, class: 'ground' }); put('path', { d: next, class: 'next' }); put('path', { d: past, class: 'past' }); for (const e of log) put('rect', { x: x(e[0]) - 5, y: y(1) - 5, width: 10, height: 10, transform: `rotate(45 ${x(e[0])} ${y(1)})`, class: 'look' });
     if (!i.still) put('path', { d: `M${x(end)} ${y(1) - 4}V${H - 14}`, class: 'due' });
   }
-  return el('figure', null, m.visits ? [el('figcaption', null, el('small', null, 'How clearly you probably know it')), s, el('div.days', null, el('small', null, 'first look ' + dateOf(log[0][0])), !i.still && el('small', null, 'back ' + dateOf(end)))] : null, el('figcaption', null, words));
+  return el('figure', null, m.visits ? [el('figcaption', null, el('small', null, 'How clearly you probably know it')), s, el('div.days', null, el('small', null, 'first look ' + dateOf(log[0][0])), !i.still && el('small', null, n <= 0 ? 'back today' : 'back ' + dateOf(now + n * DAY)))] : null, el('figcaption', null, words));
 }

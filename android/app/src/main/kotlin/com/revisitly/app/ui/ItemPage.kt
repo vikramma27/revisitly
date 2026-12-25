@@ -38,7 +38,7 @@ import kotlin.math.max
     val turn: () -> Unit = { if (!flip.isRunning) { player?.pause(); nav.play("crease"); nav.feel(); scope.launch { val to = if (behind) 90f else -90f; if (!nav.still) flip.animateTo(to, tween(220, easing = FastOutLinearInEasing)); behind = !behind; list.scrollToItem(0); if (!nav.still) { flip.snapTo(-to); flip.animateTo(0f, spring(.74f, 210f)) } } } }
     val low = ROOM.current.low
     BackHandler(behind && here && nav.sheets.isEmpty() && nav.reading == null && nav.visiting == null) { turn() }
-    Dyed(paper) { PaperPage(nav, 74.dp, if (behind) Edge(seed = 31, tone = paper) else Edge(if (kind == "audio") 60.dp else 8.dp, 31), { }, list, words = false, flip = { flip.value }, tools = { Tools(nav, "library", "More", leave = if (behind) turn else null) { nav.scope.launch { more(nav, i) } } }) {
+    Dyed(paper) { PaperPage(nav, 74.dp, if (behind) Edge(seed = 31, tone = paper) else Edge(if (kind == "audio") 60.dp else 8.dp, 31), { }, list, words = false, flip = { flip.value }, first = if (behind || thought || low) 2 else 3, tools = { Tools(nav, "library", "More", leave = if (behind) turn else null) { nav.scope.launch { more(nav, i) } } }) {
         if (behind) {
             piece("of", 0.dp, 14.dp) { Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { T(nameOf(i), Modifier.weight(1f), weight = 640, lines = 3, height = 1.3f); Btn("Turn it back", sign = "undo", onClick = turn) } }
             piece("words", bottom = 40.dp) { val large = type(20.5f, 540)
@@ -88,7 +88,7 @@ import kotlin.math.max
             log.indices.forEach { k -> drawPath(curve(k, log[k].at, log.getOrNull(k + 1)?.at ?: now), dye, style = Stroke(3.dp.toPx(), join = StrokeJoin.Bevel)) }
             if (!i.still && end > now) { drawPath(curve(log.lastIndex, now, end), dye.copy(alpha = .75f), style = Stroke(3.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 7.dp.toPx())))); drawRect(l.crease, Offset(x(end) - .75.dp.toPx(), 6.dp.toPx()), Size(1.5.dp.toPx(), base - 6.dp.toPx())) }
             val s = 6.5.dp.toPx(); log.forEach { v -> val a = x(v.at); val b = 10.dp.toPx(); drawPath(Path().apply { moveTo(a - s, b); lineTo(a, b - s); lineTo(a + s, b); lineTo(a, b + s); close() }, sheet) } }
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Small("first look " + dateOf(log[0].at)); if (!i.still) Small("back " + dateOf(end)) } }; Quiet(words) }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { Small("first look " + dateOf(log[0].at)); if (!i.still) Small(if (n <= 0) "back today" else "back " + dateOf(now + n * Schedule.DAY)) } }; Quiet(words) }
 }
 private suspend fun moveIt(nav: Desk, i: Item) { val to = nav.choose("Topic", nav.store.lib.shownTopics.map { Option(it.name, it.id, bird = it.paper, on = it.id == i.topic) } + Option("New topic", "", "plus")) ?: return; if (to.isEmpty()) nav.sheet("New topic") { close -> var n by remember { mutableStateOf("") }; Field(n, { n = it.take(80) }, "Name", "What it is about", single = true); Btn("Make it", Modifier.fillMaxWidth(), Kind.MAIN, enabled = n.isNotBlank()) { val t = nav.store.addTopic(n); nav.store.edit(i.id) { copy(topic = t.id) }; close() } } else nav.store.edit(i.id) { copy(topic = to) } }
 /** The bird is set down on the ridge of the day on which it shall return. */
