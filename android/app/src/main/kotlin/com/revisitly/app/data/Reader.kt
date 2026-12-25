@@ -12,6 +12,7 @@ import org.jsoup.nodes.Element
 import java.io.ByteArrayInputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 
 /** Fetches a saved page once, on this phone: its real title, and its words without the clutter, so that it can be read without a connection. */
 class Reader(private val store: Store) {
@@ -30,7 +31,7 @@ class Reader(private val store: Store) {
     }
     suspend fun fetch(url: String): Page? = withContext(Dispatchers.IO) {
         if (Words.videoId(url).isNotEmpty()) { val o = Json.parseToJsonElement(get("https://www.youtube.com/oembed?format=json&url=" + Words.encode(url), 1 shl 18)?.body?.decodeToString() ?: return@withContext null).jsonObject; return@withContext Page(o["title"]?.jsonPrimitive?.content ?: "", "", "") }
-        val r = get(url.replaceFirst(Regex("^http:", RegexOption.IGNORE_CASE), "https:"), 4 shl 20) ?: return@withContext null; if (!r.type.contains("html")) return@withContext Page("", "", ""); read(Jsoup.parse(ByteArrayInputStream(r.body), Regex("charset=([^;\\s]+)").find(r.type)?.groupValues?.get(1)?.trim('"')?.takeIf { runCatching { java.nio.charset.Charset.isSupported(it) }.getOrDefault(false) }, url))
+        val r = get(url.replaceFirst(Regex("^http:", RegexOption.IGNORE_CASE), "https:"), 4 shl 20) ?: return@withContext null; if (!r.type.contains("html")) return@withContext Page("", "", ""); read(Jsoup.parse(ByteArrayInputStream(r.body), Regex("charset=([^; \\t]+)").find(r.type)?.groupValues?.get(1)?.trim('"')?.takeIf { runCatching { java.nio.charset.Charset.isSupported(it) }.getOrDefault(false) }, url))
     }
     private class Got(val body: ByteArray, val type: String)
     private fun get(url: String, most: Int): Got? {
@@ -41,7 +42,7 @@ class Reader(private val store: Store) {
                 c.instanceFollowRedirects = false; c.connectTimeout = 12_000; c.readTimeout = 20_000; c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36"); c.setRequestProperty("Accept", "text/html,application/xhtml+xml,*/*;q=0.5")
                 when (c.responseCode) {
                     in 300..399 -> { val to = URL(at, c.getHeaderField("Location") ?: return null); at = if (to.protocol == "http") URL("https" + to.toString().drop(4)) else to }
-                    200 -> { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(1 shl 15); c.inputStream.use { while (true) { val n = it.read(b); if (n < 0) break; o.write(b, 0, n); if (o.size() > most) break } }; return Got(o.toByteArray(), (c.contentType ?: "text/html").lowercase()) }
+                    200 -> { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(1 shl 15); c.inputStream.use { while (true) { val n = it.read(b); if (n < 0) break; o.write(b, 0, n); if (o.size() > most) break } }; return Got(o.toByteArray(), (c.contentType ?: "text/html").lowercase(Locale.ROOT)) }
                     else -> return null
                 }
             } finally { c.disconnect() }

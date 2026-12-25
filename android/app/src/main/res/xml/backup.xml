@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android's own backup (to the person's Google account): the library and its settings. Files and kept pages stay on the phone. -->
+<full-backup-content>
+    <include domain="file" path="library.json"/>
+    <include domain="sharedpref" path="revisitly.xml"/>
+</full-backup-content>

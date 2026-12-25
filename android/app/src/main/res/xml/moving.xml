@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup><include domain="file" path="library.json"/><include domain="sharedpref" path="revisitly.xml"/></cloud-backup>
+    <!-- From phone to phone everything comes along. -->
+    <device-transfer><include domain="file" path="."/><include domain="sharedpref" path="revisitly.xml"/></device-transfer>
+</data-extraction-rules>

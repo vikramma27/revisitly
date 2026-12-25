@@ -54,7 +54,7 @@ class Sync(private val c: Context, private val store: Store) {
 
     private suspend fun work(f: suspend () -> Boolean): Boolean = one.withLock {
         state = State.WORKING; error = ""
-        try { val ok = withContext(Dispatchers.IO) { var n = 0; var r: Boolean? = null; while (r == null) { try { r = f() } catch (e: IOException) { if (e is Refused && e.code in 400..499 || ++n > 2) throw e; delay(1500L * n * n) } }; r }; state = if (on) State.IDLE else State.OFF; ok }
+        try { val ok = withContext(Dispatchers.IO) { var n = 0; var r: Boolean? = null; while (r == null) { try { r = f() } catch (e: IOException) { if (e is Refused && e.code in 400..499 || ++n > 2) throw e; delay(1500L * n * n) } }; r == true }; state = if (on) State.IDLE else State.OFF; ok }
         catch (e: CancellationException) { state = if (on) State.IDLE else State.OFF; throw e }
         catch (e: Exception) {
             state = if (e is NeedsYou && on) State.WAITING else if (e is ApiException && e.statusCode == CommonStatusCodes.CANCELED) (if (on) State.IDLE else State.OFF) else State.ERROR

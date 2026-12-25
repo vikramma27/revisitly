@@ -37,7 +37,7 @@ class Store(private val c: Context, val scope: CoroutineScope) {
         prefs = Prefs(sp.getBoolean("started", false), sp.getString("sky", "clock")!!, sp.getInt("limit", 7), sp.getBoolean("sound", true), sp.getBoolean("still", false), sp.getInt("call", -1), sp.getString("name", "")!!, sp.getString("email", "")!!, sp.getLong("synced", 0), sp.getString("lastTopic", "")!!, sp.getBoolean("copies", true))
         scope.launch {
             val got = withContext(Dispatchers.IO) { runCatching { if (!main.exists() && !File(main.path + ".bak").exists()) Library() else readLibrary(Json.parseToJsonElement(AtomicFile(main).readFully().decodeToString())) }.getOrNull() }
-            if (got == null) { withContext(Dispatchers.IO) { main.copyTo(File(c.filesDir, "library-unreadable-${System.currentTimeMillis()}.json"), true) }; trouble = "Your library file could not be read. It was put aside, not deleted." }
+            if (got == null) { withContext(Dispatchers.IO) { runCatching { main.copyTo(File(c.filesDir, "library-unreadable-${System.currentTimeMillis()}.json"), true) } }; trouble = "Your library file could not be read. It was put aside, not deleted." }
             lib = merge(got?.tidy() ?: Library(), lib); ready = true
         }
     }
