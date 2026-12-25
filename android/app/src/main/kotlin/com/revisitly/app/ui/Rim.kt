@@ -22,7 +22,7 @@ class Rim(val w: Double, val tall: Double, seed: Int, number: String, back: Int,
     }
     /** A number cut out with a knife: the world behind it shows through; at night a lamp stands there. */
     private fun cut(p: Cover.Pen, number: String, night: Boolean, k: Double) {
-        val c = p.c; var z = tall * 1.02; p.font(760, z, Color.BLACK, -.05); val most = w * if (number.length > 1) .62 else .5; if (p.wide(number) > most) { z *= most / p.wide(number); p.font(760, z, Color.BLACK, -.05) }
+        val c = p.c; var z = tall * 1.02; p.font(900, z, Color.BLACK, -.045, Cover.CUT); val most = w * if (number.length > 1) .62 else .5; if (p.wide(number) > most) { z *= most / p.wide(number); p.font(900, z, Color.BLACK, -.045, Cover.CUT) }
         val x = 20.0; val y = tall - 14; wide = x + p.wide(number); val shape = Path(); p.word.getTextPath(number, 0, number.length, x.toFloat(), y.toFloat(), shape); val one = Path().also { it.op(shape, shape, Path.Op.UNION) }
         val a = p.area; a.style = Paint.Style.STROKE; a.strokeWidth = 2.6f; a.color = if (night) 0x8CFFDCAA.toInt() else Color.WHITE; c.save(); c.translate(0f, .8f); c.drawPath(one, a); c.restore(); a.style = Paint.Style.FILL; a.color = Color.BLACK; a.xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR); c.drawPath(one, a); a.xfermode = null
         c.save(); c.clipPath(one); if (night) { a.shader = LinearGradient(0f, (y - z * .75).toFloat(), 0f, y.toFloat(), 0xFFFFE3AE.toInt(), 0xFFF39A56.toInt(), Shader.TileMode.CLAMP); c.drawPath(one, a); a.shader = null }
