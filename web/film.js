@@ -47,8 +47,9 @@ void main(){ vec3 d = normalize(vDir), r = normalize(cross(vec3(0., 1., 0.), uSu
 uniform vec4 uBox;    // left, foot, width, height (metres)
 uniform vec4 uCut;    // its part of the print: left, top, right, bottom
 uniform vec4 uPose;   // where it stands (z), how far it lies on its back, how thick the paper is, how far it is sunk
+uniform float uStep; // how many of seven sheets lie between two that are drawn
 out vec2 vUv, vIn; out vec3 vW; flat out float vLayer;
-void main(){ vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); float k = float(gl_InstanceID), a = uPose.y, y = q.y * uBox.w;
+void main(){ vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1); float k = float(gl_InstanceID) * uStep, a = uPose.y, y = q.y * uBox.w;
   vW = vec3(uBox.x + q.x * uBox.z, uBox.y - uPose.w + y * cos(a) - k * uPose.z * sin(a), uPose.x - y * sin(a) - k * uPose.z * cos(a)); vIn = q; vLayer = k; vUv = vec2(mix(uCut.x, uCut.z, q.x), mix(uCut.w, uCut.y, q.y)); gl_Position = uView * vec4(vW, 1.); }
 //@ sign.frag
 in vec2 vUv, vIn; in vec3 vW; flat in float vLayer;
@@ -57,7 +58,7 @@ void main(){ float t = texture(uPrint, vUv).r, w = max(fwidth(t), .004), a = cla
   vec2 px = 1.6 / vec2(textureSize(uPrint, 0)); float above = texture(uPrint, vUv - vec2(px.x * .6, px.y * 1.6)).r, below = texture(uPrint, vUv + vec2(px.x * .6, px.y * 1.6)).r;
   vec3 lamp = mix(vec3(1.), uLight, uLamp); vec3 c = uTint * lamp * mix(1., .90, uMoon);
   c *= 1. - uCrease * (.10 * step(0., vIn.x - .52 + (vIn.y - .5) * .30) + .13 * (1. - vIn.y));                       // one fold across each letter
-  if (vLayer > .5) c *= mix(vec3(.58, .46, .43), vec3(.36, .30, .34), min(vLayer / 6., 1.));                                 // the cut side of the paper
+  if (vLayer > .01) c *= mix(vec3(.58, .46, .43), vec3(.36, .30, .34), min(vLayer / 6., 1.));                                 // the cut side of the paper
   else c += uShine * (clamp(t - above, 0., 1.) * .5 - clamp(t - below, 0., 1.) * .16);
   c += tooth(vW.xy * .06) * .05; float dist = length(vW - uEye); c = mix(c, uHaze, uMist * (1. - exp(-dist * .008)));
   o = vec4(grain(c, gl_FragCoord.xy), a); }`;
@@ -105,7 +106,7 @@ export class Film extends World {
     const last = wide ? block(['UNTIL TOMORROW.'], .80, H * .3, H * .20) : block(['UNTIL', 'TOMORROW.'], .86, H * .34, H * .16); lay(0, last.map((l, k) => ({ ...l, z: last.length > 1 ? [-60, -36][k] : -36, shot: [20.35 + k * .12, 99], tint: HOT, mist: .02 })), [0, 4, .62, .62]);
     was.forEach(([f, x, to, v]) => { f.x = x; f.to = to; f.v = v; }); this.look();
     // Clouds along the way, and a sea of them where the land ends.
-    const rnd = seeded(77); this.air = []; for (let d = 19, k = 0; d < 116; d += 4 + d * .035, k++) { const side = k % 2 ? 1 : -1, big = 3.2 + d * .07 + rnd() * 3; this.air.push({ t: k % 3, x: this.px(d) + side * (big * .62 + 1.4 + rnd() * 3), y: this.py(d) + (rnd() - .55) * 3.4 + .6, z: -d, w: big, h: big * .5, slow: (.12 + rnd() * .2) * side }); }
+    const rnd = seeded(77); this.air = []; for (let d = 19, k = 0; d < 116; d += 4 + d * .035, k++) { const side = k % 2 ? 1 : -1, big = 3.2 + d * .07 + rnd() * 3; this.air.push({ t: k % 3, x: this.px(d) + side * (big * .62 + 1.4 + rnd() * 3 + (d > 68 && d < 108 ? 7 : 0)), y: this.py(d) + (rnd() - .55) * 3.4 + .6, z: -d, w: big, h: big * .5, slow: (.12 + rnd() * .2) * side }); }
     const deck = this.py(117) - 4.6; for (let k = 0; k < 9; k++) { const z = 121 + k * 9 + k * k * 2.6; this.air.push({ sea: k, t: 3 + k % 2, x: -260, y: deck - 7 + k * .62, z: -z, w: 520, h: 8.5 + k * .5, turns: 520 / (34 + k * 3), slow: (k % 2 ? 1 : -1) * (.5 - k * .03) }); }
   }
   /** How far this letter stands up: 0 it lies, 1 it stands. */
@@ -118,10 +119,10 @@ export class Film extends World {
     if (this.rays > .01) { gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); const u = this.use(rays); gl.bindVertexArray(this.empty); gl.uniformMatrix4fv(u.uUnview, false, this.un); gl.uniform1f(u.uRays, this.rays); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); }
     const u = this.use(sign), L = this.light, near = this.eye[2] + 1; gl.bindVertexArray(this.empty); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.uPrint, 0); gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     gl.uniform1f(u.uCrease, 1); gl.uniform1f(u.uShine, 1);
-    for (const g of this.signs) { if (g.z > near || this.s > g.shot[1] + .1 || g.shot[0] > 0 && this.s < g.shot[0] || g.shot[0] < 0 && !this.acting) continue; const n = g.L.all.length, th = g.cap * .028; gl.uniform1f(u.uMist, g.mist); gl.uniform1f(u.uLamp, g.k < 0 ? .16 : .34); gl.uniform3fv(u.uTint, g.tint ?? [1.04, 1.03, 1.0]); gl.bindTexture(gl.TEXTURE_2D, g.L.tex); let most = 0;
-      g.L.all.forEach((l, i) => { const e = this.stands(g, i, n); most = Math.max(most, e); if (e < .02) return; gl.uniform4f(u.uBox, g.x + l.x * g.cap, g.y, l.w * g.cap, g.L.tall * g.cap); gl.uniform4f(u.uCut, l.u0, g.L.v0, l.u1, g.L.v1); gl.uniform4f(u.uPose, g.z, (1 - e) * 1.56, th, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 7); }); }
+    for (const g of this.signs) { if (g.z > near || this.s > g.shot[1] + .1 || g.shot[0] > 0 && this.s < g.shot[0] || g.shot[0] < 0 && !this.acting) continue; const n = g.L.all.length, th = g.cap * .028; gl.uniform1f(u.uMist, g.mist); gl.uniform1f(u.uLamp, g.k < 0 ? .16 : .34); gl.uniform3fv(u.uTint, g.tint ?? [1.04, 1.03, 1.0]); gl.bindTexture(gl.TEXTURE_2D, g.L.tex); let most = 0; const sheets = Math.round(clamp(th * 6 * this.h / (this.eye[2] - g.z) * .22, 7, 20)); gl.uniform1f(u.uStep, 6 / (sheets - 1));
+      g.L.all.forEach((l, i) => { const e = this.stands(g, i, n); most = Math.max(most, e); if (e < .02) return; gl.uniform4f(u.uBox, g.x + l.x * g.cap, g.y, l.w * g.cap, g.L.tall * g.cap); gl.uniform4f(u.uCut, l.u0, g.L.v0, l.u1, g.L.v1); gl.uniform4f(u.uPose, g.z, (1 - e) * 1.56, th, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, sheets); }); }
     // clouds
-    const s = this.s, sea = smooth(7.5, 8.3, s), way = smooth(4.9, 5.4, s); if (way > 0 && this.acting) { gl.uniform1f(u.uCrease, 0); gl.uniform1f(u.uShine, .5); gl.uniform1f(u.uLamp, .8); const T = this.time;
+    const s = this.s, sea = smooth(7.5, 8.3, s), way = smooth(4.9, 5.4, s); if (way > 0 && this.acting) { gl.uniform1f(u.uStep, 1); gl.uniform1f(u.uCrease, 0); gl.uniform1f(u.uShine, .5); gl.uniform1f(u.uLamp, .8); const T = this.time;
       for (const c of this.air) { const v = c.sea != null ? sea : way; if (v < .01 || c.z > near || c.z < this.eye[2] - (c.sea != null ? 300 : 70)) continue; const far = c.sea != null ? c.sea / 8 : .45, pale = L.horizon.map((x, i) => mix(mix(x, 1, .52), L.haze[i], far * .55)); gl.uniform3fv(u.uTint, pale); gl.uniform1f(u.uMist, c.sea != null ? .35 + far * .5 : .8); gl.bindTexture(gl.TEXTURE_2D, this.cloud(c.t));
         const gone = c.sea != null ? 0 : 1 - smooth(5, 17, this.eye[2] - c.z), x = c.x + (c.sea != null ? 0 : c.slow * T + Math.sign(c.slow) * gone * gone * c.w * 1.1), o = c.sea != null ? c.slow * T * .02 : 0; gl.uniform4f(u.uBox, x, c.y - (1 - v) * 14, c.w, c.h); gl.uniform4f(u.uCut, o, 0, o + (c.turns ?? 1), 1); gl.uniform4f(u.uPose, c.z, 0, .05 + c.w * (c.sea != null ? .0004 : .012), 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 2); } }
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
@@ -179,7 +180,7 @@ export class Film extends World {
       else { heading(this.q0, yaw, pitch, roll); near4(b.q, b.q, this.q0, ease); this.flock.wings(b, dt, R < .8 ? .95 : J > .5 ? .55 : .42 + u[4] * .3); }
     }
     if (lead && s > 4.55 && lead.mode === HELD && !this.heroes.length) { // it leads the way
-      const d = D + (wide ? 5.6 : 6.6) + N(T * .6) * .5, mid = c.x.x - N(c.yaw.x) * (d - D), tx = mix(this.px(d), mid, wide ? .55 : .85) + N(T * .47 + D * .06) * (wide ? 1.15 : .34), ty = this.py(d) + (wide ? .95 : .85) + N(T * 1.1) * .16, go = [tx, ty, mix(-1, 0, fly) - d]; const J = G ? easeInOut(clamp((s - 8.1) / .6)) : 0; if (J) for (let i = 0; i < 3; i++) go[i] = mix(go[i], G.G[i] + [0, 4.5, 8][i], J); const k = 1 - Math.exp(-dt * mix(4, 12, smooth(4.8, 5.4, s))); for (let i = 0; i < 3; i++) lead.p[i] += (go[i] - lead.p[i]) * k;
+      const d = D + (wide ? 5.6 : 6.6) + N(T * .6) * .5, mid = c.x.x - N(c.yaw.x) * (d - D), tx = mix(this.px(d), mid, wide ? .55 : .85) + N(T * .47 + D * .06) * (wide ? 1.15 : .34), ty = this.py(d) + (wide ? .95 : .85) + (wide ? 1.0 : 1.25) * smooth(7.0, 7.4, s) + N(T * 1.1) * .16, go = [tx, ty, mix(-1, 0, fly) - d]; const J = G ? easeInOut(clamp((s - 8.1) / .6)) : 0; if (J) for (let i = 0; i < 3; i++) go[i] = mix(go[i], G.G[i] + [0, 4.5, 8][i], J); const k = 1 - Math.exp(-dt * mix(4, 12, smooth(4.8, 5.4, s))); for (let i = 0; i < 3; i++) lead.p[i] += (go[i] - lead.p[i]) * k;
       heading(this.q0, mix(Math.atan2(this.px(d + 2) - this.px(d), -2), Math.PI + (G?.yaw ?? 0), J), mix(.66, .16, J) + (this.py(d + 2) - this.py(d)) * .3, -this.cam.roll.x * 2.2 - C(T * .47 + D * .06) * .42); near4(lead.q, lead.q, this.q0, 1 - Math.exp(-dt * 5)); lead.scale += (mix(wide ? .84 : .50, 1.2, J) - lead.scale) * k; lead.fold = 1; lead.rest = 0; lead.hidden = false; this.flock.wings(lead, dt, .66);
     }
   }

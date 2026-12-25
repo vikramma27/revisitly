@@ -1,6 +1,6 @@
 // Makes the app work without a connection. A new version is fetched quietly and used from the next visit on.
 // Its name is written by tools/stamp.mjs.
-const NAME = 'revisitly-dcd3318e9f', HERE = new URL('./', location).pathname, UP = new URL('../', location).pathname;
+const NAME = 'revisitly-864dd6515a', HERE = new URL('./', location).pathname, UP = new URL('../', location).pathname;
 const FILES = ['', 'app.css', 'main.js', 'store.js', 'dom.js', 'ui.js', 'scene.js', 'sound.js', 'today.js', 'library.js', 'item.js', 'search.js', 'you.js', 'start.js', 'catch.js', 'visit.js', 'viewer.js', 'looks.js', 'cover.js', 'photo.js', 'days.js', 'above.js', 'call.js', 'rim.js', 'layers.js', 'sync.js', 'mind.js', 'app.webmanifest'].map(f => HERE + f).concat(['base.css', 'config.json', 'fonts/cut.woff2', 'fonts/cut-black.woff2', 'fonts/own.woff2', 'fonts/plain.woff2', 'fonts/plain-medium.woff2', 'fonts/plain-bold.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'core/library.js', 'core/schedule.js', 'core/text.js', 'core/importer.js', 'core/kinds.js', 'core/unpack.js', 'core/zip.js', 'lib/pdf/pdf.js', 'lib/pdf/pdf.worker.js', 'world/world.js', 'world/flock.js', 'world/math.js', 'world/glyph.js', 'world/bird.json', 'world/sky.json', 'world/world.glsl'].map(f => UP + f));
 const MORE = 'revisitly-more', SELDOM = UP + 'lib/pdf/'; // signs and letters some PDF files ask for: kept from their first use on
 addEventListener('install', e => e.waitUntil(caches.open(NAME).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));

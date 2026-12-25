@@ -219,6 +219,9 @@ export class World {
     const m = Math.min(rect.w, rect.h), p = this.at(rect.x + m / 2, rect.y + m / 2, REACH), s = m / this.h * Math.tan(this.fov / 2) * REACH, R = this.right, U = this.up, k = Math.SQRT1_2;
     return { p, q: qBasis(R.map((r, i) => (U[i] - r) * k), this.back, R.map((r, i) => (r + U[i]) * k)), s: s / k, flap: [(rect.w - m) / m * 2, (rect.h - m) / m * 2] };
   }
+  /** Seen from the side, its back a little towards us, and how far away one holds it. */
+  profile() { const U = this.up, B = this.back; return facing(this.right.map((r, i) => r * .86 - B[i] * .5 + U[i] * .12), [0, 1, 2].map(i => U[i] * .84 + B[i] * .54)); }
+  get arm() { return REACH - 1.6; }
   /** How large a bird may be that is folded before the eyes: it never outgrows the window. */
   inHand() { return .35 * Math.min(this.w, this.h * .62) / this.h * 2 * Math.tan(this.fov / 2) * (REACH - 1.6); }
   heroStep(h, dt) {
@@ -236,7 +239,7 @@ export class World {
       const R = this.right, U = this.up, B = this.back, side = facing(R.map((r, i) => r * .86 - B[i] * .5 + U[i] * .12), [0, 1, 2].map(i => U[i] * .84 + B[i] * .54)), nose = dir.map(x => x / l), away = qFly(nose[0], nose[1], nose[2], Math.sin(u * 5 + 1) * .4 + wave * .5);
       b.q = qMix(qMix(c.q, side, smooth(.16, .92, F)), away, smooth(0, .3, u)); b.fold = F * .999 + (F >= 1 ? .001 : 0); b.scale = mix(mix(c.s, Math.min(c.s * .62, this.inHand()), smooth(.2, 1, F)), b.size, easeInOut(clamp(u / .8))); b.rest = 0;
       b.flap4 = long ? [...c.flap, turned(clamp(t / .25)), 1] : null; b.shade = t < fly + .5 ? smooth(0, .12, t) * (1 - smooth(.1, .5, u)) : 0;
-      const first = clamp((t - beat) / .2); if (t < beat) { b.flap = .16; b.tip = -.05; } else if (first < 1) { b.flap = .16 + Math.sin(first * TAU) * -1.0; b.tip = Math.sin(first * TAU - .9) * .5; b.phase = 0; b.amp = .8; } else this.flock.wings(b, dt, h.how === 'drop' ? .95 : .72);
+      const first = clamp((t - beat) / .2); const raised = (h.raise ?? 0) * smooth(.72, 1, F); if (t < beat) { b.flap = .16 + raised; b.tip = -.05 + raised * .3; } else if (first < 1) { b.flap = .16 + raised * (1 - first) + Math.sin(first * TAU) * -1.0; b.tip = Math.sin(first * TAU - .9) * .5; b.phase = 0; b.amp = .8; } else this.flock.wings(b, dt, h.how === 'drop' ? .95 : .72);
       b.v = nose.map(x => x * 6); if (u >= 1) h.done();
     } else {
       const T = 1.02, t = clamp(h.t / T), g = easeInOut(clamp(t / .58)), F = 1 - clamp((t - .30) / .50), f = F; const crease = F >= 1 ? -1 : F > .74 ? 0 : F > .5 ? 1 : F > .3 ? 2 : F > 0 ? 3 : 4; if (crease !== h.crease) { h.crease = crease; h.onstep?.(crease); }
