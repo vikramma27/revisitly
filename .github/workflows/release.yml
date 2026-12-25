@@ -1,14 +1,13 @@
-# A tag like v2.0.0 becomes a release with the signed app. The website links to the newest one by the name revisitly.apk.
+# A tag like v2.0.0 becomes a release with the signed app: built once, used on GitHub's phone exactly as it is, and only then given away. The website links to the newest one by the name revisitly.apk.
 name: Release
 on:
   push: { tags: ["v*.*.*"] }
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 
 jobs:
   app:
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    permissions: { contents: write }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
@@ -31,6 +30,24 @@ jobs:
           who=$("$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --print-certs revisitly.apk); echo "$who"
           if echo "$who" | grep -q "Android Debug"; then echo "::error::Signed with the key for trying things out."; exit 1; fi
           sha256sum revisitly.apk > SHA256SUMS; cat SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: apps, path: out, retention-days: 14 }
+
+  phone:
+    needs: app
+    uses: ./.github/workflows/phone.yml
+    with: { file: revisitly.apk, id: com.revisitly.app, parts: '["minute", "rooms", "things", "hands"]' }
+
+  release:
+    needs: phone
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: { contents: write, actions: read }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: apps, path: out }
+      - run: cd out && sha256sum -c SHA256SUMS
       - name: Release
         env: { GH_TOKEN: "${{ github.token }}", TAG: "${{ github.ref_name }}" }
         run: |

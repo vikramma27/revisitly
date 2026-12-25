@@ -1,6 +1,6 @@
 """The phone on GitHub's machines: an emulator without a window. Used by pictures.py (the world) and screens.py (the app)."""
 import os, re, subprocess, sys, time
-SDK = (os.environ.get('ANDROID_HOME') or os.environ['ANDROID_SDK_ROOT']).rstrip('/') + '/'; SERIAL = 'emulator-5580'; APP = 'com.revisitly.app.bench' # the build made for this: src/bench
+SDK = (os.environ.get('ANDROID_HOME') or os.environ['ANDROID_SDK_ROOT']).rstrip('/') + '/'; SERIAL = 'emulator-5580'; APP = os.environ.get('APP') or 'com.revisitly.app.bench' # the build made for this: src/bench. A release is tried out as it is given away: com.revisitly.app
 APK, OUT = sys.argv[1], sys.argv[2].rstrip('/') + '/'; os.makedirs(OUT, exist_ok=True); wrong = []
 
 def adb(*a, raw=False, ok=True, t=90):

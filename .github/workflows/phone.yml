@@ -2,6 +2,10 @@
 name: Phone
 on:
   workflow_call:
+    inputs:
+      file: { description: "The app in the artifact `apps`", type: string, default: bench.apk }
+      id: { description: "Its name for Android", type: string, default: com.revisitly.app.bench }
+      parts: { type: string, default: '["world", "minute", "rooms", "things", "hands", "kept", "wide", "land"]' }
   workflow_dispatch:
     inputs:
       run: { description: "Number of the Android run whose app is photographed", required: true }
@@ -15,7 +19,7 @@ jobs:
   pictures:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy: { fail-fast: false, matrix: { part: [world, minute, rooms, things, hands, kept, wide, land] } }
+    strategy: { fail-fast: false, matrix: { part: "${{ fromJSON(inputs.parts || '[\"world\", \"minute\", \"rooms\", \"things\", \"hands\", \"kept\", \"wide\", \"land\"]') }}" } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -31,8 +35,8 @@ jobs:
           f="$ANDROID_AVD_HOME/$AVD.avd/config.ini"; sed -i -E '/^(hw\.lcd\.(width|height|density)|skin\.(name|path)|disk\.dataPartition\.size|hw\.keyboard|showDeviceFrame)=/d' "$f"
           printf '%s\n' hw.lcd.width=720 hw.lcd.height=1560 hw.lcd.density=300 skin.name=720x1560 skin.path=720x1560 disk.dataPartition.size=4G hw.keyboard=yes showDeviceFrame=no >> "$f"
       - name: Pictures
-        run: if [ "$PART" = world ]; then python3 tools/device/pictures.py apps/bench.apk pictures; else python3 tools/device/screens.py apps/bench.apk pictures "$PART"; fi
-        env: { PART: "${{ matrix.part }}" }
+        run: if [ "$PART" = world ]; then python3 tools/device/pictures.py "apps/$FILE" pictures; else python3 tools/device/screens.py "apps/$FILE" pictures "$PART"; fi
+        env: { PART: "${{ matrix.part }}", FILE: "${{ inputs.file || 'bench.apk' }}", APP: "${{ inputs.id }}" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with: { name: "phone-${{ matrix.part }}", path: pictures, retention-days: 14, if-no-files-found: ignore }
