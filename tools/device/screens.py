@@ -509,8 +509,12 @@ def mind(large=False):
     for k in range(len(lib['items'])): plain[k] = suggest(k)[:2]
     seed(lib=lib); start(6); go('you', pause=4); check('the AI is offered on this phone', down_to(line, 8) is not None); shot('ai-offered'); tap(line); time.sleep(1.8); shot('ai-asks'); t = time.time(); tap('Fetch the better one' if large else 'Fetch the smaller one' if find('Fetch the smaller one') else 'Fetch it'); time.sleep(9); shot('ai-coming')
     if find('Waits for Wi-Fi'): note('this phone is on mobile data: it waits for Wi-Fi, as it should'); tap(line); time.sleep(1.5); shot('ai-waits'); tap('Use mobile data'); time.sleep(8)
-    here = lambda: int(sh(f'ls -l {files} | grep {name} | tr -s " " | cut -d" " -f5', ok=False).split('\n')[0] or 0); a = here(); sh('am force-stop ' + APP); time.sleep(5); b = here(); check(f'it goes on arriving while the app is closed ({a >> 20} MB, then {b >> 20} MB)', b > a or b == size); start(6); go('you', pause=4); down_to(line, 8); shot('ai-coming-again')
-    while time.time() - t < 1200 and not find('It works without internet'): time.sleep(4)
+    here = lambda: int(sh(f'ls -l {files} | grep {name} | tr -s " " | cut -d" " -f5', ok=False).split('\n')[0] or 0); why = lambda: note('fetching: ' + (' | '.join(x.split('Brain', 1)[1].lstrip(' :') for x in sh('logcat -d -s Brain', ok=False).splitlines() if 'broke off' in x or 'damaged' in x) or 'without a break'))
+    while time.time() - t < 1800 and here() == 0: time.sleep(3) # where it comes from sometimes turns GitHub's machines away for a while; then the app tries again by itself
+    if time.time() - t > 30: note(f'the first bytes came after {time.time() - t:.0f} s'); why(); shot('ai-again')
+    a = here(); sh('am force-stop ' + APP); time.sleep(5); b = here(); check(f'it goes on arriving while the app is closed ({a >> 20} MB, then {b >> 20} MB)', b > a or b == size); start(6); go('you', pause=4); down_to(line, 8); shot('ai-coming-again')
+    while time.time() - t < 2400 and not find('It works without internet'): time.sleep(4)
+    why()
     check(f'the AI is here after {time.time() - t:.0f} s, {here() >> 20} MB', find('It works without internet') is not None and here() == size); shot('ai-here')
     sh('svc wifi disable; svc data disable', ok=False); time.sleep(4); check('from here on the phone has no connection', '1 received' not in sh('ping -c 1 -W 3 8.8.8.8', ok=False)); right = 0
     for k, i in enumerate(lib['items'].values()):

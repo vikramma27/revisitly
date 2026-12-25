@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -66,7 +67,7 @@ import kotlin.math.sqrt
             else if (titled) { val on = Color(Cover.ON[paper and 7]); val cut = Modifier.drawWithCache { val p = Rim.cut(size, density, 31); onDrawWithContent { drawContext.canvas.save(); drawContext.canvas.clipPath(p); drawContent(); drawContext.canvas.restore() } }
                 Box(Modifier.fillMaxWidth().offset(y = (-12).dp).then(cut).background(SHEETS[paper and 7]).heightIn(min = if (tiny) 120.dp else maxOf(170.dp, high * .3f))) { ground?.let { Image(it, null, Modifier.matchParentSize(), Alignment.BottomCenter, ContentScale.Crop) }
                     CompositionLocalProvider(LocalLook provides lookAt(0f).copy(ink = on, ink2 = on, ink3 = on), DYE provides on) { Box(Modifier.padding(24.dp, 44.dp, 24.dp, 38.dp)) { Field(title.value, { title.value = it }, "Title", "Title", show = false, bare = true, style = type(if (low) 28f else 38f, 660, height = 1.08f, own = true)) } } } }
-            else if (player != null) Player(nav, i, player) else Box(Modifier.fillMaxWidth().offset(y = (-12).dp).drawWithCache { val p = Rim.cut(size, density, 31); onDrawWithContent { drawContext.canvas.save(); drawContext.canvas.clipPath(p); drawContent(); drawContext.canvas.restore() } }.tap(openLabel(i), sink = 0.dp) { nav.open(i) }) { Cover(nav, i, 412.dp, Modifier.fillMaxWidth().then(if (low) Modifier.aspectRatio(1f, true) else Modifier.height(most)), bare = true) }
+            else if (player != null) Player(nav, i, player) else Box(Modifier.fillMaxWidth().offset(y = (-12).dp).drawWithCache { val p = Rim.cut(size, density, 31); onDrawWithContent { drawContext.canvas.save(); drawContext.canvas.clipPath(p); drawContent(); drawContext.canvas.restore() } }.tap(openLabel(i), sink = 0.dp) { nav.open(i) }) { Cover(nav, i, 412.dp, Modifier.fillMaxWidth().then(if (low) Modifier.aspectRatio(1f, true) else Modifier.height(most)), align = if (tiny && known?.picture == true && known.pages == 0) BiasAlignment(0f, -.1f) else Alignment.TopCenter, bare = true) }
         }
         val what: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) { Row(Modifier.weight(1f, false).tap("Change the topic") { nav.scope.launch { moveIt(nav, i) } }.heightIn(min = 48.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) { BirdSign(paper, if (i.still) Pose.FLAT else Pose.FLY, 26.dp); T(t?.name ?: "No topic", weight = 640, color = DYE.current, lines = 1) }

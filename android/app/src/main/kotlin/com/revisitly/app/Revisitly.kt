@@ -63,5 +63,5 @@ class Revisitly : Application() {
     val veil get() = air.veil
 
     /** Once after the start, when the first picture stands: what can wait. */
-    fun settle() { scope.launch { store.awaitReady(); launch(Dispatchers.IO) { sound.load() }; store.sweep(); sync.look(); if (sync.on) sync.soon(); Reminder.set(this@Revisitly, store.prefs.call); store.lib.shown.filter { it.kind == "link" }.take(60).forEach { looks.ask(it.id) } } }
+    fun settle() { scope.launch { store.awaitReady(); launch(Dispatchers.IO) { sound.load() }; store.sweep(); sync.look(); if (sync.on) sync.soon(); mind.brain.goOn(); Reminder.set(this@Revisitly, store.prefs.call); store.lib.shown.filter { it.kind == "link" }.take(60).forEach { looks.ask(it.id) } } }
 }

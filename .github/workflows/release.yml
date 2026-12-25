@@ -36,7 +36,7 @@ jobs:
   phone:
     needs: app
     uses: ./.github/workflows/phone.yml
-    with: { file: revisitly.apk, id: com.revisitly.app, parts: '["minute", "rooms", "things", "hands", "daily"]' }
+    with: { file: revisitly.apk, id: com.revisitly.app, parts: '["minute", "rooms", "things", "hands", "daily", "wide", "kept", "land"]' }
 
   release:
     needs: phone
