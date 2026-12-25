@@ -1,0 +1,14 @@
+{
+  "valley": { "voice": "bm_george", "speed": 0.95, "lines": ["You save things to keep them.", "And never see them again.", "What if everything you saved could fly?", "It folds. It leaves. And it comes back, just before you would forget it.", "Revisitly. It's free."] },
+  "test": { "voice": "am_puck", "speed": 1.05, "lines": ["Memory test. Keep this one in mind.", "Got it? Good. Now, count the red birds.", "Stop. Forget the birds.", "Where does a swift sleep?", "In the air.", "You remembered, because something asked you. That's the whole idea.", "Oh, and there were seven."] },
+  "fold": { "voice": "af_nicole", "speed": 0.9, "lines": ["A video.", "A table.", "A thought.", "Whatever you save,", "it folds."] },
+  "loud": { "voice": "am_michael", "speed": 1.15, "lines": ["Save it. Save it. Save it.", "Read it? Later.", "Later is never.", "Your saved folder isn't a library. It's a graveyard.", "So let it come back.", "Revisitly. Free. No ads. No account."] },
+  "zoom": { "voice": "af_heart", "speed": 1.0, "lines": ["Got five minutes?", "Four?", "Three?", "Two?", "One?", "One is enough to remember something."] },
+  "demo": { "voice": "af_bella", "speed": 1.05, "lines": ["You find something good.", "Save it, and watch it fold.", "Tomorrow it comes back, and asks you.", "Knew it? It flies farther.", "Forgot it? It comes back sooner.", "That's it. That's the app."] },
+  "split": { "voice": "bf_emma", "speed": 1.0, "lines": ["Top: what happens to everything you save.", "Bottom: what could happen.", "Same links. Same videos. Same notes.", "One of them forgets you.", "The other one comes back."] },
+  "rip": { "voice": "am_fenrir", "speed": 1.05, "lines": ["Things this app will never have.", "Ads.", "Streaks.", "Red numbers.", "Tracking.", "A premium plan.", "What's left? Your things, coming back on time."] },
+  "year": { "voice": "af_heart", "speed": 0.95, "lines": ["Every color is one thing you still know.", "Day one.", "Day thirty.", "Day one hundred.", "Day three hundred and sixty five.", "This is what remembering looks like."] },
+  "code": { "voice": "am_michael", "speed": 1.05, "lines": ["There is no picture in this video.", "The mountains are math.", "The light is math.", "Every bird is one folded sheet.", "An app draws this live.", "And when nobody looks, it draws nothing at all."] },
+  "dough": { "voice": "af_heart", "speed": 0.9, "lines": ["Somebody you love explains how they make their bread.", "You record it.", "You save it.", "You forget it.", "And then, one Tuesday morning,", "it comes back."] },
+  "link": { "voice": "bm_fable", "speed": 1.05, "lines": ["Hi. I'm a link. You saved me at two in the morning.", "You said: later.", "That was four hundred days ago.", "There are nine hundred of us down here.", "Wait. What's happening? Am I folding?", "I'm a bird! I'm a bird!", "See you tomorrow."] }
+}
