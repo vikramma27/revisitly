@@ -3,7 +3,7 @@ import { browser, serve } from '../tools/shot.mjs';
 import { mkdir } from 'node:fs/promises';
 const out = process.argv[2]; if (out) await mkdir(out, { recursive: true });
 const s = await serve('web'), url = s.url + '/revisitly/app/'; let bad = 0, n = 0; const jobs = [], only = process.argv[3];
-// Three browsers side by side: quick, and still light on the computer.
+// Five browsers side by side: quick, and still light on the computer.
 const run = (name, opt, f) => { if (!only || name === only) jobs.push(() => scene(name, opt, f)); };
 async function scene(name, opt, f) {
   const said = [], is = (what, a, b = true) => { n++; const ok = JSON.stringify(a) === JSON.stringify(b); if (!ok) bad++; said.push((ok ? 'ok     ' : 'WRONG  ') + what + (ok ? '' : `: ${JSON.stringify(a)} instead of ${JSON.stringify(b)}`)); };
@@ -107,5 +107,5 @@ for (const [name, size, extra] of [['small', [360, 640, 1], ''], ['large-letters
   for (const [k, h] of Object.entries({ today: '#/', library: '#/library', topic: '#/topic/a', thing: '#/item/i0', thought: '#/item/i1', search: '#/search', you: '#/you' })) { await p.js(`location.hash = '${h}'`); await p.wait(650); is(k + ' fits', await fits(), []); await p.pic(k); }
   await p.press('Save'); await p.wait(500); is('saving fits', await fits(), []); await p.pic('save'); await p.key('Escape'); await p.js(`location.hash = '#/'`); await p.press('Unfold the first'); await p.until(`document.querySelector('.card.here')`, 'the page'); await p.show(); await p.wait(500); is('a revisit fits', await fits(), []); await p.pic('revisit');
 });
-await Promise.all([0, 1, 2, 3, 4].map(async () => { for (let j; (j = jobs.shift());) await j(); }));
+await Promise.all(Array.from({ length: +(process.env.AT_ONCE ?? 5) }, (_, k) => k).map(async () => { for (let j; (j = jobs.shift());) await j(); }));
 console.log(bad ? `${bad} of ${n} are wrong` : `All ${n} are right`); s.close(); process.exit(bad ? 1 : 0);

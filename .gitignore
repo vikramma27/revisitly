@@ -16,3 +16,4 @@ keystore.properties
 node_modules/
 .vercel/
 .DS_Store
+*.p12
