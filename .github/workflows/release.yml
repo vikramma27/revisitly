@@ -36,7 +36,7 @@ jobs:
   phone:
     needs: app
     uses: ./.github/workflows/phone.yml
-    with: { file: revisitly.apk, id: com.revisitly.app, parts: '["minute", "rooms", "things", "hands", "daily", "wide", "kept", "land", "mind", "brain"]' }
+    with: { file: revisitly.apk, id: com.revisitly.app, parts: '["minute", "rooms", "things", "hands", "daily", "wide", "kept", "land"]' } # not "mind" and "brain": the file for people carries the AI's engine for real phones only, and GitHub's phone has a computer's processor. android.yml tries both with the same code
 
   release:
     needs: phone

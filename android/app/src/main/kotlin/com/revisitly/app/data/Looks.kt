@@ -42,6 +42,8 @@ class Pour(file: File?, private val most: Int) : Closeable {
     companion object { const val BEGIN = 900 }
 }
 
+private val SOON = intArrayOf(20, 60, 300, 1200)
+
 /** Finds out what saved things look like and what is written in them, two at a time, and keeps small pictures of them. The same job as web/app/looks.js. */
 class Looks(private val c: Context, private val store: Store, private val reader: Reader) {
     private val dir = File(c.filesDir, "looks").apply { mkdirs() }; private val json = Json { ignoreUnknownKeys = true }; private val two = Semaphore(2); private val asked = HashSet<String>()
@@ -96,9 +98,14 @@ class Looks(private val c: Context, private val store: Store, private val reader
     class Found(val known: Known, val picture: Bitmap?, val words: String = "", val count: Int = 0, val text: File? = null, val page: String = "", val part: Boolean = false)
     /** Gives what was found to a thing. A phone without room keeps it in memory only, and it is looked for again later. */
     suspend fun adopt(id: String, f: Found) { val kept = withContext(Dispatchers.IO) { runCatching { f.picture?.let { b -> writeWhole(picture(id)) { b.compress(if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP, 84, it) } }; f.text?.let { if (!it.renameTo(words(id))) throw IOException("Not renamed") }; if (f.page.isNotEmpty() && f.page.length * 3L > store.page(id).length()) writeWhole(if (store.prefs.copies) store.page(id) else words(id)) { /* a page that was kept is not given up for a notice that it is gone */ it.write(f.page.encodeToByteArray()) }
-            writeWhole(facts(id)) { it.write(json.encodeToString(f.known.copy(v = 2, again = if (f.part) 1 else f.known.again)).encodeToByteArray()) } }.isSuccess.also { if (!it) { f.text?.delete(); facts(id).delete() } } }
+            writeWhole(facts(id)) { it.write(json.encodeToString(f.known.copy(v = 2, again = if (f.part || f.known.again > 0 && (late[id] ?: 0) < SOON.size && store.item(id)?.kind == "link") 1 else f.known.again)).encodeToByteArray()) } }.isSuccess.also { if (!it) { f.text?.delete(); facts(id).delete() } } }
         asked += id; known[id] = if (kept || f.picture == null || picture(id).exists()) f.known else f.known.copy(picture = false); onLook?.invoke(id); fill(id, f)
-        if (f.part) store.scope.launch { delay(5000); two.withPermit { store.item(id)?.let { gather(it) } } } }
+        if (f.part) store.scope.launch { delay(5000); two.withPermit { store.item(id)?.let { gather(it) } } }; if (f.known.again > 0) soon(id) }
+    /** How often a page was asked for in vain since the app was started, and after how many seconds it is asked again. */
+    private val late = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    /** A page did not come. Perhaps the net was away for a moment only, in a tunnel or a lift: nobody should have to think of it. After the last time it waits until tomorrow. */
+    private fun soon(id: String) { val n = late[id] ?: 0; if (n >= SOON.size || store.item(id)?.kind != "link") return; late[id] = n + 1
+        store.scope.launch { delay(SOON[n] * 1000L); two.withPermit { if ((known[id]?.again ?: 0) > 0) store.item(id)?.let { gather(it) } } } }
     private fun fill(id: String, f: Found) { val i = store.item(id) ?: return; val k = f.known; val mins = if (k.secs > 0) max(1, (k.secs / 60).roundToInt()) else if (f.part) 0 else if (f.count > 0) Words.minutes(f.count) else if (k.pages > 0) k.pages * 2 else 0; val guess = Words.titleFrom(i.url)
         store.edit(id) { copy(mins = if (this.mins == 0) min(mins, 600) else this.mins, by = this.by.ifEmpty { k.by.take(120) }, gist = this.gist.ifEmpty { k.about.take(600) }, title = if (kind == "link" && k.title.isNotBlank() && (title.isBlank() || title == guess)) k.title.take(300) else title) } }
     suspend fun gather(i: Item, file: File? = null) { val f = find(i, file ?: store.thing(i.id)); adopt(i.id, f); f.picture?.recycle() }
