@@ -62,7 +62,7 @@ function near(a, b, max) { // letters wrong, missing, too many or swapped
 /** Every word of a long text once, one on each line: what `search` looks through instead of the text. */
 export const bag = text => { const all = new Set(); for (let a = 0; a < text.length;) { let b = Math.min(text.length, a + 8192); while (b < text.length && b > a + 4096 && !/\s/.test(text[b])) b--; for (const w of words(text.slice(a, b))) all.add(w); a = b; } return [...all].join('\n'); };
 /** Chinese, Japanese and Korean writing: there one or two signs are a word, and no gaps stand between words. */
-const dense = w => /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]/.test(w);
+const dense = w => /[\u1100-\u11ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]/.test(w);
 const letters = (s, a, b) => { let m = 0; for (let i = a; i < b; i++) m |= 1 << (s.charCodeAt(i) & 31); return m; }, bits = n => { let k = 0; while (n) { n &= n - 1; k++; } return k; };
 /** How well a word is met by the words of a bag. Slips of the finger are looked for only when nothing better is known. */
 function within(w, b, known) {

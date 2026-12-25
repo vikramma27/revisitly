@@ -1,5 +1,5 @@
 import { store } from './store.js';
-import { startScene, world, sitOn, clearOf, sameBirds, light, setStill } from './scene.js';
+import { startScene, world, sitOn, clearOf, sameBirds, light, setStill, wide } from './scene.js';
 import { el, icon, button, sheet, closeSheets, topSheet, say, quiet, hush, marked } from './ui.js';
 import { dayOf } from '../core/schedule.js';
 import { play } from './sound.js';
@@ -44,17 +44,20 @@ function route() {
 /** The tabs are neighbours on one strip of folded paper: it is pulled along, one panel folds away while the next opens. Deeper pages rise from the paper. The camera glides on behind them and never cuts. */
 function show(name, arg) {
   const old = page, key = name + '/' + (arg ?? ''); if (old) { scrolls.set(old.key, stage.scrollTop); old.leave?.(); }
-  if (old) hush(); const made = PAGES[name](arg ?? '', { go, back }); if (!made) return go('library', { replace: true }); const was = stage.scrollTop, i0 = TABS.findIndex(t => t[0] === old?.name), i1 = TABS.findIndex(t => t[0] === name), how = name === 'above' ? 'climb' : old?.name === 'above' ? 'land' : i0 >= 0 && i1 >= 0 ? (i1 > i0 ? 'on' : 'off') : i1 >= 0 ? 'down' : 'up';
+  if (old) hush(); const made = PAGES[name](arg ?? '', { go, back, again: () => standing() }); if (!made) return go('library', { replace: true }); const was = stage.scrollTop, i0 = TABS.findIndex(t => t[0] === old?.name), i1 = TABS.findIndex(t => t[0] === name), how = name === 'above' ? 'climb' : old?.name === 'above' ? 'land' : i0 >= 0 && i1 >= 0 ? (i1 > i0 ? 'on' : 'off') : i1 >= 0 ? 'down' : 'up';
   page = { name, key, arg, ...made }; const node = page.node; node.classList.add('page', name);
   if (old) { old.node.classList.remove('entering', 'to-on', 'to-off', 'to-up', 'to-down', 'to-climb', 'to-land'); old.node.classList.add('leaving', 'to-' + how); old.node.style.top = -was + 'px'; old.node.inert = true; setTimeout(() => old.node.remove(), quiet() ? 0 : 430); node.classList.add('entering', 'to-' + how); setTimeout(() => node.classList.remove('entering', 'to-' + how), 700); }
   stage.append(node); stage.scrollTop = scrolls.get(key) ?? 0; world.scroll(stage.scrollTop);
   world.go(page.place ?? name, { clear: clearOf(node) }); sitOn(page.perch ?? null); world.focus(page.focus?.() ?? null); world.order = seats().map; world.sitDown(page.seats?.() ?? null); named?.show(null);
-  bar.hidden = name === 'start'; markTab(page.tab ?? name); document.title = (page.title ? page.title + ' · ' : '') + 'Revisitly';
+  standing(); bar.hidden = name === 'start'; markTab(page.tab ?? name); document.title = (page.title ? page.title + ' · ' : '') + 'Revisitly';
   if (old) stage.focus({ preventScroll: true });
 }
 /** The library changed: draw the page again where it is, unless somebody is writing on it. */
 function again(why) { if (!page || visiting()) return; const a = document.activeElement, seat = page.node.contains(a) ? marked(a, page.node) : null; draw(why); const e = seat?.(); if (e && e !== document.activeElement) e.focus({ preventScroll: true }); }
-function draw(why) { if (page.name !== 'start') { sameBirds(); world.order = seats().map; if (page.seats) world.sitDown(page.seats()); } if (why === 'typing') return; if (page.redraw) { page.redraw(why); world.focus(page.focus?.() ?? null); return; } }
+function draw(why) { if (page.name !== 'start') { sameBirds(); world.order = seats().map; if (page.seats) world.sitDown(page.seats()); } if (why === 'typing') return; if (page.redraw) { page.redraw(why); standing(); world.focus(page.focus?.() ?? null); return; } }
+/** On a wide screen what the page is about stands large in front of the mountains, set up like a page in a pop-up book. */
+function standing() { const old = document.getElementById('large'), it = wide() ? page.beside?.() ?? null : null; if (old && it && old.firstChild === it) return; if (old) { old.id = ''; old.inert = true; old.classList.add('off'); setTimeout(() => old.remove(), quiet() ? 0 : 320); } if (it) document.body.append(el('aside', { id: 'large', class: 'large' + (visiting() ? ' aside' : ''), 'aria-label': 'Large' }, it)); }
+let broad = null, room = 0; addEventListener('resize', () => { clearTimeout(room); room = setTimeout(() => { const now = wide() ? innerWidth + 'x' + innerHeight : ''; if (now !== broad && page && !visiting() && (now || broad)) { if (!page.node.contains(document.activeElement) || !document.activeElement.matches('input,textarea')) draw('size'); } broad = now; }, 220); });
 
 async function begin() {
   await store.start(); if (await renewed()) return; setStill(); await startScene(document.getElementById('world'), document.getElementById('front')); document.documentElement.classList.toggle('still', store.prefs.still);

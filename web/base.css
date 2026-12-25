@@ -10,7 +10,7 @@
 @font-face { font-family: Plain; src: url(fonts/plain-bold.woff2) format('woff2'); font-weight: 600 900; font-display: swap; }
 :root {
   --paper: #FCFCFA; --well: #EFF2EE; --press: #E4E9E4; --ink: #10211F; --ink2: #475855; --ink3: #61706C; --line: #DCE3DE; --on-ink: #FCFCFA;
-  --good: #1E6B4A; --bad: #B3301A; --over: #10211F; --dye: #C5341A; --on-dye: #FFFFFF; --sheet: #EE5434; --crease: #BFCBC6; --lit: #FFFFFF; --pleat: 20 52 56; --shade: 16 33 31;
+  --good: #1E6B4A; --bad: #B3301A; --over: #10211F; --dye: #C5341A; --on-dye: #FFFFFF; --press-dye: var(--dye); --on-press: var(--on-dye); --sheet: #EE5434; --crease: #BFCBC6; --lit: #FFFFFF; --pleat: 20 52 56; --shade: 16 33 31;
   --quick: 180ms; --move: 380ms; --out: cubic-bezier(.2, .8, .2, 1); --inout: cubic-bezier(.65, 0, .25, 1);
   color-scheme: light;
 }

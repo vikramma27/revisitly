@@ -26,7 +26,7 @@ export function above(_, nav) {
   const mine = () => seats(wide() ? .14 : .3, .95), order = () => [...mine().map.keys()];
   const at = e => { const id = world.pick(e.clientX, e.clientY, e.pointerType === 'mouse' ? 30 : 54); if (id && id !== tag.of) play('tap'); if (id || e.type === 'pointerdown') tag.show(id); };
   const draw = () => {
-    signs = ridges(nav, [.02, .02, .02, .02, .02]); node.replaceChildren(el('header.sky', null, el('div.tools', null, round('back', 'Back down', () => nav.back('today'))), el('h1.cut', null, 'On their way'), el('p.lead', null, all.length ? `${count(all.length, 'thing')}. The nearest ridge is tomorrow. Touch a bird.` : 'Nobody is on the way yet.')), signs); document.body.append(tag);
+    signs = ridges(nav, [.02, .02, .02, .02, .02]); node.replaceChildren(el('header.sky', null, el('div.tools', null, round('back', 'Back down', () => nav.back('today'))), el('h1.cut', null, 'On their way'), el('p.lead', null, all.length ? `${count(all.length, 'thing')}. The nearest ridge is ${all.some(i => daysTo(i) <= 0) ? 'today' : 'tomorrow'}. Touch a bird.` : 'Nobody is on the way yet.')), signs); document.body.append(tag);
   };
   // The land is wider than the page: the finger is felt everywhere.
   const free = e => !e.target.closest?.('button,a,#bar,.pop,.veil'), on = { pointerdown: e => { if (free(e)) { down = true; at(e); } }, pointermove: e => { if (down || e.pointerType === 'mouse' && free(e)) at(e); }, pointerup: () => down = false, pointercancel: () => down = false, dblclick: () => tag.of && nav.go('item/' + tag.of) };

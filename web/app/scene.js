@@ -15,9 +15,13 @@ export let world = nothing; let perch = null, files, follow = null;
 const PLACE = { ...PLACES, visit: { eye: [1.2, 3.5, 0], yaw: -.03, horizon: .37 }, start: { eye: [0, 3.5, 0], yaw: 0, horizon: .47 } };
 
 export function hourNow() { const d = new Date(), s = store.prefs.sky; return s === 'day' ? 10 : s === 'night' ? 22 : s === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 22 : 10) : d.getHours() + d.getMinutes() / 60; }
-/** The light of an hour, for the world and for the words that stand in the sky. */
-export function light(hour = hourNow(), now) {
-  const n = isNight(hour), root = document.documentElement; root.classList.toggle('night', n); world.setHour(hour, now); if (!world.none) world.sheetInk = n ? [.059, .145, .165] : [.988, .988, .98]; if (!files) return;
+/** The light of an hour, for the world and for the words that stand in the sky. When the day runs on for hours the paper goes with it: it turns dark when the sun is down, not before. */
+let running = 0; export function light(hour = hourNow(), now) {
+  clearTimeout(running); world.setHour(hour, now); const at = world.hourNow; if (now || !at || quiet() || document.hidden || Math.abs(at.to - at.x) < 1.5) return paint(hour);
+  const from = performance.now(), step = () => { if (Math.abs(at.to - at.x) < .1 || performance.now() - from > 6000) return paint(hour); paint(at.x); running = setTimeout(step, 90); }; step();
+}
+let shown = ''; function paint(hour) {
+  const key = hour.toFixed(2) + !!files + !!world.none; if (key === shown) return; shown = key; const n = isNight(hour), root = document.documentElement; root.classList.toggle('night', n); if (!world.none) world.sheetInk = n ? [.059, .145, .165] : [.988, .988, .98]; if (!files) return;
   const s = skyAt(files.sky, hour), up = mixRgb(s.mid, s.zenith, smooth(.12, .78, .33)), lin = c => c.map(v => v <= .04 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((a, v, k) => a + v * [.2126, .7152, .0722][k], 0), behind = [.62, .2].map(k => mixRgb(s.mid, s.zenith, smooth(.12, .78, k))), reads = (ink, veil, a) => Math.min(...behind.map(c => { const l = lin(mixRgb(c, veil, a)); return ink ? (l + .05) / .0635 : 1.05 / (l + .05); }));
   // Ink or white, whichever reads better from the date down to the last line. At dusk neither does: then a breath of mist or of night lies behind the words.
   const DUSK = [.03, .11, .14], MIST = [.99, .97, .94], dark = reads(true, MIST, 0) > reads(false, DUSK, 0), mist = dark ? MIST : DUSK; let a = 0; while (a < .7 && reads(dark, mist, a) < 4.6) a += .04;

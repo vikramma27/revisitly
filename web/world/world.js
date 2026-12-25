@@ -113,7 +113,8 @@ export class World {
   // ---- what the app tells the world
   get aspect() { return this.w / this.h || .5; }
   get fov() { return (this.aspect < 1 ? .86 : .66) / this.cam.zoom.x; }
-  setHour(h, now) { if (now || this.still) { this.hourNow.jump(h); } else { let d = h - this.hourNow.x; d -= Math.round(d / 24) * 24; this.hourNow.to = this.hourNow.x + d; } this.dirty = true; }
+  /** The day runs forward to that hour, not back through the night; only a small step may go back. */
+  setHour(h, now) { if (now || this.still) { this.hourNow.jump(h); } else { const d = (((h - this.hourNow.to) % 24) + 24) % 24; this.hourNow.to += d > 20 ? d - 24 : d; this.hourNow.speed = Math.abs(this.hourNow.to - this.hourNow.x) > 3 ? 2.6 : 1.6; } this.dirty = true; }
   /** clear: down to there (px) words stand in the sky; the mountains begin below them. */
   go(name, { now = false, speed = 2.3, clear = 0 } = {}) {
     const p = this.place = this.places[name] ?? this.place, c = this.cam, half = this.h / 2 / Math.tan((this.aspect < 1 ? .86 : .66) / (p.zoom ?? 1) / 2), top = Math.max(...RIDGES.map(R => (EYE + R.z * (R.line + R.rise) - p.eye[1]) / (R.z + p.eye[2]))); this.clear = clear;
