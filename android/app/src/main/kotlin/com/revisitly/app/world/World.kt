@@ -9,7 +9,7 @@ class Place(val eye: DoubleArray, val yaw: Double, val horizon: Double, val zoom
 private fun place(x: Double, y: Double, z: Double, yaw: Double, horizon: Double) = Place(doubleArrayOf(x, y, z), yaw, horizon)
 val PLACES = mapOf("dawn" to place(0.0, 3.6, 5.0, 0.0, .66), "today" to place(0.0, 3.9, -1.0, 0.0, .24), "library" to place(4.5, 4.4, -2.0, -.10, .25), "topic" to place(-4.0, 5.0, -4.0, .10, .24), "item" to place(-6.0, 6.0, -6.0, .15, .22), "search" to place(1.0, 5.4, -3.0, .02, .27), "you" to place(-3.0, 6.6, 1.0, .06, .30), "above" to place(0.0, 9.8, 2.0, 0.0, .33), "visit" to place(1.2, 3.5, 0.0, -.03, .37), "start" to place(0.0, 3.5, 0.0, 0.0, .47))
 /** Beside a wide page the sky needs room: the mountains stand lower there. */
-val LOW = PLACES.mapValues { (k, p) -> Place(if (k == "library") doubleArrayOf(1.0, 4.4, -2.0) else p.eye, if (k == "library") .02 else p.yaw, min(.6, p.horizon + if (k == "start") 0.0 else if (k == "above") .06 else if (k == "today") .18 else .17), p.zoom) }
+val LOW = PLACES.mapValues { (k, p) -> Place(if (k == "library") doubleArrayOf(1.0, 4.4, -2.0) else if (k == "above") doubleArrayOf(0.0, 8.8, 6.0) else p.eye, if (k == "library") .02 else p.yaw, min(.6, p.horizon + if (k == "start") 0.0 else if (k == "above") .02 else if (k == "today") .18 else .17), p.zoom) }
 
 /** One bird for each saved thing. [presence]: how clearly it is remembered (0 to 1); [group]: over which ridge it flies (0 tomorrow to 4 later). */
 data class BirdOf(val id: String, val paper: Int, val presence: Double = 1.0, val group: Int = 0)

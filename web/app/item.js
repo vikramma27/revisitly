@@ -66,7 +66,7 @@ export function item(id, nav) { // one thing is a sheet: in front what it is, on
 
 /** The flight of one memory: it sinks as time passes, every look lifts it, and each time it sinks more slowly. */
 function flight(i, m) {
-  const now = Date.now(), log = i.log.filter(e => e[1] !== LATER), end = Math.max(m.due, now + DAY / 2), from = log.length ? log[0][0] - Math.max(DAY / 2, (end - log[0][0]) * .06) : i.at, W = 640, H = 150, x = t => 8 + (t - from) / (end - from || 1) * (W - 16), y = r => 16 + (1 - r) / .55 * (H - 34);
+  const now = Date.now(), log = i.log.filter(e => e[1] !== LATER), end = Math.max(m.due, now + DAY / 2), from = log.length ? log[0][0] : i.at, W = 640, H = 150, x = t => 20 + Math.sqrt(Math.max(0, t - from) / (end - from || 1)) * (W - 28), y = r => 16 + (1 - r) / .55 * (H - 34);
   const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), put = (n, a) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); s.append(e); return e; }; s.setAttribute('viewBox', `0 0 ${W} ${H}`); s.setAttribute('role', 'img'); s.classList.add('flight');
   const n = daysTo(i), words = i.still ? 'It stays here and does not return.' : (m.visits ? `Seen ${count(m.visits, 'time')}. ` : 'Not looked at yet. ') + (n <= 0 ? 'It is back today.' : `It returns ${inDays(n, now + n * DAY)}.`); s.setAttribute('aria-label', words);
   if (m.visits) {

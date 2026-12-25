@@ -11,7 +11,7 @@ const due = i => stateOf(i, untilOf(store.lib, i)).due, ridge = i => Math.max(0,
 /** Where everybody sits: id → [ridge, 0 to 1 across the picture], and how large they are there. */
 export function seats(from = wide() ? .5 : .3, to = wide() ? .95 : .95) {
   const rows = [[], [], [], [], []], out = new Map(), px = []; for (const i of itemsOf(store.lib)) if (!i.still) rows[ridge(i)].push([due(i), i.id]);
-  rows.forEach((r, k) => { r.sort((a, b) => a[0] - b[0]); const gap = (to - from) / Math.max(r.length, 3); r.forEach((x, n) => out.set(x[1], [k, from + gap * (n + .5)])); px.push(Math.max(13, Math.min([54, 44, 36, 29, 24][k], gap * innerWidth * 1.7))); });
+  rows.forEach((r, k) => { r.sort((a, b) => a[0] - b[0]); const gap = (to - from) / Math.max(r.length, 3); r.forEach((x, n) => out.set(x[1], [k, from + gap * (n + .5)])); px.push(Math.max(13, Math.min([54, 44, 36, 29, 24][k] * Math.min(1, innerHeight / 640), gap * innerWidth * 1.7))); });
   return { map: out, px };
 }
 /** The name of the bird under the finger, on a flag beside it. */
@@ -31,7 +31,7 @@ export function above(_, nav) {
   // The land is wider than the page: the finger is felt everywhere.
   const free = e => !e.target.closest?.('button,a,#bar,.pop,.veil'), on = { pointerdown: e => { if (free(e)) { down = true; at(e); } }, pointermove: e => { if (down || e.pointerType === 'mouse' && free(e)) at(e); }, pointerup: () => down = false, pointercancel: () => down = false, dblclick: () => tag.of && nav.go('item/' + tag.of) };
   const keys = e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); const l = order(), n = l.indexOf(tag.of); tag.show(l[(n + d + l.length) % l.length]); tag.focus({ preventScroll: true }); } }; on.keydown = keys; for (const n in on) addEventListener(n, on[n]);
-  draw(); onPicture(() => { if (signs.isConnected) { signs.place(innerHeight - 130); tag.place(); } });
+  draw(); onPicture(() => { if (signs.isConnected) { signs.place(innerHeight - (innerHeight < 480 ? 74 : 130)); tag.place(); } });
   return { node, tab: 'today', title: 'On their way', seats: mine, leave: () => { onPicture(null); for (const n in on) removeEventListener(n, on[n]); world.point(null); tag.remove(); } };
 }
 /** The sky of Today is pulled down like a blind: the paper sinks, the camera rises. */

@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
+import kotlin.math.sqrt
 
 /** A text that is written to the library a moment after the last letter; what comes from another device in the meantime is not overwritten. */
 @Composable fun rememberDraft(key: String, now: String, save: (String) -> Unit): MutableState<String> { val s = remember(key) { mutableStateOf(now) }; var mine by remember(key) { mutableStateOf(now) }; if (now != mine && s.value == mine) { s.value = now; mine = now }; val put by rememberUpdatedState(save); fun out() { if (s.value != mine) { mine = s.value; put(s.value) } }; LaunchedEffect(s.value) { kotlinx.coroutines.delay(500); out() }; DisposableEffect(key) { onDispose { out() } }; return s }
@@ -79,9 +80,9 @@ import kotlin.math.max
 @Composable private fun Flight(nav: Desk, i: Item, m: Schedule.Memory) {
     val now = System.currentTimeMillis(); val l = look; val dye = DYE.current; val sheet = SHEETS[nav.paperOf(i) and 7]; val n = nav.daysTo(i)
     val words = if (i.still) "It stays here and does not return." else (if (m.visits > 0) "Seen ${count(m.visits, "time")}. " else "Not looked at yet. ") + if (n <= 0) "It is back today." else "It returns ${inDays(n, now + n * Schedule.DAY)}."
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { if (m.visits > 0) { val log = i.log.filter { it.answer > 0 }.sortedBy { it.at }; val end = max(m.due, now + Schedule.DAY / 2); val from = log[0].at - max(Schedule.DAY / 2, ((end - log[0].at) * .06).toLong())
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { if (m.visits > 0) { val log = i.log.filter { it.answer > 0 }.sortedBy { it.at }; val end = max(m.due, now + Schedule.DAY / 2); val from = log[0].at
         Quiet("How clearly you probably know it")
-        Canvas(Modifier.fillMaxWidth().height(104.dp).semantics { contentDescription = words }) { val side = 8.dp.toPx(); val base = size.height - 12.dp.toPx(); fun x(t: Long) = side + ((t - from).toDouble() / (end - from) * (size.width - 2 * side)).toFloat()
+        Canvas(Modifier.fillMaxWidth().height(104.dp).semantics { contentDescription = words }) { val side = 8.dp.toPx(); val base = size.height - 12.dp.toPx(); fun x(t: Long) = side * 2 + (sqrt((t - from).coerceAtLeast(0).toDouble() / (end - from)) * (size.width - 3 * side)).toFloat() // early looks lie days apart, later ones months: the root of time gives both room
             fun y(r: Double) = (10.dp.toPx() + (1 - max(.45, r)) / .55 * (base - 14.dp.toPx())).toFloat()
             drawRect(l.crease, Offset(side, base), Size(size.width - 2 * side, 1.5.dp.toPx()))
             fun curve(k: Int, a: Long, b: Long): Path { val s = Schedule.memory(i.id, i.at, log.take(k + 1)).s; return Path().apply { for (q in 0..30) { val t = a + (b - a) * q / 30; val yy = y(Schedule.recall((t - log[k].at).toDouble() / Schedule.DAY, s)); if (q == 0) moveTo(x(t), yy) else lineTo(x(t), yy) } } }
