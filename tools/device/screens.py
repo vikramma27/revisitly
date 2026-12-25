@@ -122,7 +122,7 @@ def land():
     p = film('growing', 14); time.sleep(1.2)
     if tap('Watch it grow', need=False): time.sleep(1.2); shot('growing-1'); time.sleep(.8); shot('growing-2'); cut('growing', p); whole_again = wait('Your land', 15); note(f'the land has grown: {whole_again is not None}'); whole_again or wrong.append('"Watch it grow" does not come to its end.'); time.sleep(3); shot('grown'); busy('after the land has grown')
     else: cut('growing', p); wrong.append('There is no "Watch it grow" after a year.')
-    sh('input keyevent BACK'); time.sleep(3); tap('Unfold the first'); time.sleep(4); shot('visit'); tap('Take the last answer back', need=False); go('library'); shot('library'); go('item', 'i13'); shot('item'); sky('night'); start(9); shot('night-today'); tap('Climb up'); time.sleep(14); shot('night-above')
+    sh('input keyevent BACK'); time.sleep(3); tap('Unfold the first'); time.sleep(4); shot('visit'); tap('Stop here', need=False); time.sleep(2); go('library'); shot('library'); go('item', 'i13'); shot('item'); sky('night'); start(9); shot('night-today'); tap('Climb up'); time.sleep(14); shot('night-above')
 def seed(files=False, lib=None, **prefs):
     """Puts a library where the app keeps it."""
     sh('am force-stop ' + APP); owner = sh(f'stat -c %U:%G {HOME}'); sh(f'mkdir -p {HOME}files/things {HOME}shared_prefs'); d = tempfile.mkdtemp() + '/'

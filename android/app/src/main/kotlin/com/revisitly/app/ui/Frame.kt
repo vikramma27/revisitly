@@ -58,6 +58,8 @@ class Nav(app: Revisitly, activity: ComponentActivity, val world: World) : Desk(
     fun hide(on: Boolean) { byPage = on; world.covered = byReader || byPage }
     private val seen = HashMap<String, Int>()
     /** One bird for each thing that returns, above the ridge of its day. */
+    /** How far down (px) the words reach that stand in the sky of the page above the ridges: the mountains begin below them. */
+    var roof by mutableIntStateOf(0)
     /** While the day runs on for hours, the paper and the words go with the hour it has reached. */
     suspend fun dayRuns() { try { if (!still && world.hourToGo > 1.5) { val until = System.nanoTime() + 6_000_000_000; while (world.hourToGo > .1 && System.nanoTime() < until) { app.passing = world.hourShown; delay(90) } } } finally { app.passing = null } }
     fun birds() { val now = System.currentTimeMillis(); val lib = store.lib; world.setBirds(lib.shown.filter { !it.still || it.id == friend }.map { i -> val p = paperOf(i); val stamp = listOf(i.title, p, i.log.size).hashCode(); if (seen.put(i.id, stamp).let { it != null && it != stamp }) world.forget(i.id); BirdOf(i.id, p, i.clarity(now), maxOf(0, ridgeOf(daysTo(i).toDouble()))) }); world.order = seats(.3, .95).at; scope.launch(Dispatchers.Default) { world.roots = lib.rooted().map { (p, deep) -> Root(p, deep) } } }
@@ -118,7 +120,7 @@ val COMING = compositionLocalOf { Coming(mutableFloatStateOf(1f), Turn.UP, true)
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1 - aside(); translationY = aside() * 40.dp.toPx() }) {
         if (room.free && nav.route.name == "today") Ridges(nav, Float.MAX_VALUE)
         // Above the ridges there is no page: the whole window is the land, and everybody sits.
-        val high = nav.route.name == "above" && nav.visiting == null; LaunchedEffect(high, nav.store.lib, nav.app.minute, room) { if (high) { nav.clear = 0; nav.hide(false); nav.world.under = null; nav.world.scroll(0.0); nav.world.perch(emptyList()); nav.world.go("above"); nav.world.sitDown(nav.seats(if (room.wide) room.left.value * nav.activity.resources.displayMetrics.density / nav.world.w + .04 else .3, .95)) } }
+        val high = nav.route.name == "above" && nav.visiting == null; LaunchedEffect(high, nav.store.lib, nav.app.minute, room, nav.roof) { if (high) { nav.clear = 0; nav.hide(false); nav.world.under = null; nav.world.scroll(0.0); nav.world.perch(emptyList()); nav.world.go("above", clear = nav.roof.toDouble()); nav.world.sitDown(nav.seats(if (room.wide) room.left.value * nav.activity.resources.displayMetrics.density / nav.world.w + .04 else .3, .95)) } }
         AnimatedContent(nav.route, Modifier.padding(start = room.left).then(if (room.wide) Modifier.width(room.column) else Modifier.fillMaxWidth()).fillMaxHeight(), { (EnterTransition.None togetherWith ExitTransition.None).using(SizeTransform(false)) }, label = "page", contentKey = { it }) { r ->
             val turn = remember { nav.turn }; val out = if (r == nav.route) turn else nav.turn
             val at = transition.animateFloat({ tween(if (nav.still) 1 else 430, easing = if (out == Turn.ON || out == Turn.OFF) FastOutSlowInEasing else OUT) }, "come") { when (it) { EnterExitState.PreEnter -> 0f; EnterExitState.Visible -> 1f; EnterExitState.PostExit -> 2f } }
