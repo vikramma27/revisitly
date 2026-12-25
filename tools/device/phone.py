@@ -40,6 +40,14 @@ def run(c, t=60):
 def host(name):
     """How GitHub's machine is: is the program of the phone still there, is there memory left, did the system stop it, did it fall over by itself?"""
     keep(name + '.txt', '\n\n'.join([f'the phone: {"runs" if phone.poll() is None else f"ended with {phone.returncode}"}', run('free -m'), run('ps -eo pid,rss,pcpu,nlwp,stat,etime,comm --sort=-rss | head -12'), run('sudo dmesg -T | grep -v audit | tail -40'), run('find /tmp -path "*emu-crash*" -ls 2>/dev/null'), run(f'tail -n 25 {OUT}emulator.log | cut -c1-300')]))
+def gone(most=0):
+    """Has the program of the phone ended? Waits so long for it."""
+    end = time.time() + most
+    while phone.poll() is None and time.time() < end: time.sleep(1)
+    return phone.poll()
+def stacks(name):
+    """What every thread of the phone's program is doing at this moment: only the names of the functions, no memory of the machine is kept."""
+    keep(name + '.txt', run(f'sudo gdb -p {phone.pid} -batch -ex "set pagination off" -ex "set print frame-arguments none" -ex "thread apply all bt 40" -ex "info sharedlibrary"', 200))
 def watch():
     """Notes four times a second how much memory the program of the phone holds and how long it has worked, until it is gone."""
     begun = time.time(); out = open(OUT + 'watch.tsv', 'w', buffering=1); out.write('s\tMB held\ts worked\tthreads\tMB free\n')

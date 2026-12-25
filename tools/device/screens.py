@@ -461,24 +461,17 @@ def stays(p):
     write('a b c'); time.sleep(1.5); nodes = tree(); check(f'{p}search, then Save: the sheet stays open while somebody types', find('Start afresh', nodes) is not None and find('Not saved', nodes) is None); check(f'{p}search, then Save: no letter reaches the search', not any('pipe' in x.get('text', '') and x['text'] != 'pipe' for x in nodes if 'EditText' in x.get('class', '')))
     tap('Start afresh', 3, need=False); time.sleep(1.5)
 def call(*how):
-    """Why did GitHub's phone vanish when the hour of the call was opened? The same sheet again and again, with and without what went before, and what the machine below the phone does meanwhile."""
+    """Why did GitHub's phone vanish when the hour of the call was opened? The same sheet again and again, with and without what went before, and what the machine below the phone does meanwhile. still: nothing tilts; sky: first another sheet that tilts just the same but holds no dial."""
     run('sudo apt-get install -y gdb', 200); log = subprocess.Popen([SDK + 'platform-tools/adb', '-s', SERIAL, 'logcat', '-v', 'time'], stdout=open(OUT + 'logcat.txt', 'w')); say = watch(); host('host-before')
     seed(files='aloud' in how, **{k: True for k in ('still', 'sound') if k in how}); start(8)
     if 'aloud' in how: go('read', 'f8', 6); tap('Read aloud'); time.sleep(8); sh('input keyevent BACK'); time.sleep(3)
     go('you', pause=4); down_to('When it calls', 4); shot('you')
-    for k in range(6):
-        e = find('When it calls'); x, y, X, Y = box(e); say(f'sheet {k}'); t = time.time(); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(1.6)
-        try: b = adb('exec-out', 'screencap', '-p', raw=True, t=15); open(OUT + f'sheet-{k}.png', 'wb').write(b); note(f'sheet {k}: there after {time.time() - t:.1f} s')
+    for k, words in enumerate((['Sky'] * 6 if 'sky' in how else []) + ['When it calls'] * 6):
+        name = f'sheet {k}, {words}'; e = find(words); x, y, X, Y = box(e); say(name); t = time.time(); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(1.6)
+        try: b = adb('exec-out', 'screencap', '-p', raw=True, t=20); open(OUT + f'sheet-{k}.png', 'wb').write(b); note(f'{name}: there after {time.time() - t:.1f} s'); busy(f'while {name} is open'); sh('input keyevent BACK', t=30); time.sleep(1.5)
         except Exception as e:
-            say('no answer'); wrong.append(f'Sheet {k}: the phone does not answer, {e!r}'); host('host-hangs'); keep('stacks.txt', run(f'sudo gdb -p {phone.pid} -batch -ex "set pagination off" -ex "info sharedlibrary" -ex "thread apply all bt 30"', 170)); say('stacks taken')
-            for _ in range(40):
-                if phone.poll() is not None: break
-                time.sleep(3)
-            host('host-after'); say('the end'); break
-        busy(f'while sheet {k} is open'); sh('input keyevent BACK'); time.sleep(1.5)
-    else: keep('frames.txt', sh('dumpsys gfxinfo ' + APP, ok=False)); memory('after six sheets'); host('host-after')
-    log.kill()
-    if phone.poll() is not None: sys.exit('\n'.join(wrong))
+            say('no answer'); wrong.append(f'{name}: the phone does not answer any more.'); print(wrong[-1], repr(e)[:200], flush=True); host('host-hangs'); stacks('stacks'); say('stacks taken'); gone(150); host('host-after'); say('the end'); log.kill(); sys.exit(f'{wrong[-1]} Its program ended with {gone()}.')
+    keep('frames.txt', sh('dumpsys gfxinfo ' + APP, ok=False)); memory('after all sheets'); host('host-after'); log.kill()
 NOTES = [ # what somebody kept, the words of which one belongs into a good question or its answer, and whether only the large model is asked
     ('Why bridges have gaps', 'Steel grows when it gets warm. A bridge of one hundred metres is about four centimetres longer in summer than in winter. The gap at its end gives it room; without the gap it would bend or push its supports away.', 'gap|summer|longer|warm|heat|expan|centimet', False),
     ('Sourdough at night', 'A cold night in the fridge slows the yeast but not the bacteria that make acid. That is why bread that rose slowly in the cold tastes more sour than bread that rose for three hours in a warm kitchen.', 'sour|cold|yeast|bacteria|acid|slow', False),
