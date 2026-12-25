@@ -42,7 +42,8 @@ class Flock(private val rnd: Seeded) {
 
     private fun fly(b: Bird, dt: Double) {
         val t = time; val g1 = b.group % centres.size; val c = centres[g1]; val k = b.group * 2.1 + (b.mood % 7) * .12; val s = spreads[g1]; val p = b.p; val v = b.v
-        val dx = c[0] + sin(t * .23 + k) * s * .9 - p[0]; val dy = c[1] + sin(t * .31 + k * 1.7) * s * .28 - p[1]; val dz = c[2] + cos(t * .19 + k) * s * .8 - p[2]
+        val wing = b.size * 1.7; val gz = c[2] + cos(t * .19 + k) * s * .8 // no bird flies higher than the roof, its raised wings counted
+        val dx = c[0] + sin(t * .23 + k) * s * .9 - p[0]; val dy = min(c[1] + sin(t * .31 + k * 1.7) * s * .28, eye[1] + roof * (eye[2] - gz) - wing - .5) - p[1]; val dz = gz - p[2]
         val d = len(dx, dy, dz).let { if (it == 0.0) 1.0 else it }; val pull = smooth(s * .25, s * 1.3, d) * 3.4 + smooth(s * 2, s * 6, d) * 9
         var ax = dx / d * pull; var ay = dy / d * pull * 1.2; var az = dz / d * pull
         // Neighbours: keep apart, look where they look.
@@ -55,11 +56,11 @@ class Flock(private val rnd: Seeded) {
         if (n > 0) { ax += (vx / n - v[0]) * 1.1; ay += (vy / n - v[1]) * 1.1; az += (vz / n - v[2]) * 1.1 }
         // Slow turning air, the same for everyone near.
         ax += (sin(p[1] * .31 + t * .37) + cos(p[2] * .23 - t * .29) * .8) * 1.5; ay += (sin(p[2] * .27 + t * .33) + cos(p[0] * .35 + t * .41)) * .55 * 1.3; az += (sin(p[0] * .29 - t * .31) + cos(p[1] * .25 + t * .23) * .8) * 1.5
-        val low = c[1] - s * .3 - .5; if (p[1] < low) ay += (low - p[1]) * 5; val top = eye[1] + roof * (eye[2] - p[2]); if (p[1] > top) ay -= (p[1] - top) * 9; val scared = scareLeft > 0
+        val top = eye[1] + roof * (eye[2] - p[2]) - wing; val low = min(c[1] - s * .3 - .5, top - 1); if (p[1] < low) ay += (low - p[1]) * 5; if (p[1] > top) ay -= (p[1] - top) * 9; val scared = scareLeft > 0
         if (scared) { val x = p[0] - scareP[0]; val y = p[1] - scareP[1]; val z = (p[2] - scareP[2]) * .4; val r = len(x, y, z).let { if (it == 0.0) 1.0 else it }; if (r < scareR) { val f = (1 - r / scareR) * 46 * scareLeft; ax += x / r * f; ay += y / r * f; az += z / r * f } }
         v[0] += ax * dt; v[1] += ay * dt; v[2] += az * dt
         val sp = len(v[0], v[1], v[2]).let { if (it == 0.0) 1.0 else it }; val want = pace * (1 + .18 * sin(b.mood)); val f = mix(1.0, clamp(sp, want * .7, want * (if (scared) 2.1 else 1.35)) / sp, 1 - exp(-dt * 5))
-        for (i in 0..2) { v[i] *= f; p[i] += v[i] * dt }
+        for (i in 0..2) v[i] *= f; if (p[1] > top && !scared) v[1] = min(v[1], (top - p[1]) * 3); for (i in 0..2) p[i] += v[i] * dt
         // Lean into the curve; beat when climbing, glide when sinking.
         b.lean += (clamp((ax * v[2] - az * v[0]) / sp * .16, -1.0, 1.0) - b.lean) * (1 - exp(-dt * 4))
         qMix(b.q, qFly(v[0], v[1] * .8, v[2], -b.lean, q), 1 - exp(-dt * 8), b.q)

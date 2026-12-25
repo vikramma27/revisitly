@@ -16,7 +16,7 @@ Links, videos, files and thoughts fold into paper birds. They fly off over the m
 - **Finds every word**: also inside files and saved pages, on Android in photos too, and by wishes such as "PDF from May".
 - **Opens it right there**: every kind has its own calm reader, and you can mark the second, the page, the paragraph or the cell that matters.
 - **Asks for you**: the question comes from your own words. If you like, an AI on the phone writes it: fetched once, free, and from then on without internet.
-- **Lets go**: whoever has skipped something three times is asked whether it may leave.
+- **Lets go**: skip something three times and it asks whether it may leave.
 - **Is yours**: everything stays on your device and leaves in one file that opens without this app.
 
 It is free, has no advertising, no tracking and no server of its own. [Privacy](https://vikramma27.github.io/revisitly/privacy.html)

@@ -2,7 +2,7 @@
 // and, where Revisitly is installed, the browser that wakes it once in a while.
 import { store, kv } from './store.js';
 import { el, button, sheet, say, saveFile } from './ui.js';
-import { skyOf } from './scene.js';
+import { skyOf, world } from './scene.js';
 import { itemsOf, stateOf, untilOf } from '../core/library.js';
 import { dayOf } from '../core/schedule.js';
 
@@ -22,7 +22,7 @@ export async function plan() {
 async function stop() { store.pref({ call: -1, by: '' }); await plan(); }
 
 export async function callMe() {
-  const own = await waker(); let at = store.prefs.call >= 0 ? store.prefs.call : 480;
+  const own = await waker(); world.sunDown = true; let at = store.prefs.call >= 0 ? store.prefs.call : 480;
   sheet('When may it call?', close => {
     const time = el('b.cut'), sun = el('i.sun', { 'aria-hidden': 'true' }), slide = el('input', { type: 'range', min: 300, max: 1380, step: 15, value: at, 'aria-label': 'Hour of the call', oninput: () => { at = +slide.value; draw(); } }), sky = el('div.dial', null, el('i.way', { 'aria-hidden': 'true' }), sun, time, slide);
     const draw = () => { const u = (at - 300) / 1080, look = skyOf(at / 60); time.textContent = clock(at); slide.setAttribute('aria-valuetext', clock(at)); sun.style.left = 6 + u * 88 + '%'; sun.style.top = 84 - Math.sin(u * Math.PI) * 66 + '%'; sky.style.background = look.css; sky.style.color = look.ink; }; draw();
@@ -31,5 +31,5 @@ export async function callMe() {
       own && button(`Call me at my time`, async () => { if (await Notification.requestPermission() !== 'granted') return say('Your browser does not allow it. The calendar works as well.'); await own.periodicSync.register('back', { minInterval: 6 * 3600e3 }); done('app'); say('It calls once a day, when something came back and your browser is awake.'); }, { kind: 'main' }),
       button('Put it into Google Calendar', () => { open(google(at), '_blank', 'noopener'); done('calendar'); }, { kind: own ? 'plain' : 'main' }), button('For another calendar', () => { saveFile('revisitly.ics', entry(at), 'text/calendar'); done('calendar'); say('Open the file, and your calendar takes it in.'); }),
       el('p.quiet', null, own ? 'It only calls when something came back.' : 'A web page cannot ring by itself. Your calendar can, and it stays yours. The Android app calls on its own, and only when something came back.'), store.prefs.call >= 0 && button('Do not call', async () => { const by = store.prefs.by; await stop(); close(); if (by === 'calendar') say('Please delete the entry in your calendar as well.'); }, { kind: 'text' })];
-  });
+  }, { onclose: () => { world.sunDown = false; } });
 }

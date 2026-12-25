@@ -79,7 +79,7 @@ export class World {
     this.rnd = seeded(seed); this.flock = new Flock(seeded(seed + 1)); this.time = 0;
     const p = places.today ?? Object.values(places)[0];
     this.cam = { x: new Follow(p.eye[0], 2.3), y: new Follow(p.eye[1], 2.3), z: new Follow(p.eye[2], 2.3), yaw: new Follow(p.yaw, 2.3), horizon: new Follow(p.horizon, 2.6), zoom: new Follow(1, 2.3) };
-    this.tiltX = new Follow(0, 4); this.tiltY = new Follow(0, 4); this.slide = new Follow(0, 9);
+    this.tiltX = new Follow(0, 4); this.tiltY = new Follow(0, 4); this.slide = new Follow(0, 9); this.sunk = new Follow(0, 5);
     this.place = p; this.hour = 12; this.hourNow = new Follow(12, 1.6); this.light = skyAt(files.sky, 12);
     this.heroes = []; this.offset = 0; this.onframe = null; this.running = false; this.dirty = true; this.slow = 0; this.sharp = 1;
     this.build(); canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.lost = true; }); canvas.addEventListener('webglcontextrestored', () => { this.lost = false; this.build(); this.dirty = true; });
@@ -164,6 +164,8 @@ export class World {
   /** Search: the ones that match come close, the others drift back. null: nothing is searched. */
   focus(ids) { this.stir(); const s = ids && new Set(ids); for (const b of this.flock.birds) b.nearTo = !s ? 0 : s.has(b.id) ? 1 : -1; this.dirty = true; }
   startle(x, y, r = 7) { this.stir(); this.flock.scare = { p: this.at(x, y, 27), r, left: .8 }; }
+  /** Somebody has the sun in the hand, on the dial of the hour: the one in the sky is down behind the ridges meanwhile. */
+  set sunDown(on) { this.sunk.to = on ? 1 : 0; this.dirty = true; this.wake(2); }
   tilt(x, y) { this.tiltX.to = clamp(x, -1, 1); this.tiltY.to = clamp(y, -1, 1); }
   scroll(px) { this.slide.to = px; this.dirty = true; }
   /** Everybody sits down on the ridge of their return: { map: id → [ridge, 0 to 1 across], px: how large on each ridge }. null: they are free again. */
@@ -258,7 +260,7 @@ export class World {
     // Back from the picture into the world, for the sky (a point on the far side is enough).
     const q = this.un = new Float32Array(16), w = 1 / FAR; const X = 1 / A, Q = 1 / Y;
     for (let i = 0; i < 3; i++) { q[i] = X * r[i]; q[4 + i] = Q * u[i]; q[12 + i] = -b[i] + eye[i] * w; } q[15] = w;
-    const s = this.light.sun, az = s[0] * (this.aspect < 1 ? .62 : 1.5), el = s[1], ce = Math.cos(el); this.sun = [Math.sin(az) * ce, Math.sin(el), -Math.cos(az) * ce];
+    const s = this.light.sun, az = s[0] * (this.aspect < 1 ? .62 : 1.5), el = mix(s[1], -.2, this.sunk.x), ce = Math.cos(el); this.sun = [Math.sin(az) * ce, Math.sin(el), -Math.cos(az) * ce];
   }
   at(x, y, d) { const tan = Math.tan(this.fov / 2), nx = (x / this.w * 2 - 1) * tan * this.aspect * d, ny = (1 - y / this.h * 2) * tan * d; return [0, 1, 2].map(i => this.eye[i] + this.right[i] * nx + this.up[i] * ny - this.back[i] * d); }
   project(p) { const m = this.m, w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15]; if (w < .1) return null; return [((m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) / w * .5 + .5) * this.w, (.5 - (m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) / w * .5) * this.h, w]; }
@@ -300,14 +302,14 @@ this.roosting = true; const tan = Math.tan(this.fov / 2) * this.aspect, sit = th
   }
   /** Without movement: everything is simply in its place. */
   settle() {
-    for (const f of [...Object.values(this.cam), this.slide, this.hourNow]) f.jump(f.to); this.tiltX.jump(0); this.tiltY.jump(0); this.light = skyAt(this.files.sky, this.hourNow.x); this.look();
+    for (const f of [...Object.values(this.cam), this.slide, this.hourNow, this.sunk]) f.jump(f.to); this.tiltX.jump(0); this.tiltY.jump(0); this.light = skyAt(this.files.sky, this.hourNow.x); this.look();
     if (!this.settled) { this.settled = true; for (let i = 0; i < 160; i++) this.flock.step(.05); }
     for (let k = 0; k < 5; k++) this.lit[k] = k === this.call ? .85 : 0; this.spots(); for (const b of this.flock.birds) if (b.spot) { b.mode = REST; b.wait = 0; b.p = [...b.spot.p]; b.q = b.spot.q; b.scale = b.spot.size; b.rest = 1; b.flap = 0; } b_near(this.flock.birds);
   }
   /** Ridge k lights up and slowly goes out again. */
   flash(k) { this.lit[k] = 1; this.wake(1.6); }
   step(dt) {
-    this.time += dt; for (let k = 0; k < 5; k++) { const to = k === this.call ? .85 : 0; this.lit[k] += (to - this.lit[k]) * (1 - Math.exp(-dt * (to > this.lit[k] ? 9 : 2.4))); } for (const f of [...Object.values(this.cam), this.tiltX, this.tiltY, this.slide, this.hourNow]) f.step(dt);
+    this.time += dt; for (let k = 0; k < 5; k++) { const to = k === this.call ? .85 : 0; this.lit[k] += (to - this.lit[k]) * (1 - Math.exp(-dt * (to > this.lit[k] ? 9 : 2.4))); } for (const f of [...Object.values(this.cam), this.tiltX, this.tiltY, this.slide, this.hourNow, this.sunk]) f.step(dt);
     if (!this.skyFor || Math.abs(this.skyFor - this.hourNow.x) > .002) { this.skyFor = this.hourNow.x; this.light = skyAt(this.files.sky, this.hourNow.x); }
     this.look(); this.spots(); this.flock.step(dt); for (const h of [...this.heroes]) this.heroStep(h, dt); this.actor?.(dt);
   }
