@@ -17,7 +17,7 @@ const PLACE = { ...PLACES, visit: { eye: [1.2, 3.5, 0], yaw: -.03, horizon: .37 
 export function hourNow() { const d = new Date(), s = store.prefs.sky; return s === 'day' ? 10 : s === 'night' ? 22 : s === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 22 : 10) : d.getHours() + d.getMinutes() / 60; }
 /** The light of an hour, for the world and for the words that stand in the sky. When the day runs on for hours the paper goes with it: it turns dark when the sun is down, not before. */
 let running = 0; export function light(hour = hourNow(), now) {
-  clearTimeout(running); world.setHour(hour, now); const at = world.hourNow; if (now || !at || quiet() || document.hidden || Math.abs(at.to - at.x) < 1.5) return paint(hour);
+  clearTimeout(running); world.setHour(hour, now); const at = world.hourNow; if (now || world.none || quiet() || document.hidden || Math.abs(at.to - at.x) < 1.5) return paint(hour);
   const from = performance.now(), step = () => { if (Math.abs(at.to - at.x) < .1 || performance.now() - from > 6000) return paint(hour); paint(at.x); running = setTimeout(step, 90); }; step();
 }
 let shown = ''; function paint(hour) {

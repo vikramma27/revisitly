@@ -11,14 +11,14 @@ export const round = (sign, label, onclick, more) => el('button.round', { type: 
 
 // ---- a message at the bottom, with a way back
 /** A message goes when the page changes, unless it was said just now. */
-let gone, told = 0, held = 0, next = []; const clear = () => { clearTimeout(gone); next = []; held = 0; document.getElementById('say').replaceChildren(); };
-export const hush = () => { if (performance.now() - told >= 700) clear(); };
-export const unsay = clear;
+let gone, told = 0, held = 0, next = [], turn = 0; const clear = keep => { clearTimeout(gone); clearTimeout(turn); next = keep ?? []; held = turn = 0; document.getElementById('say').replaceChildren(); if (next.length) follow(); };
+export const hush = () => { const now = performance.now(); if (now - told >= 700) clear(next.filter(n => now - n.at < 700)); };
+export const unsay = () => clear();
 /** Says something for a few seconds. What can still be undone or taken up again is not pushed away by the next message: that one waits until the first could be read. */
 export function say(text, undo, label = 'Undo', long) {
-  const box = document.getElementById('say'), now = performance.now(), one = [text, undo, label, long]; if (next.length || held > now && box.firstChild) { next.push(one); if (next.length === 1) setTimeout(follow, Math.max(0, held - now)); return; } show(...one);
+  const now = performance.now(), one = Object.assign([text, undo, label, long], { at: now }); if (!next.length && (held <= now || !document.getElementById('say').firstChild)) return show(...one); next.push(one); turn ||= setTimeout(follow, Math.max(0, held - now));
 }
-const follow = () => { const n = next.shift(); if (!n) return; show(...n); if (next.length) setTimeout(follow, Math.max(400, held - performance.now())); };
+function follow() { turn = 0; const n = next.shift(); if (!n) return; show(...n); if (next.length) turn = setTimeout(follow, Math.max(400, held - performance.now())); }
 function show(text, undo, label, long) {
   const box = document.getElementById('say'); clearTimeout(gone); told = performance.now(); held = undo ? told + 2600 : told + 900; const m = el('div.said', null, el('span', null, text), undo && el('button', { type: 'button', onclick: () => { held = 0; m.remove(); undo(); } }, label)); box.replaceChildren(m); gone = setTimeout(() => { m.classList.add('off'); setTimeout(() => m.remove(), 250); }, long ? 14000 : undo ? 6500 : 3600);
 }
