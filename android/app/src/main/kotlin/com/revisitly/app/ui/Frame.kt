@@ -179,7 +179,7 @@ class Edge(val tall: Dp = 118.dp, val seed: Int = 5, val number: String = "", va
         // The round buttons go with the page, as in the browser: nothing floats over what is read. Back works everywhere with the finger.
         tools?.let { bar -> Box(Modifier.fillMaxWidth().statusBarsPadding().graphicsLayer { val v = c.at.value; val k = abs(1 - v); translationY = pad.toPx() - (skyH - crest()).coerceAtMost(skyH * 1.5f) + (if (v < 1) k * 14.dp.toPx() else 0f); alpha = (1 - k * (if (v > 1) 2.4f else 1f)).coerceIn(0f, 1f) }.padding(horizontal = 14.dp)) { bar() } }
         // What has been scrolled away does not run through the clock.
-        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).drawBehind { val k = ((-crest() - 40.dp.toPx()) / 30.dp.toPx()).coerceIn(0f, 1f); if (k > 0) drawRect(leaf.copy(alpha = .95f * k)) })
+        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).drawBehind { val k = ((-crest() - 40.dp.toPx()) / 30.dp.toPx()).coerceIn(0f, 1f); if (k > 0) drawRect(leaf.copy(alpha = k)) })
         over?.let { Box(Modifier.fillMaxWidth().height(with(density) { skyH.toDp() }).graphicsLayer { val v = c.at.value; translationY = -(skyH - crest()).coerceAtMost(skyH * 1.5f); alpha = ((1 - abs(1 - v) * 2) * (1 - drawn / 90.dp.toPx())).coerceIn(0f, 1f) }) { it(with(density) { skyH.toDp() }) } }
     }
 }
