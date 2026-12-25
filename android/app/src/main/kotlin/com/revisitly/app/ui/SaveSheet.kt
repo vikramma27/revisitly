@@ -133,7 +133,8 @@ fun Desk.save(text: String = "", title: String = "", note: String = "", topic: S
     val store = desk.store; val scope = rememberCoroutineScope(); val ctx = desk.activity; var naming by remember { mutableStateOf<String?>(null) }; var each by remember { mutableStateOf(false) }; val focus = remember { FocusRequester() }
     val s = remember(h.text) { Words.shared(h.text) }; val files = h.files; val one = files.firstOrNull(); val lib = store.lib; val found = h.found; val doubled = h.doubled; val topic = h.topic
     val given = remember { uris.isNotEmpty() || h.text.isNotEmpty() && h.afresh } // shared from another app: what it is, is settled
-    LaunchedEffect(Unit) { if (uris.isNotEmpty()) h.uris(uris, true) else if (h.text.isEmpty() && files.isEmpty()) { delay(if (desk.still) 50 else 420); runCatching { focus.requestFocus() } } }
+    val hands = LocalFocusManager.current // a field behind the sheet, the search for example, must not go on taking the letters
+    LaunchedEffect(Unit) { if (uris.isEmpty() && h.text.isEmpty() && files.isEmpty()) { delay(if (desk.still) 50 else 420); runCatching { focus.requestFocus() } } else { hands.clearFocus(); if (uris.isNotEmpty()) h.uris(uris, true) } }
     val view = LocalView.current; DisposableEffect(h.secs >= 0) { view.keepScreenOn = h.secs >= 0; onDispose { view.keepScreenOn = false } }
     DisposableEffect(h) { val o = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_STOP) h.stop() }; ctx.lifecycle.addObserver(o); onDispose { ctx.lifecycle.removeObserver(o); h.leave() } }
 
@@ -150,7 +151,7 @@ fun Desk.save(text: String = "", title: String = "", note: String = "", topic: S
     LaunchedEffect(h.secs >= 0) { while (h.secs >= 0) { delay(1000); if (h.secs >= 0) h.secs++ } }
     val paper = store.topic(topic)?.paper ?: 0; val thing = one != null || s.url.isNotEmpty(); val shade = look.paper
     // Where the choice of topic and day begins, and the way there: only a tap leads to it.
-    val low = ROOM.current.low; val typing = tight(); val little = low || LocalConfiguration.current.screenHeightDp < 600; val scroll = rememberScrollState(); var choice by remember { mutableIntStateOf(0) }; val hands = LocalFocusManager.current; val density = LocalDensity.current; val keyboard = WindowInsets.ime
+    val low = ROOM.current.low; val typing = tight(); val little = low || LocalConfiguration.current.screenHeightDp < 600; val scroll = rememberScrollState(); var choice by remember { mutableIntStateOf(0) }; val density = LocalDensity.current; val keyboard = WindowInsets.ime
     fun show() { desk.play("tap"); desk.feel(); hands.clearFocus(); scope.launch { withTimeoutOrNull(700) { snapshotFlow { keyboard.getBottom(density) }.first { it == 0 } }; withFrameNanos { }; if (desk.still) scroll.scrollTo(choice) else scroll.animateScrollTo(choice, tween(380, easing = OUT)) } }
     val what: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { // a thought is written on a white card; a link or a file shows its face
@@ -199,7 +200,7 @@ fun Desk.save(text: String = "", title: String = "", note: String = "", topic: S
 @Composable private fun Hint(text: String, act: String = "", onClick: () -> Unit = {}) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { Small(text, Modifier.weight(1f, false).semantics { liveRegion = LiveRegionMode.Polite }); if (act.isNotEmpty()) Act(act, onClick) }
 
 private class Day(val n: Int, val label: String, val short: String, val y: Float)
-private val DAYS = listOf(Day(1, "Tomorrow", "Tomorrow", 66f), Day(3, "In 3 days", "3 days", 50f), Day(7, "In a week", "A week", 35f), Day(-1, "Pick a day", "Pick a day", 20f), Day(0, "Just keep it", "Just keep it", 92f)); private val BRIEF = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH); private val WORDS = 44.dp
+private val DAYS = listOf(Day(1, "Tomorrow", "Tomorrow", 66f), Day(3, "In 3 days", "3 days", 50f), Day(7, "In a week", "A week", 35f), Day(-1, "Pick a day", "Pick a day", 20f), Day(0, "Just keep it", "Just\nkeep it", 92f)); private val BRIEF = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH); private val WORDS = 44.dp
 /** When it comes back: four folded mountains, each farther away than the one before it, and flat ground. The bird is set down on the ridge of that day. */
 @Composable fun Days(back: Int, on: Long, paper: Int, still: Boolean, tall: Dp, choose: (Int) -> Unit) { val l = look; val part = (tall - WORDS) / 128.dp; val dye = DYE.current; val hill = lerp(Color(0xFF1B5A5F), Color(0xFF6FB4B8), l.night); val at = if (back < 0) 3 else maxOf(0, DAYS.indexOfFirst { it.n == back })
     val x = animateFloatAsState(at.toFloat(), tween(if (still) 1 else 460, easing = FastOutSlowInEasing), label = "to the side"); val y = animateFloatAsState(DAYS[at].y, tween(if (still) 1 else 460, easing = CubicBezierEasing(.3f, -1.1f, .6f, 1f)), label = "up and down")

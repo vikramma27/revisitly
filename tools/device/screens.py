@@ -260,7 +260,7 @@ def hands():
 
 def five(p):
     """All five days are on the window, beside each other."""
-    nodes = tree(); l = [button(w, nodes) for w in ('Tomorrow', 'In 3 days', 'In a week', 'Pick a day', 'Just keep it')]; b = [box(e) for e in l if e]; size = tuple(map(int, re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1])); w = size[1] if aside else size[0]; ok = len(b) == 5 and all(p[2] <= q[0] + 2 for p, q in zip(b, b[1:])) and b[0][0] >= 0 and b[-1][2] <= w; note(f'{p}save: the five days {b}: {ok}'); ok or wrong.append(f'{p}save: the five days are not whole beside each other.')
+    nodes = tree(); l = [find(w, nodes) for w in ('Tomorrow', 'In 3 days', 'In a week', 'Pick a day', 'Just keep it')]; b = [box(e) for e in l if e]; size = tuple(map(int, re.findall(r'(\d+)x(\d+)', sh('wm size'))[-1])); w = size[1] if aside else size[0]; ok = len(b) == 5 and all(p[2] <= q[0] + 2 for p, q in zip(b, b[1:])) and b[0][0] >= 0 and b[-1][2] <= w; note(f'{p}save: the five days {b}: {ok}'); ok or wrong.append(f'{p}save: the five days are not whole beside each other.')
 def fields(): return [x.get('text', '') for x in tree() if 'EditText' in x.get('class', '')]
 def leave(title='Fold it and let it fly'):
     """Back, until the sheet is gone: the first time only the keyboard goes."""
@@ -283,6 +283,15 @@ def typed(text):
     write(text); time.sleep(2.5); got = fields(); ok = text in got
     if not ok: note(f'typed "{text}", the fields say {got}'); keep('typing.txt', adb('logcat', '-d', '-b', 'main,system', '-v', 'time', ok=False)[-400_000:]); shot('typing')
     return ok
+def letters():
+    """Does the sheet swallow letters at the moment when a text becomes a link? The same address three times in three ways: the change of the sheet falls into the second half; it is over before the second half; and, to compare, words with which nothing changes."""
+    ways = dict(change=('Read this first https:', '//en.wikipedia.org/wiki/Origami'), settled=('Read this first https://en.wikipedia.', 'org/wiki/Origami'), nothing=('Read this first and then. ', 'org-wiki-Origami')); lost = {w: [] for w in ways}
+    for turn in range(3):
+        for w, (a, b) in ways.items():
+            sh('input keycombination 113 29', ok=False); sh('input keyevent 67'); time.sleep(1); write(a); time.sleep(1.2); one = fields(); write(b); time.sleep(2); two = fields(); now = sh('date +%H:%M:%S')
+            if not any(x.lower() == (a + b).lower() for x in two): lost[w].append((now, one[:1], two[:1])); shot(f'letters-{w}-{turn}')
+    for w, l in lost.items(): note(f'letters, {w}: lost {len(l)} times of 3 {l}')
+    keep('typing.txt', adb('logcat', '-d', '-b', 'main,system', '-v', 'time', ok=False)[-900_000:]); return not lost['change'] and not lost['settled']
 def check(what, ok): note(f'{what}: {ok}'); ok or (wrong.append(f'Not so: {what}.'), shot('wrong-' + re.sub(r'\W+', '-', what.lower())[:50])); return ok
 def pick(name):
     """Chooses a file in the phone's own chooser."""
@@ -301,6 +310,7 @@ def kept():
     # What was begun is still there when the sheet, or the whole app, has gone.
     go('save'); write('Bread wants time'); time.sleep(1); leave(); check('closing the sheet says that it waits', answer('It waits here for you', 'Go on', 'begun-closed')); time.sleep(1.5); check('"Go on" brings the words back', 'Bread wants time' in fields()); shot('begun-go-on')
     sh('input keyevent HOME'); time.sleep(2); sh('am force-stop ' + APP); start(6); go('save', pause=4); check('the words are there after the app was ended', 'Bread wants time' in fields()); check('it says where one left off', find('Where you left off') is not None); shot('begun-again'); tap('Start afresh', 5, need=False); time.sleep(1.5); check('"Start afresh" empties the sheet', 'Bread wants time' not in fields() and find('Start afresh') is None); shot('begun-afresh')
+    check('no letter of an address is lost', letters()); leave(); go('save', pause=4); tap('Start afresh', 5, need=False); time.sleep(1.5)
     # Words beside a link are the reason why it is kept.
     check('every letter of an address arrives', typed('Read this first https://en.wikipedia.org/wiki/Origami')); time.sleep(7); sh('input keyevent BACK'); time.sleep(1); shot('link-with-words'); note(f'the fields say {fields()}'); tap('Fold it and let it fly'); time.sleep(5); lib = json.loads(sh(f'cat {HOME}files/library.json')); new = [i for i in lib['items'].values() if 'Origami' in i.get('url', '')]; check('words beside a link are kept with it', any('Read this first' in i.get('note', '') + i.get('title', '') for i in new)); note(f'link: {[(i["title"], i.get("note")) for i in new]}')
     check('a page saved from the sheet is kept', any(int(sh(f'stat -c %s {HOME}files/pages/{i["id"]}.txt', ok=False) or 0) > 500 for i in new if re.fullmatch(r'[\w-]+', i['id'])))
