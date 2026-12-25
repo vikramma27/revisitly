@@ -1,40 +1,49 @@
 import { store } from './store.js';
-import { el, icon, bird, button, count, inDays, ago, zone, dateOf } from './ui.js';
-import { today as due, coming, stateOf, itemsOf } from '../core/library.js';
+import { el, icon, bird, button, count, inDays, ago, zone, dateOf, sheet } from './ui.js';
+import { today as due, coming, stateOf, itemsOf, ridgeOf, fitting, untilOf } from '../core/library.js';
 import { DAY } from '../core/schedule.js';
+import { NAMES, sort } from '../core/kinds.js';
+import { site } from '../core/text.js';
 import { visit } from './visit.js';
 import { catchIt } from './catch.js';
-import { wide } from './scene.js';
+import { wide, world, daysTo, onPicture } from './scene.js';
+import { cover } from './looks.js';
+import { rim } from './rim.js';
 
-let more = 0, moreOn = '';
-export const dueNow = () => { const d = new Date().toDateString(); if (moreOn !== d) { moreOn = d; more = 0; } return due(store.lib, Date.now(), zone(), store.prefs.limit ? store.prefs.limit + more : 0); };
+let more = 0, moreOn = '', time = 0;
+export const dueNow = () => { const d = new Date().toDateString(); if (moreOn !== d) { moreOn = d; more = 0; time = 0; } return due(store.lib, Date.now(), zone(), store.prefs.limit ? store.prefs.limit + more : 0); };
 const NUM = ['Nothing', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
 export const dye = i => 'p' + (store.lib.topics[i.topic]?.paper ?? 7);
-export function why(i) { const m = stateOf(i); if (i.returnAt && !m.visits && (i.t.returnAt ?? 0) > 0) return i.opened || i.kind === 'note' ? 'you asked for it today' : 'not opened yet'; if (!m.visits) return i.kind === 'link' && !i.opened ? 'saved ' + ago(i.at) + ', not opened yet' : 'saved ' + ago(i.at); return 'last seen ' + ago(m.last); }
-export const row = (i, { go }, text, alone) => el('li', null, el('a.row', { href: '#/item/' + i.id, class: dye(i), onclick: e => { e.preventDefault(); go('item/' + i.id); } }, bird(store.lib.topics[i.topic]?.paper ?? 7, i.still ? 'flat' : text === undefined ? 'sit' : 'fly', 34), el('span.what', null, el('b', null, i.title || i.note.slice(0, 90) || i.url), el('small', null, [!alone && store.lib.topics[i.topic]?.name, text ?? why(i)].filter(Boolean).join(' · '))), icon('next', 20)));
+export function why(i) { const m = stateOf(i, untilOf(store.lib, i)); if (i.returnAt && !m.visits && (i.t.returnAt ?? 0) > 0) return i.opened || i.kind === 'note' ? 'you asked for it today' : 'not opened yet'; if (!m.visits) return i.kind !== 'note' && !i.opened ? 'saved ' + ago(i.at) + ', not opened yet' : 'saved ' + ago(i.at); return 'last seen ' + ago(m.last); }
+export const nameOf = i => i.title || i.note.slice(0, 90) || site(i.url) || i.file;
+/** One thing in a list: a pleat of paper with its cover. */
+export const row = (i, { go }, text, alone) => el('li', null, el('a.row', { href: '#/item/' + i.id, class: dye(i), onclick: e => { e.preventDefault(); go('item/' + i.id); } }, cover(i, 68), el('span.what', null, el('b', null, nameOf(i)), el('small', null, [!alone && store.lib.topics[i.topic]?.name, text ?? why(i)].filter(Boolean).join(' · ')))));
+export const RIDGE = ['tomorrow', 'this week', 'this month', 'this season', 'later'];
+
+/** What stands on the ridges: how many are on their way, and until when. */
+export function ridges(nav) {
+  const groups = [[], [], [], [], []]; for (const i of itemsOf(store.lib)) { if (i.still) continue; const r = ridgeOf(daysTo(i)); if (r >= 0) groups[r].push(i); }
+  const box = el('div.signs'), at = [.70, .10, .60, .12, .56], signs = groups.map((g, k) => { if (!g.length || world.none) return null; g.sort((a, b) => stateOf(a).due - stateOf(b).due); const b = el('button.sign', { type: 'button', 'aria-label': `${count(g.length, 'thing')} ${k < 4 ? 'return' : 'return later'} ${k < 4 ? RIDGE[k] : ''}`, onpointerenter: () => { world.call = k; world.dirty = true; world.wake(.4); }, onpointerleave: () => { world.call = -1; world.dirty = true; world.wake(.4); }, onclick: () => sheet(RIDGE[k].replace(/^./, c => c.toUpperCase()), close => el('ul.rows', null, g.slice(0, 80).map(i => row(i, { go: to => { close(); nav.go(to); } }, 'returns ' + inDays(daysTo(i), Date.now() + daysTo(i) * DAY))))) }, el('b', null, g.length), ' ' + RIDGE[k]); box.append(b); return b; }); let was = '';
+  box.place = floor => { const r = box.getBoundingClientRect(); box.classList.toggle('off', r.top < -24); const key = [world.eye?.map(v => v.toFixed(2)), world.cam?.horizon.x.toFixed(3), r.width | 0, r.top | 0].join(); if (key === was) return; was = key; const set = []; signs.forEach((b, k) => { if (!b) return; const p = world.sign(k, wide() ? .5 + at[k] * .42 : at[k]); if (!p) return; const X = Math.max(8, Math.min(p.x - r.x, r.width - b.offsetWidth - (wide() ? 40 : 8))); let Y = Math.min(p.y - r.y + 7, (floor || 1e4) - 40); for (const o of set) if (X < o.x + o.w + 6 && X + b.offsetWidth + 6 > o.x && Y > o.y - 33) Y = o.y - 33; set.push({ x: X, y: Y, w: b.offsetWidth }); b.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`; }); }; box.any = signs.some(Boolean); return box;
+}
 
 export function today(_, nav) {
-  const node = el('main'); let list, edge;
+  const node = el('main'); let list = [], edge, top, signs;
   const draw = () => {
-    const { items, waiting, done } = dueNow(), all = itemsOf(store.lib), next = coming(store.lib, Date.now(), zone(), 60), first = next.findIndex(d => d.length); list = items;
-    const says = !all.length ? 'Save something. It will come back.' : items.length ? (NUM[items.length] ?? items.length) + ' came back.' : done ? 'All seen for today.' : first < 0 ? 'Nobody is due.' : 'All quiet today.';
-    const below = !all.length ? 'A page, a video, a thought: it folds into a bird, flies off, and returns just before you would forget it.' : items.length ? '' : first < 0 ? 'Everything here is kept, nothing is set to return.' : `The next ${next[first].length === 1 ? 'one returns' : next[first].length + ' return'} ${inDays(first + 1, Date.now() + (first + 1) * DAY)}.`;
-    edge = el('section.paper', null,
-      items.length ? [button(items.length === 1 ? 'Unfold it' : 'Unfold the first', () => visit(items.map(i => i.id), nav), { kind: 'main', sign: 'eye' }), el('ul.rows', null, items.map(i => row(i, nav))), waiting ? el('p.quiet.pad', null, count(waiting, 'more is', 'more are') + ' waiting and will come over the next days. ', el('button.text', { type: 'button', onclick: () => { more += Math.min(waiting, 5); store.tell('more'); } }, 'Let them in now')) : null]
-        : !all.length ? [button('Save the first thing', () => catchIt(), { kind: 'main', sign: 'plus' }), el('p.quiet.pad', null, 'Tip: on a computer, just paste a link anywhere on this page.')]
-          : [button('Save something new', () => catchIt(), { kind: 'main', sign: 'plus' })],
-      all.length ? horizon(next, nav) : null);
-    node.replaceChildren(el('header.sky', null, el('p.when', null, new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format()), el('h1.cut', null, says), below && el('p.lead', null, below)), edge);
+    const { items, waiting, done } = dueNow(), all = itemsOf(store.lib), next = coming(store.lib, Date.now(), zone(), 400), first = next.findIndex(d => d.length), all0 = items.reduce((n, i) => n + (i.mins || 3), 0); list = time ? fitting(items, time) : items;
+    const says = !all.length ? 'Save something. It will come back.' : items.length ? (items.length === 1 ? 'thing came back.' : 'things came back.') : done ? 'All seen for today.' : first < 0 ? 'Nobody is due.' : 'All quiet today.';
+    const below = !all.length ? 'A video, a PDF, a photo, a thought: it folds into a bird, flies off, and returns just before you would forget it.' : items.length ? '' : first < 0 ? 'Everything here is kept, nothing is set to return.' : `The next ${next[first].length === 1 ? 'one returns' : next[first].length + ' return'} ${inDays(first + 1, Date.now() + (first + 1) * DAY)}.`;
+    top = rim({ number: items.length ? String(items.length) : '', seed: 5 + new Date().getDate() % 7, tall: items.length ? 262 : 92 }); signs = ridges(nav);
+    const words = el('div.cut-words', { class: items.length ? 'beside' : '' }, el('h1.cut', { 'aria-label': items.length ? `${NUM[items.length] ?? items.length} ${says}` : says }, says), items.length ? el('p', null, `About ${count(time ? list.reduce((n, i) => n + (i.mins || 3), 0) : all0, 'minute')}.`) : below && el('p.lead', null, below)); const place = () => { if (items.length) words.style.left = Math.min(top.wide + 18, top.clientWidth - 150) + 'px'; }; top.ondrawn = place;
+    const times = [5, 15].filter(t => t < all0 && fitting(items, t).length < items.length), lead = list[0];
+    edge = el('section.leaf', { class: lead ? dye(lead) : 'p0' }, top, words, el('div.inner', null,
+      items.length ? [times.length ? el('div.chips', { role: 'radiogroup', 'aria-label': 'How much time do you have?' }, [...times, 0].map(t => el('button.chip', { type: 'button', role: 'radio', 'aria-checked': String(time === t), onclick: () => { time = t; draw(); } }, t ? `${t} minutes` : 'All of them'))) : null,
+        button(list.length === 1 ? 'Unfold it' : 'Unfold the first', () => visit(list.map(i => i.id), nav), { kind: 'main' }), el('ul.rows', null, list.map(i => row(i, nav))), waiting ? el('p.quiet', null, count(waiting, 'more is', 'more are') + ' waiting and will come over the next days. ', el('button.text', { type: 'button', onclick: () => { more += Math.min(waiting, 5); store.tell('more'); } }, 'Let them in now')) : null]
+        : [button(all.length ? 'Save something new' : 'Save the first thing', () => catchIt(), { kind: 'main', sign: 'plus' }), all.length ? soon(next, nav) : el('p.quiet', null, matchMedia('(pointer: fine)').matches ? 'Paste or drop anything onto this page: a link, a picture, a file.' : 'You can also share to Revisitly from other apps.')]));
+    node.replaceChildren(el('header.sky', null, el('p.when', null, new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format()), wide() ? null : signs), edge); if (wide()) { document.getElementById('signs')?.remove(); signs.id = 'signs'; document.getElementById('stage').before(signs); } requestAnimationFrame(place);
   };
-  draw();
-  return { node, redraw: draw, perch: () => { if (!edge?.isConnected) return []; const r = edge.getBoundingClientRect(), n = Math.min(list.length, 6), s = wide() ? 66 : 52, w = Math.min(r.width - 70, (n - 1) * s * 1.2 + s); return list.slice(0, n).map((i, k) => ({ id: i.id, x: r.x + 24 + s / 2 + (n > 1 ? k * (w - s) / (n - 1) : w * .12), y: r.y + 2, size: s })); } };
+  draw(); onPicture(() => signs?.isConnected && signs.place(signs.id ? 0 : signs.parentElement.offsetHeight - (list.length ? 62 : 0)));
+  return { node, redraw: draw, leave: () => { onPicture(null); if (signs.id) signs.remove(); }, perch: () => { if (!top?.isConnected) return []; const r = top.getBoundingClientRect(), n = Math.min(list.length, 5), s = wide() ? 74 : 62, w = r.width - 56; return list.slice(0, n).map((i, k) => { const x = 28 + s * .4 + (n > 1 ? k * (w - s * .8) / (n - 1) : w * .3); return { id: i.id, x: r.x + x, y: r.y + top.crest(x) + 2, size: s }; }); } };
 }
-
-/** The next two weeks as a horizon with the birds that are on their way. */
-function horizon(days, nav) {
-  const two = days.slice(0, 14), top = Math.max(1, ...two.map(d => d.length)), out = el('div.day-list'), D = new Intl.DateTimeFormat(undefined, { weekday: 'narrow' }); let chosen = -1;
-  const pick = (k, b) => { chosen = chosen === k ? -1 : k; bar.querySelectorAll('button').forEach(x => x.setAttribute('aria-expanded', String(x === b && chosen >= 0))); out.replaceChildren(...(chosen < 0 ? [] : [el('ul.rows', null, two[k].map(i => row(i, nav, 'returns ' + inDays(k + 1, Date.now() + (k + 1) * DAY))))])); };
-  const bar = el('div.horizon', null, two.map((d, k) => { const t = Date.now() + (k + 1) * DAY, b = el('button', { type: 'button', disabled: !d.length, 'aria-expanded': 'false', 'aria-label': `${inDays(k + 1, t)}: ${d.length}`, onclick: () => pick(k, b) }, el('span.up', { style: { '--n': d.length / top } }, d.length ? bird(store.lib.topics[d[0].topic]?.paper ?? 7, 'fly', 22) : null, d.length > 1 ? el('b', null, d.length) : null), el('small', null, D.format(t))); return b; }));
-  const later = days.slice(14).reduce((n, d) => n + d.length, 0);
-  return el('section.block', null, el('h2', null, 'On their way'), bar, out, el('p.quiet', null, two.every(d => !d.length) ? (later ? count(later, 'thing returns', 'things return') + ' after that.' : 'Nobody returns in the next two weeks.') : later ? count(later, 'more returns', 'more return') + ' in the weeks after.' : 'Two weeks, starting tomorrow. Tap a day to see who comes.'));
-}
+/** Who comes next, day by day. */
+function soon(days, nav) { const out = []; for (let k = 0; k < days.length && out.length < 5; k++) for (const i of days[k]) { if (out.length < 5) out.push([k + 1, i]); } return out.length ? el('section.block', null, el('h2', null, 'On their way'), el('ul.rows', null, out.map(([d, i]) => row(i, nav, 'returns ' + inDays(d, Date.now() + d * DAY))))) : null; }

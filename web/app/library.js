@@ -1,24 +1,31 @@
 import { store } from './store.js';
-import { el, icon, bird, button, round, count, say, sheet, choose, inDays, zone } from './ui.js';
+import { el, icon, bird, button, round, count, say, sheet, choose, inDays, dateOf } from './ui.js';
 import { topicsOf, itemsOf, stateOf } from '../core/library.js';
-import { dayOf, DAY } from '../core/schedule.js';
-import { row, dye } from './today.js';
+import { DAY } from '../core/schedule.js';
+import { row, nameOf } from './today.js';
 import { visit } from './visit.js';
 import { catchIt } from './catch.js';
-import { sort } from '../core/kinds.js';
-import { world } from './scene.js';
+import { daysTo } from './scene.js';
+import { cover } from './looks.js';
+import { rim } from './rim.js';
 
-const isDue = i => !i.still && dayOf(stateOf(i).due, zone()) <= dayOf(Date.now(), zone());
+const isDue = i => !i.still && daysTo(i) <= 0;
 export const unread = i => i.kind !== 'note' && !i.opened;
+/** A topic as a strip of folded paper: every pleat is one thing. The pleat under the finger opens. */
+function strip(its, nav) {
+  const box = el('div.strip', { tabindex: -1 }, its.slice(0, 14).map((i, k) => el('a.pleat', { href: '#/item/' + i.id, 'aria-label': nameOf(i), title: nameOf(i), onclick: e => { e.preventDefault(); if (moved) return; nav.go('item/' + i.id); } }, cover(i, 124)))); let moved = false, x0 = 0;
+  const over = e => { const p = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.pleat'); box.querySelectorAll('.open').forEach(o => o !== p && o.classList.remove('open')); p?.classList.add('open'); };
+  box.addEventListener('pointermove', e => { if (Math.abs(e.clientX - x0) > 8) moved = e.pointerType !== 'mouse'; over(e); }); box.addEventListener('pointerdown', e => { moved = false; x0 = e.clientX; over(e); }); for (const n of ['pointerleave', 'pointercancel', 'pointerup']) box.addEventListener(n, () => setTimeout(() => box.querySelectorAll('.open').forEach(o => o.classList.remove('open')), n === 'pointerleave' ? 0 : 500)); return box;
+}
 export function library(_, nav) {
   const node = el('main');
   const draw = () => {
     const topics = topicsOf(store.lib), all = itemsOf(store.lib), fresh = all.filter(unread).length, kept = all.filter(i => i.still).length, loose = all.filter(i => !store.topic(i.topic)).length;
-    const line = (href, sign, name, n, text) => el('li', null, el('a.topic-row.small', { href: '#/' + href, onclick: e => { e.preventDefault(); nav.go(href); } }, icon(sign), el('b', null, name), el('span', null, n)));
+    const line = (href, sign, name, n) => el('li', null, el('a.line-row', { href: '#/' + href, onclick: e => { e.preventDefault(); nav.go(href); } }, icon(sign), el('b', null, name), el('span', null, n)));
     node.replaceChildren(el('header.sky', null, el('h1.cut', null, 'Library'), el('p.lead', null, all.length ? `${count(all.length, 'thing')} in ${count(topics.length, 'topic')}.` : 'Topics hold what belongs together.')),
-      el('section.paper', null, el('ul.topics', null, topics.map(t => { const its = all.filter(i => i.topic === t.id), due = its.filter(isDue).length; return el('li', null, el('a.topic-row', { href: '#/topic/' + t.id, class: 'p' + t.paper, onclick: e => { e.preventDefault(); nav.go('topic/' + t.id); } }, bird(t.paper, due ? 'sit' : 'fly', 52), el('span.what', null, el('b.cut', null, t.name), el('small', null, its.length ? count(its.length, 'thing') + (due ? ` · ${due} back` : '') : 'empty')), icon('next', 20))); })),
+      el('section.leaf', null, rim({ seed: 11 }), el('div.inner', null, topics.map(t => { const its = all.filter(i => i.topic === t.id), due = its.filter(isDue).length; return el('section.topic', { class: 'p' + t.paper }, el('a.topic-head', { href: '#/topic/' + t.id, onclick: e => { e.preventDefault(); nav.go('topic/' + t.id); } }, el('b.cut', null, t.name), el('small', null, (its.length ? count(its.length, 'thing') + (due ? `, ${due} back` : '') : 'empty') + (t.until > Date.now() ? ' · ready by ' + dateOf(t.until) : ''))), its.length ? strip(its, nav) : el('button.empty-strip', { type: 'button', onclick: () => catchIt({ topic: t.id }) }, 'Save the first thing here')); }),
         button('New topic', () => editTopic(null, nav), { sign: 'plus' }),
-        all.length ? el('section.block', null, el('h2', null, 'Across all topics'), el('ul.topics', null, line('topic/all', 'library', 'Everything', all.length), fresh ? line('topic/unread', 'eye', 'Not opened yet', fresh) : null, kept ? line('topic/still', 'still', 'Only kept, does not return', kept) : null, loose ? line('topic/loose', 'move', 'Without a topic', loose) : null)) : null));
+        all.length ? el('section.block', null, el('h2', null, 'Across all topics'), el('ul.lines', null, line('topic/all', 'library', 'Everything', all.length), fresh ? line('topic/unread', 'eye', 'Not opened yet', fresh) : null, kept ? line('topic/still', 'still', 'Only kept, does not return', kept) : null, loose ? line('topic/loose', 'move', 'Without a topic', loose) : null)) : null)));
   };
   draw(); return { node, redraw: draw, title: 'Library' };
 }
@@ -31,24 +38,24 @@ export function topic(id, nav) {
   const mine = () => { const s = SPECIAL[id]; return itemsOf(store.lib).filter(i => s ? s[1](i) : i.topic === id).sort(SORTS[sorted][1]); };
   const draw = () => {
     const t = store.topic(id), name = SPECIAL[id]?.[0] ?? t?.name; if (!name) return nav.go('library', { replace: true }); const its = mine(), go = its.filter(i => !i.still);
-    node.className = 'page topic p' + (t?.paper ?? 7);
-    node.replaceChildren(el('header.sky', null, el('div.tools', null, round('back', 'Back', () => nav.back('library')), t && round('edit', 'Change this topic', () => editTopic(t, nav))), el('h1.cut', null, name), el('p.lead', null, its.length ? count(its.length, 'thing') + '.' : 'Nothing here yet.')),
-      el('section.paper', null, el('div.row-of', null, its.length > 0 && go.length ? button('Revisit all now', () => visit(go.slice(0, 40).map(i => i.id), nav, { extra: true }), { kind: 'main', sign: 'eye' }) : null, t && button(its.length ? 'Add' : 'Save the first thing', () => catchIt({ topic: id }), { kind: its.length ? 'plain' : 'main', sign: 'plus' })),
+    node.className = 'page topic-page p' + (t?.paper ?? 7);
+    node.replaceChildren(el('header.sky', null, el('div.tools', null, round('back', 'Back', () => nav.back('library')), t && round('edit', 'Change this topic', () => editTopic(t, nav))), el('h1.cut', null, name), el('p.lead', null, (its.length ? count(its.length, 'thing') + '.' : 'Nothing here yet.') + (t?.until > Date.now() ? ` Ready by ${dateOf(t.until)}.` : ''))),
+      el('section.leaf', null, rim({ seed: 17 + (t?.paper ?? 7), back: t ? t.paper : -1 }), el('div.inner', null, el('div.row-of', null, its.length > 0 && go.length ? button('Revisit all now', () => visit(go.slice(0, 40).map(i => i.id), nav, { extra: true }), { kind: 'main' }) : null, t && button(its.length ? 'Add' : 'Save the first thing', () => catchIt({ topic: id }), { kind: its.length ? 'plain' : 'main', sign: 'plus' })),
         its.length > 1 ? el('div.chips', { role: 'radiogroup', 'aria-label': 'Order' }, Object.entries(SORTS).map(([k, [l]]) => el('button.chip', { type: 'button', role: 'radio', 'aria-checked': String(k === sorted), onclick: () => { sorted = k; draw(); } }, l))) : null,
-        el('ul.rows', null, its.slice(0, shown).map(i => row(i, nav, state(i), !SPECIAL[id]))), its.length > shown ? button(`Show ${Math.min(60, its.length - shown)} more`, () => { shown += 60; draw(); }) : null));
+        el('ul.rows', null, its.slice(0, shown).map(i => row(i, nav, state(i), !SPECIAL[id]))), its.length > shown ? button(`Show ${Math.min(60, its.length - shown)} more`, () => { shown += 60; draw(); }) : null)));
   };
-  draw(); return { node, redraw: draw, tab: 'library', title: SPECIAL[id]?.[0] ?? store.topic(id).name, focus: () => SPECIAL[id] ? null : mine().map(i => i.id) };
+  draw(); return { node, redraw: draw, tab: 'library', title: SPECIAL[id]?.[0] ?? store.topic(id).name, place: 'topic', focus: () => SPECIAL[id] ? null : mine().map(i => i.id) };
 }
-export function state(i) { if (i.still) return 'kept, does not return'; const n = dayOf(stateOf(i).due, zone()) - dayOf(Date.now(), zone()); return (unread(i) ? 'not opened yet · ' : '') + (n <= 0 ? 'back today' : 'returns ' + inDays(n, Date.now() + n * DAY)); }
+export function state(i) { if (i.still) return 'kept, does not return'; const n = daysTo(i); return (unread(i) ? 'not opened yet · ' : '') + (n <= 0 ? 'back today' : 'returns ' + inDays(n, Date.now() + n * DAY)); }
 
 export function editTopic(t, nav) {
   let paper = t?.paper ?? store.addTopic.next ?? [0, 3, 1, 4, 2, 5, 6, 7].find(p => !topicsOf(store.lib).some(x => x.paper === p)) ?? 0;
   const NAMES = ['Vermilion', 'Marigold', 'Moss', 'Lagoon', 'Cobalt', 'Mulberry', 'Blossom', 'Slate'];
   sheet(t ? 'This topic' : 'New topic', close => {
-    const name = el('input', { type: 'text', value: t?.name ?? '', placeholder: 'For example: Piping stress', maxLength: 80, 'aria-label': 'Name', autofocus: true }), papers = el('div.papers', { role: 'radiogroup', 'aria-label': 'Paper' });
+    const name = el('input', { type: 'text', value: t?.name ?? '', placeholder: 'For example: Piping stress', maxLength: 80, 'aria-label': 'Name', autofocus: true }), papers = el('div.papers', { role: 'radiogroup', 'aria-label': 'Paper' }), until = el('input', { type: 'date', 'aria-label': 'Ready by', value: t?.until ? new Date(t.until - new Date(t.until).getTimezoneOffset() * 60000).toISOString().slice(0, 10) : '', min: new Date().toISOString().slice(0, 10) }), day = () => until.value ? new Date(until.value + 'T09:00').getTime() : 0;
     const draw = () => papers.replaceChildren(...NAMES.map((n, k) => el('button', { type: 'button', role: 'radio', 'aria-checked': String(k === paper), 'aria-label': n, title: n, class: 'p' + k, onclick: () => { paper = k; draw(); } }, bird(k, k === paper ? 'fly' : 'sit', 40)))); draw();
-    const save = e => { e?.preventDefault(); const n = name.value.trim(); if (!n) return name.focus(); if (t) store.editTopic(t.id, { name: n, paper }); else { const made = store.addTopic(n, paper); close(); nav?.go('topic/' + made.id); return; } close(); };
-    return el('form', { onsubmit: save }, el('label.field', null, el('span', null, 'Name'), name), el('div.field', null, el('span', null, 'Paper'), papers), button(t ? 'Done' : 'Make it', save, { kind: 'main', type: 'submit' }), t && button('Delete this topic', async () => { close(); dropTopic(t, nav); }, { kind: 'text bad', sign: 'trash' }));
+    const save = e => { e?.preventDefault(); const n = name.value.trim(); if (!n) return name.focus(); if (t) store.editTopic(t.id, { name: n, paper, until: day() }); else { const made = store.addTopic(n, paper); if (day()) store.editTopic(made.id, { until: day() }); close(); nav?.go('topic/' + made.id); return; } close(); };
+    return el('form', { onsubmit: save }, el('label.field', null, el('span', null, 'Name'), name), el('div.field', null, el('span', null, 'Paper'), papers), el('label.field', null, el('span', null, 'Ready by (an exam, a trip, a talk)'), until, el('small', null, 'Until then everything in it returns more often.')), button(t ? 'Done' : 'Make it', save, { kind: 'main', type: 'submit' }), t && button('Delete this topic', async () => { close(); dropTopic(t, nav); }, { kind: 'text bad', sign: 'trash' }));
   });
 }
 async function dropTopic(t, nav) {

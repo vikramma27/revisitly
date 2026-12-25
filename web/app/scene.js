@@ -1,30 +1,43 @@
 // The world behind the pages. Without WebGL the app works just the same, in front of a painted sky.
 import { World, loadWorld, PLACES } from '../world/world.js';
-import { isNight, skyAt } from '../world/math.js';
+import { isNight, skyAt, mix, smooth, hex, mixRgb } from '../world/math.js';
 import { store } from './store.js';
-import { itemsOf, clarity } from '../core/library.js';
-import { quiet } from './ui.js';
+import { itemsOf, clarity, stateOf, untilOf, ridgeOf } from '../core/library.js';
+import { dayOf } from '../core/schedule.js';
+import { quiet, zone } from './ui.js';
+import { print, onLook } from './looks.js';
 
-const nothing = new Proxy({}, { get: (_, k) => k === 'none' ? true : ['fold', 'unfold'].includes(k) ? () => Promise.resolve() : k === 'pick' ? () => null : () => {} });
-export let world = nothing; let perch = null, files;
-const PLACE = { ...PLACES, visit: { eye: [0, 5.4, -4], yaw: .04, horizon: .8, centre: [0, 15, -36], spread: 1.1 } };
+const nothing = new Proxy({}, { get: (_, k) => k === 'none' ? true : ['fold', 'unfold'].includes(k) ? () => Promise.resolve() : ['pick', 'sign'].includes(k) ? () => null : () => {} });
+export let world = nothing; let perch = null, files, follow = null;
+const PLACE = { ...PLACES, visit: { eye: [1.2, 3.5, 0], yaw: -.03, horizon: .37 }, start: { eye: [0, 3.5, 0], yaw: 0, horizon: .47 } };
 
 export function hourNow() { const d = new Date(), s = store.prefs.sky; return s === 'day' ? 10 : s === 'night' ? 22 : s === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 22 : 10) : d.getHours() + d.getMinutes() / 60; }
-export function light(hour = hourNow(), now) { const n = isNight(hour); document.documentElement.classList.toggle('night', n); world.setHour(hour, now); world.sheetInk = n ? [.059, .145, .165] : [.988, .988, .98]; if (files) { const s = skyAt(files.sky, hour), m = document.querySelector('meta[name=theme-color]'); const h = c => '#' + c.map(x => Math.round(x * 255).toString(16).padStart(2, '0')).join(''); m.content = h(s.zenith); document.body.style.background = `linear-gradient(${h(s.zenith)}, ${h(s.mid)} 34%, ${h(s.horizon)} 52%, ${h(s.near)})`; } }
-
-export async function startScene(canvas) {
-  try { files = await loadWorld('../world/'); world = new World(canvas, files, { still: quiet(), places: PLACE }); world.size(); } catch (e) { console.warn('Without the moving world:', e.message); canvas.remove(); world = nothing; }
-  light(undefined, true); if (world.none) return; layout(); addEventListener('resize', layout);
-  world.onframe = () => perch?.(); world.start();
+/** The light of an hour, for the world and for the words that stand in the sky. */
+export function light(hour = hourNow(), now) {
+  const n = isNight(hour), root = document.documentElement; root.classList.toggle('night', n); world.setHour(hour, now); if (!world.none) world.sheetInk = n ? [.059, .145, .165] : [.988, .988, .98]; if (!files) return;
+  const s = skyAt(files.sky, hour), up = mixRgb(s.mid, s.zenith, smooth(.12, .78, .33)), lin = c => c.map(v => v <= .04 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((a, v, k) => a + v * [.2126, .7152, .0722][k], 0), L = lin(up), dark = (L + .05) / (.0135 + .05) > 1.05 / (L + .05) * .8; // ink or white: what reads better up there
+  root.style.setProperty('--on-sky', dark ? '#10211F' : '#F7FBF9'); root.style.setProperty('--sky-glow', dark ? 'rgb(255 255 255 / .35)' : 'rgb(4 20 24 / .45)'); document.querySelector('meta[name=theme-color]').content = hex(up); document.body.style.background = `linear-gradient(${hex(up)}, ${hex(s.mid)} 24%, ${hex(s.horizon)} 40%, ${hex(s.far)} 41%, ${hex(s.near)} 60%)`;
+}
+export async function startScene(canvas, front) {
+  try { files = await loadWorld('../world/'); world = new World(canvas, files, { still: quiet(), places: PLACE, front }); world.printer = (id, size, long) => print(id, size, long); world.size(); } catch (e) { console.warn('Without the moving world:', e.message); canvas.remove(); front.remove(); world = nothing; }
+  light(undefined, true); if (world.none) return; layout(); addEventListener('resize', layout); onLook(id => world.forget(id));
+  world.onframe = () => { perch?.(); follow?.(); }; world.start();
   document.addEventListener('visibilitychange', () => document.hidden ? world.stop() : world.start());
-  setInterval(() => { if (store.prefs.sky === 'clock' && !holdLight) light(); }, 60000);
+  setInterval(() => { if (store.prefs.sky === 'clock' && !holdLight && !document.hidden) light(); }, 60000);
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => light()); matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => setStill());
-  addEventListener('pointermove', e => { if (e.pointerType === 'mouse') world.tilt(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); }, { passive: true });
+  addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { world.stir(); world.tilt(e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1); } }, { passive: true });
+  for (const n of ['pointerdown', 'keydown', 'wheel', 'touchmove']) addEventListener(n, () => world.heroes.length && n !== 'touchmove' ? world.hurry() : world.stir(), { passive: true, capture: true });
 }
 let holdLight = false; export const hold = on => holdLight = on;
 export function setStill() { if (world.none) return; world.still = quiet(); world.settled = false; world.dirty = true; document.documentElement.classList.toggle('still', quiet()); }
 export const wide = () => innerWidth >= 900;
-function layout() { if (world.none) return; world.offset = wide() ? .2 : 0; world.size(); world.gather(); world.dirty = true; }
+// Beside a wide page the sky needs room: the mountains stand lower there.
+const LOW = Object.fromEntries(Object.entries(PLACE).map(([k, p]) => [k, { ...p, horizon: Math.min(.6, p.horizon + (k === 'start' ? 0 : k === 'today' ? .10 : .17)) }]));
+function layout() { if (world.none) return; const p = Object.keys(world.places).find(k => world.places[k] === world.place); world.places = wide() ? LOW : PLACE; if (p) world.go(p, { now: true }); world.offset = wide() ? .2 : 0; world.size(); world.gather(); world.dirty = true; }
 /** While the page shows an edge of paper, the birds that are back sit on it. f gives [{ id, x, y, size }] or nothing. */
 export function sitOn(f) { const was = perch; perch = f ? () => world.perch(f()) : null; if (!f && was) world.perch([]); if (f) world.perch(f()); }
-export function sameBirds(extra = []) { const now = Date.now(); world.setBirds([...itemsOf(store.lib).filter(i => !i.still || extra.includes(i.id)).map(i => ({ id: i.id, paper: store.lib.topics[i.topic]?.paper ?? 7, presence: clarity(i, now) }))]); }
+/** Called with every picture of the world, for words that stand in it. */
+export const onPicture = f => { follow = f; f?.(); };
+export const daysTo = i => dayOf(stateOf(i, untilOf(store.lib, i)).due, zone()) - dayOf(Date.now(), zone());
+/** One bird for each thing that returns, above the ridge of its day. */
+export function sameBirds(extra = []) { const now = Date.now(); world.setBirds(itemsOf(store.lib).filter(i => !i.still || extra.includes(i.id)).map(i => ({ id: i.id, paper: store.lib.topics[i.topic]?.paper ?? 7, presence: clarity(i, now), group: Math.max(0, ridgeOf(daysTo(i))) }))); }

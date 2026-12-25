@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, extname, resolve } from 'node:path';
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glsl': 'text/plain', '.ttf': 'font/ttf', '.mp4': 'video/mp4', '.webm': 'video/webm' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.glsl': 'text/plain', '.ttf': 'font/ttf', '.mp4': 'video/mp4', '.webm': 'video/webm', '.pdf': 'application/pdf', '.m4a': 'audio/mp4', '.mjs': 'text/javascript' };
 
 export async function serve(root, port = 0) {
   const base = resolve(root);
@@ -68,6 +68,8 @@ export async function browser({ size = [412, 892, 2], dark = false, still = fals
   };
   return {
     logs, S, js, wait, resize, hooks,
+    /** Chooses files in an <input type=file>, as a person would. */
+    files: async (selector, paths) => { const { result } = await S('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(selector)})` }); await S('DOM.setFileInputFiles', { files: paths.map(p => resolve(p)), objectId: result.objectId }); },
     go: async url => { const done = new Promise(r => { const h = m => { if (m.method === 'Page.loadEventFired') { hooks.splice(hooks.indexOf(h), 1); r(); } }; hooks.push(h); }); await S('Page.navigate', { url }); let t; await Promise.race([done, new Promise(r => t = setTimeout(r, 15000))]); clearTimeout(t); },
     shot: async (file, clip) => { await mkdir(dirname(resolve(file)), { recursive: true }); const { data } = await S('Page.captureScreenshot', { format: file.endsWith('.jpg') ? 'jpeg' : 'png', quality: file.endsWith('.jpg') ? 86 : undefined, clip: clip ? { x: clip[0], y: clip[1], width: clip[2], height: clip[3], scale: 1 } : undefined }); await writeFile(file, Buffer.from(data, 'base64')); },
     tap: async (x, y) => { const a = { x, y, button: 'left', clickCount: 1 }; await S('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y }); await S('Input.dispatchMouseEvent', { type: 'mousePressed', ...a }); await S('Input.dispatchMouseEvent', { type: 'mouseReleased', ...a }); },
@@ -88,7 +90,9 @@ export async function play(plan) {
       if (step.file) await b.js(await readFile(step.file, 'utf8'));
       if (step.js) { const v = await b.js(step.js); if (v !== undefined && v !== null) got.push(v); }
       if (step.click) { const p = await b.js(`(()=>{const e=${step.click.startsWith('text=') ? `[...document.querySelectorAll('button,a,[role=button],label,summary')].filter(e=>e.getClientRects().length).find(e=>(e.getAttribute('aria-label')||e.innerText).trim().startsWith(${JSON.stringify(step.click.slice(5))}))` : `document.querySelector(${JSON.stringify(step.click)})`};if(!e)return null;e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`); if (!p) throw new Error('Not on the page: ' + step.click); await b.tap(...p); }
+      if (step.files) await b.files(...step.files);
       if (step.tap) await b.tap(...step.tap);
+      if (step.focus) await b.js(`document.querySelector(${JSON.stringify(step.focus)}).focus()`);
       if (step.type) await b.type(step.type);
       if (step.key) await b.key(step.key);
       if (step.wait) await b.wait(step.wait);

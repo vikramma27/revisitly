@@ -6,6 +6,7 @@ function tone(at, f, long, loud) { for (const [k, v] of [[1, 1], [2.76, .22], [5
 const NOTES = [392, 440, 523.25, 587.33, 659.25, 783.99]; // a five-tone scale: any two of them sound well together
 const S = {
   fold(t) { for (let i = 0; i < 5; i++) hiss(t + i * .1 + Math.random() * .03, .09 + Math.random() * .05, 2600 + i * 500, 5200 + i * 300, .16 - i * .015, .8); },
+  crease(t) { hiss(t, .055 + Math.random() * .03, 3200 + Math.random() * 900, 5600, .17, .8); hiss(t + .012, .03, 1500, 900, .06, 1.4); },
   open(t) { for (let i = 0; i < 4; i++) hiss(t + .12 + i * .12, .12, 5200 - i * 600, 2400, .12, .8); },
   wings(t) { for (let i = 0; i < 6; i++) hiss(t + i * .13, .11, 420, 190, .34 * Math.exp(-i * .34), .9); },
   land(t) { hiss(t, .06, 900, 300, .12); },

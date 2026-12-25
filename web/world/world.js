@@ -9,7 +9,7 @@ const EYE = 3.4;
 /** Where the camera stands on each page. horizon: how far down the picture the horizon lies (0 top, 1 bottom). */
 export const PLACES = {
   dawn:    { eye: [0, 3.6, 5],     yaw: 0,    horizon: .66 },
-  today:   { eye: [0, 3.4, 0],     yaw: 0,    horizon: .40 },
+  today:   { eye: [0, 3.9, -1],    yaw: 0,    horizon: .335 },
   library: { eye: [4.5, 4.4, -2],  yaw: -.10, horizon: .25 },
   topic:   { eye: [-4, 5, -4],     yaw: .10,  horizon: .24 },
   item:    { eye: [-6, 6, -6],     yaw: .15,  horizon: .22 },
@@ -249,7 +249,7 @@ export class World {
   step(dt) {
     this.time += dt; for (const f of [...Object.values(this.cam), this.tiltX, this.tiltY, this.slide, this.hourNow]) f.step(dt);
     if (!this.skyFor || Math.abs(this.skyFor - this.hourNow.x) > .002) { this.skyFor = this.hourNow.x; this.light = skyAt(this.files.sky, this.hourNow.x); }
-    this.look(); this.spots(); this.flock.step(dt); for (const h of [...this.heroes]) this.heroStep(h, dt);
+    this.look(); this.spots(); this.flock.step(dt); for (const h of [...this.heroes]) this.heroStep(h, dt); this.actor?.(dt);
   }
   spots() {
     for (const b of this.flock.birds) if (b.spot) { const s = b.spot, k = s.px / this.h * Math.tan(this.fov / 2) * 2 * REACH; s.size = k * .62; s.p = this.at(s.x, s.y - s.px * .11, REACH); const a = s.turn, c = Math.cos(a), n = Math.sin(a), R = this.right, B = this.back; s.q = qBasis([0, 1, 2].map(i => R[i] * c + B[i] * n), this.up, [0, 1, 2].map(i => -R[i] * n + B[i] * c)); }

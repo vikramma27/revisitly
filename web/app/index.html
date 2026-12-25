@@ -5,7 +5,7 @@
 <title>Revisitly</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="description" content="Save what matters. It comes back just before you would forget it.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; connect-src 'self' https://www.googleapis.com; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; worker-src 'self' blob:; connect-src 'self' blob: https://www.googleapis.com https://www.youtube.com https://i.ytimg.com https://vimeo.com https://i.vimeocdn.com https://open.spotify.com https://*.spotifycdn.com https://i.scdn.co https://soundcloud.com https://*.sndcdn.com https://*.wikipedia.org https://*.wikimedia.org https://api.github.com https://opengraph.githubassets.com https://arxiv.org; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://open.spotify.com https://w.soundcloud.com; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#14333A">
 <link rel="manifest" href="app.webmanifest">
@@ -20,6 +20,7 @@
 <div id="stage" tabindex="-1"></div>
 <nav id="bar" aria-label="Main" hidden></nav>
 <div id="over"></div>
+<canvas id="front" aria-hidden="true"></canvas>
 <div id="say" role="status" aria-live="polite"></div>
 <noscript>Revisitly is an app that runs inside the page, so it needs JavaScript.</noscript>
 </body>

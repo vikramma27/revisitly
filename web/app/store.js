@@ -1,10 +1,12 @@
 // The library on this device: kept in the browser's own database, joined with what other tabs wrote.
 import { empty, merge, change, makeItem, makeTopic, tidy, read, topicsOf, newId } from '../core/library.js';
 
-const DB = 'revisitly', CHANNEL = 'revisitly';
-let db; const open = () => db ??= new Promise((ok, no) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('files'); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const DB = 'revisitly', CHANNEL = 'revisitly', STORES = ['kv', 'files', 'looks', 'copies', 'words'];
+let db; const open = () => db ??= new Promise((ok, no) => { const r = indexedDB.open(DB, 2); r.onupgradeneeded = () => { for (const n of STORES) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const run = async (store, mode, f) => { const d = await open(); return new Promise((ok, no) => { const t = d.transaction(store, mode), r = f(t.objectStore(store)); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); }); };
-export const files = { put: (id, blob) => run('files', 'readwrite', s => s.put(blob, id)), get: id => run('files', 'readonly', s => s.get(id)), drop: id => run('files', 'readwrite', s => s.delete(id)), ids: () => run('files', 'readonly', s => s.getAllKeys()) };
+const shelf = name => ({ put: (id, x) => run(name, 'readwrite', s => s.put(x, id)), get: id => run(name, 'readonly', s => s.get(id)), drop: id => run(name, 'readwrite', s => s.delete(id)), ids: () => run(name, 'readonly', s => s.getAllKeys()), all: async () => { const [k, v] = await Promise.all([run(name, 'readonly', s => s.getAllKeys()), run(name, 'readonly', s => s.getAll())]); return new Map(k.map((id, n) => [id, v[n]])); } });
+/** files: what was attached. looks: covers and facts. copies: pages kept as they were. words: everything that can be searched. */
+export const files = shelf('files'), looks = shelf('looks'), copies = shelf('copies'), words = shelf('words');
 
 const PREFS = { started: false, sky: 'clock', limit: 7, sound: true, still: false, name: '', email: '', synced: 0, last: '' };
 const heard = new Set(); let timer, tabs, broken = '';
@@ -36,6 +38,6 @@ export const store = {
   unanswer(id, now) { const i = this.lib.items[id]; if (i) this.set({ ...this.lib, items: { ...this.lib.items, [id]: { ...i, log: i.log.filter(e => e[0] !== now) } } }); },
   /** The topic goes; its things move to another one, or go with it. */
   dropTopic(id, moveTo) { const now = Date.now(), items = { ...this.lib.items }; for (const i of Object.values(items)) if (i.topic === id && !i.del) items[i.id] = change(i, moveTo ? { topic: moveTo } : { del: now }, now); const before = this.lib; this.set({ ...this.lib, items, topics: { ...this.lib.topics, [id]: change(this.lib.topics[id], { del: now }, now) } }); return () => { const l = store.lib, b = { ...l.items }; for (const i of Object.values(before.items)) if (i.topic === id && !i.del) b[i.id] = change(b[i.id], { topic: id, del: 0 }); store.set({ ...l, items: b, topics: { ...l.topics, [id]: change(l.topics[id], { del: 0 }) } }); }; },
-  async wipe() { this.lib = empty(); this.prefs = { ...PREFS }; const d = await open(); await new Promise(ok => { const t = d.transaction(['kv', 'files'], 'readwrite'); t.objectStore('kv').clear(); t.objectStore('files').clear(); t.oncomplete = ok; }); tabs?.postMessage(1); },
+  async wipe() { this.lib = empty(); this.prefs = { ...PREFS }; const d = await open(); await new Promise(ok => { const t = d.transaction(STORES, 'readwrite'); STORES.forEach(n => t.objectStore(n).clear()); t.oncomplete = ok; }); tabs?.postMessage(1); },
 };
 export { newId };
