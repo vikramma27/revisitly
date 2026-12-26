@@ -73,8 +73,9 @@ private val SKY = listOf("clock" to "Follows your clock", "system" to "Follows y
             Set("trash", "Recently deleted", if (gone > 0) count(gone, "thing") + ", kept for 30 days" else "Empty", 2) { nav.sheet("Recently deleted") { close -> Bin(nav, close) } } } }
         piece("about", 22.dp, 8.dp) { Section("About") }
         item("abouts") { Column { fun web(u: String) = nav.activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
-            Set("star", "What Revisitly is", "And the same library in a browser", 0) { web(HOME) }; Set("eye", "Privacy", "No server, no ads, no counting", 1) { web(HOME + "privacy.html") }
-            Set("close", "Remove everything", "From this phone" + if (sync.on) " and from your Drive" else "", 2, bad = true) { scope.launch { if (nav.choose("Remove everything?", listOf(Option("Yes, remove it all", 1, "trash", "This cannot be undone. Take everything with you first if you may want it.", bad = true))) == null) return@launch; if (sync.on && !sync.forget(nav.activity)) { nav.say("Google was not reached, so nothing was removed. Try again."); return@launch }; nav.store.wipe(); nav.app.mind.brain.drop(); nav.go("today") } } } }
+            Set("star", "What Revisitly is", "And the same library in a browser", 0) { web(HOME) }; Set("eye", "Privacy", "No ads, no tracking, and what you save stays yours", 1) { web(HOME + "privacy.html") }
+            Set("chart", "Count this phone", "So we know how many use Revisitly. Not who, and nothing you save.", 2, p.count) { val on = !p.count; nav.store.pref { copy(count = on) }; nav.say(if (on) "Thank you. This phone is counted." else "This phone is not counted.") }
+            Set("close", "Remove everything", "From this phone" + if (sync.on) " and from your Drive" else "", 3, bad = true) { scope.launch { if (nav.choose("Remove everything?", listOf(Option("Yes, remove it all", 1, "trash", "This cannot be undone. Take everything with you first if you may want it.", bad = true))) == null) return@launch; if (sync.on && !sync.forget(nav.activity)) { nav.say("Google was not reached, so nothing was removed. Try again."); return@launch }; nav.store.wipe(); nav.app.mind.brain.drop(); nav.go("today") } } } }
     }
 }
 /** The model somebody can fetch where the phone has none: not there, on its way, here and on, here and off. */

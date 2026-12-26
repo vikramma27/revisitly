@@ -34,6 +34,8 @@ class MainActivity : ComponentActivity() {
         setContentView(FrameLayout(this).apply { addView(view); addView(ComposeView(context).apply { setContent { Shell(nav) } }); addView(front) })
         lifecycleScope.launch { snapshotFlow { !onDark() }.collect { WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = it } }
         lifecycleScope.launch { snapshotFlow { app.night }.collect { WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !it } }
+        // Counted when the day, the settings or the sign-in changed, never while nobody looks.
+        lifecycleScope.launch { app.store.awaitReady(); snapshotFlow { listOf(app.minute, app.store.prefs.started, app.store.prefs.count, app.store.prefs.email.isEmpty()) }.collect { launch { app.count.look { nav.say("Revisitly counts how many devices use it. Not who you are, and nothing you save.", "Leave me out") { app.store.pref { copy(count = false) }; nav.say("This phone is not counted.") } } } } }
         world.setHour(app.hour, true); world.go("today", true); if (savedInstanceState == null) handle(intent); app.settle()
     }
     /** Dark signs in the system's bars on a bright picture, bright ones on a dark one. The system asks again whenever the window changes. */

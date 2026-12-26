@@ -29,6 +29,7 @@ data class Prefs(
     val name: String = "", val email: String = "", val synced: Long = 0, val lastTopic: String = "", val copies: Boolean = true,
     /** The phone's own AI may write suggestions. Only a person who says that they are 18 or older can switch it on. */ val helper: Boolean = false,
     /** Has folded a page with the finger: it need not be told any more. */ val flicked: Boolean = false,
+    /** This phone may be counted (Count.kt). */ val count: Boolean = true,
 )
 
 /** There is no room left on the phone. */
@@ -51,7 +52,7 @@ class Store(private val c: Context, val scope: CoroutineScope) {
     var onChange: () -> Unit = {}
 
     init {
-        prefs = Prefs(sp.getBoolean("started", false), sp.getString("sky", "clock")!!, sp.getInt("limit", 7), sp.getBoolean("sound", true), sp.getBoolean("still", false), sp.getInt("call", -1), sp.getString("name", "")!!, sp.getString("email", "")!!, sp.getLong("synced", 0), sp.getString("lastTopic", "")!!, sp.getBoolean("copies", true), sp.getBoolean("helper", false), sp.getBoolean("flicked", false))
+        prefs = Prefs(sp.getBoolean("started", false), sp.getString("sky", "clock")!!, sp.getInt("limit", 7), sp.getBoolean("sound", true), sp.getBoolean("still", false), sp.getInt("call", -1), sp.getString("name", "")!!, sp.getString("email", "")!!, sp.getLong("synced", 0), sp.getString("lastTopic", "")!!, sp.getBoolean("copies", true), sp.getBoolean("helper", false), sp.getBoolean("flicked", false), sp.getBoolean("count", true))
         scope.launch {
             val got = withContext(Dispatchers.IO) { runCatching { if (!main.exists() && !File(main.path + ".bak").exists()) Library() else readLibrary(Json.parseToJsonElement(AtomicFile(main).readFully().decodeToString())) }.getOrNull() }
             if (got == null) { withContext(Dispatchers.IO) { runCatching { main.copyTo(File(c.filesDir, "library-unreadable-${System.currentTimeMillis()}.json"), true) } }; trouble = "Your library file could not be read. It was put aside, not deleted." }
@@ -66,7 +67,7 @@ class Store(private val c: Context, val scope: CoroutineScope) {
         val kept = withContext(Dispatchers.IO + NonCancellable) { val f = AtomicFile(main); var o: FileOutputStream? = null; try { val b = l.write().toString().encodeToByteArray(); o = f.startWrite(); o.write(b); f.finishWrite(o); main.length() == b.size.toLong() } catch (e: Exception) { o?.let { f.failWrite(it) }; false } }
         if (kept) { broken = false; return@withLock }; dirty = true; broken = true; if (again?.isActive != true) again = scope.launch { while (dirty) { delay(20_000); flush() } }
     } }
-    fun pref(f: Prefs.() -> Prefs) { val p = prefs.f(); prefs = p; sp.edit { putBoolean("started", p.started); putString("sky", p.sky); putInt("limit", p.limit); putBoolean("sound", p.sound); putBoolean("still", p.still); putInt("call", p.call); putString("name", p.name); putString("email", p.email); putLong("synced", p.synced); putString("lastTopic", p.lastTopic); putBoolean("copies", p.copies); putBoolean("helper", p.helper); putBoolean("flicked", p.flicked) } }
+    fun pref(f: Prefs.() -> Prefs) { val p = prefs.f(); prefs = p; sp.edit { putBoolean("started", p.started); putString("sky", p.sky); putInt("limit", p.limit); putBoolean("sound", p.sound); putBoolean("still", p.still); putInt("call", p.call); putString("name", p.name); putString("email", p.email); putLong("synced", p.synced); putString("lastTopic", p.lastTopic); putBoolean("copies", p.copies); putBoolean("helper", p.helper); putBoolean("flicked", p.flicked); putBoolean("count", p.count) } }
 
     // ---------- what a person does
     fun item(id: String) = lib.items[id]?.takeIf { it.del == 0L }
@@ -85,7 +86,7 @@ class Store(private val c: Context, val scope: CoroutineScope) {
         set(Library(lib.topics + (id to t.change(now) { copy(del = now) }), lib.items.mapValues { (k, i) -> if (k in mine) i.change(now) { if (moveTo != null) copy(topic = moveTo) else copy(del = now) } else i }))
         return { val l = lib; set(Library(l.topics.mapValues { (k, x) -> if (k == id) x.change { copy(del = 0) } else x }, l.items.mapValues { (k, i) -> if (k in mine) i.change { copy(topic = id, del = 0) } else i })) }
     }
-    suspend fun wipe() { later?.cancel(); again?.cancel(); lib = Library(); dirty = false; one.withLock { withContext(Dispatchers.IO) { c.filesDir.listFiles()?.filter { it.name.startsWith("library") || it.name == "things" || it.name == "pages" || it.name == "looks" || it.name == "coming" }?.forEach { it.deleteRecursively() }; c.cacheDir.resolve("share").deleteRecursively() } }; broken = false; begun.clear(); sp.edit { clear() }; places.edit { clear() }; prefs = Prefs(); onChange() }
+    suspend fun wipe() { later?.cancel(); again?.cancel(); lib = Library(); dirty = false; one.withLock { withContext(Dispatchers.IO) { c.filesDir.listFiles()?.filter { it.name.startsWith("library") || it.name == "things" || it.name == "pages" || it.name == "looks" || it.name == "coming" }?.forEach { it.deleteRecursively() }; c.cacheDir.resolve("share").deleteRecursively() } }; broken = false; begun.clear(); val counted = prefs.count; sp.edit { clear(); putBoolean("count", counted) }; places.edit { clear() }; prefs = Prefs(count = counted); onChange() }
 
     // ---------- files and kept copies of pages: only on this phone
     private fun safe(id: String) = id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.take(80).ifEmpty { "x" }

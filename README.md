@@ -22,7 +22,7 @@ Links, videos, files and thoughts fold into paper birds. They fly off over the m
 - **Is yours**: everything stays on your device and leaves in one file that opens without this app.
 - **Travels with you, if you want**: sign in with Google and your phone and your browser share one library, through a hidden folder in your own Google Drive. Titles, notes and dates travel; the files themselves stay on the device you saved them with.
 
-It is free, has no advertising, no tracking and no server of its own. [Privacy](https://vikramma27.github.io/revisitly/privacy.html)
+It is free, has no advertising, no tracking and no server of its own. It counts how many devices use it, not whose they are, and that can be switched off. [Privacy](https://vikramma27.github.io/revisitly/privacy.html)
 
 ## How it is built
 
@@ -33,6 +33,7 @@ It is free, has no advertising, no tracking and no server of its own. [Privacy](
 | `android/` | The Android app in Kotlin and Compose. It draws the same world and follows the same rules. |
 | `tests/` | The rules as recorded answers that both versions must give, and a script that uses the web app as a person would. |
 | `promo/` | The videos for TikTok, Reels and Shorts, written in code like everything else: every picture is drawn and every sound calculated. What to write next to them: [promo/README.md](promo/README.md). |
+| `web/numbers.html` | How many devices use it. The app fetches tiny files from the release [`count`](https://github.com/vikramma27/revisitly/releases/tag/count), GitHub adds up how often, and a [scheduled job](.github/workflows/numbers.yml) writes the sums down four times a day. |
 | `tools/device/` | Uses the Android app on GitHub's emulator, photographs every screen, and measures memory and work. |
 
 **Light on the phone.** While you read, the world behind the paper is not drawn. When nobody touches the screen, the birds sit down, and after a minute nothing is drawn at all. Every build is measured.

@@ -30,6 +30,7 @@ class Revisitly : Application() {
     val reader by lazy { Reader() }
     val looks by lazy { Looks(this, store, reader) }
     val sync: Sync by lazy { Sync(this, store) }
+    val count by lazy { Count(this, store) }
     val files by lazy { loadWorld(this) }
 
     override fun onCreate() { super.onCreate(); Cover.ready(this) }

@@ -45,6 +45,7 @@ class Bench : ComponentActivity() {
                 "unfold" -> { world.unfold("b1", card) { k -> if (k == -1) moment(at) }; page.visibility = View.VISIBLE }
                 "roost", "stir" -> { world.patience = 0.0; world.frozen = false; while (!world.asleep) { delay(200); world.run(1.0, .05) }; if (what == "stir") { world.frozen = true; world.patience = 14.0; world.stir(); moment(at) } else moment(-1.0) }
                 "check" -> check()
+                "count" -> { app.count.name = "test"; startActivity(Intent(this@Bench, MainActivity::class.java)) }
                 "mind" -> { app.mind.pretend(); moment(-1.0) }
                 "many" -> startActivity(Intent(this@Bench, ShareActivity::class.java).setAction(Intent.ACTION_SEND_MULTIPLE).setType("*/*").putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(listOf("manual.pdf", "hills.jpg").map { android.net.Uri.fromFile(java.io.File(cacheDir, it)) })))
                 "pin" -> android.appwidget.AppWidgetManager.getInstance(this@Bench).requestPinAppWidget(android.content.ComponentName(this@Bench, Widget::class.java), null, null)

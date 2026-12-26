@@ -12,7 +12,7 @@ const shelf = name => ({ put: (id, x) => run(name, 'readwrite', put(x, id)), get
 /** files: what was attached. looks: covers and facts. copies: pages kept as they were. words: everything that can be searched. */
 export const files = shelf('files'), looks = shelf('looks'), copies = shelf('copies'), words = shelf('words'), kv = shelf('kv');
 
-const PREFS = { started: false, sky: 'clock', limit: 7, sound: true, still: false, name: '', email: '', synced: 0, last: '', flicked: false, call: -1, by: '', helper: false };
+const PREFS = { started: false, sky: 'clock', limit: 7, sound: true, still: false, name: '', email: '', synced: 0, last: '', flicked: false, call: -1, by: '', helper: false, /* a browser that asks not to be followed is not even counted */ count: !navigator.globalPrivacyControl };
 const heard = new Set(); let timer, tabs, broken = '', unsaved = false, writing = null, era = 0, stamp = 0, over = false;
 const FULL = 'Your newest changes are here as long as this page is open, but the browser has no room to keep them. Take everything with you as one archive, or make room.';
 const token = () => Math.random() + 1; const same = (a, b) => ['topics', 'items'].every(k => Object.keys(a[k]).every(id => JSON.stringify(a[k][id]) === JSON.stringify(b[k][id])));
@@ -58,6 +58,6 @@ export const store = {
   unanswer(id, now) { const i = this.lib.items[id]; if (i) this.set({ ...this.lib, items: { ...this.lib.items, [id]: { ...i, log: i.log.filter(e => e[0] !== now), undone: [...(i.undone ?? []), now].slice(-40) } } }); },
   /** The topic goes; its things move to another one, or go with it. */
   dropTopic(id, moveTo) { const now = Date.now(), items = { ...this.lib.items }; for (const i of Object.values(items)) if (i.topic === id && !i.del) items[i.id] = change(i, moveTo ? { topic: moveTo } : { del: now }, now); const before = this.lib; this.set({ ...this.lib, items, topics: { ...this.lib.topics, [id]: change(this.lib.topics[id], { del: now }, now) } }); return () => { const l = store.lib, b = { ...l.items }; for (const i of Object.values(before.items)) if (i.topic === id && !i.del) b[i.id] = change(b[i.id], { topic: id, del: 0 }); store.set({ ...l, items: b, topics: { ...l.topics, [id]: change(l.topics[id], { del: 0 }) } }); }; },
-  async wipe() { over = true; clearTimeout(timer); await writing; this.lib = empty(); this.prefs = { ...PREFS }; const d = await open(); await new Promise((ok, no) => { const t = d.transaction(STORES, 'readwrite'); STORES.forEach(n => t.objectStore(n).clear()); t.objectStore('kv').put(token(), 'era'); t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); }); tabs?.postMessage('wiped'); },
+  async wipe() { over = true; clearTimeout(timer); await writing; this.lib = empty(); const out = !this.prefs.count; this.prefs = { ...PREFS, count: !out && PREFS.count }; const d = await open(); await new Promise((ok, no) => { const t = d.transaction(STORES, 'readwrite'); STORES.forEach(n => t.objectStore(n).clear()); t.objectStore('kv').put(token(), 'era'); if (out) t.objectStore('kv').put({ ...PREFS, count: false }, 'prefs'); t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); }); tabs?.postMessage('wiped'); },
 };
 export { newId };

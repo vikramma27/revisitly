@@ -15,6 +15,7 @@ import { catchIt, catchFromAddress } from './catch.js';
 import { visiting } from './visit.js';
 import { reading } from './viewer.js';
 import { autoSync } from './sync.js';
+import { counting } from './count.js';
 import { plan as remindPlan } from './call.js';
 import { above, flag, seats } from './above.js';
 import * as layers from './layers.js';
@@ -80,7 +81,7 @@ async function begin() {
   setTimeout(() => clearOut().catch(() => {}), 9000);
   // A page that stays open over night shows the new day.
   let today1 = dayOf(Date.now(), new Date().getTimezoneOffset()), dawn; const watch = () => { clearTimeout(dawn); const d = dayOf(Date.now(), new Date().getTimezoneOffset()); if (d !== today1) { today1 = d; light(); badge(); again('day'); } if (document.visibilityState === 'visible') { const n = new Date(), to = new Date(n).setHours(n.getHours() < 4 ? 4 : 28, 0, 5, 0) - n; dawn = setTimeout(watch, Math.min(to, 36e5)); } }; document.addEventListener('visibilitychange', watch); addEventListener('focus', watch); watch();
-  let soon; store.on(() => { clearTimeout(soon); soon = setTimeout(remindPlan, 1500); }); remindPlan(); autoSync(); if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+  let soon; store.on(() => { clearTimeout(soon); soon = setTimeout(remindPlan, 1500); }); remindPlan(); autoSync(); counting(); if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   setTimeout(() => badge(), 1500); window.ready = true;
 }
 /** Stays there for as long as the newest changes are only in memory. */

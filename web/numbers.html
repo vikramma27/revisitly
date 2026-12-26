@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><title>Numbers: Revisitly</title><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex">
+<meta name="description" content="How many devices use Revisitly.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://raw.githubusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#FCFCFA">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="base.css"><link rel="stylesheet" href="land.css"><link rel="stylesheet" href="numbers.css">
+<script type="module" src="numbers.js"></script>
+</head>
+<body class="plain">
+<header class="top on-paper"><a class="name" href="./"><img src="icons/bird.svg" alt="" width="30" height="30">Revisitly</a><a class="go" href="app/">Open the app</a></header>
+<main id="numbers">
+<h1 class="cut">How many use Revisitly</h1>
+<p class="lead" id="when" role="status">Fetching the newest numbers …</p>
+<div id="all" hidden>
+<dl class="tiles" id="tiles"></dl>
+<section><h2 class="cut">Active each day</h2><div id="active"></div></section>
+<section><h2 class="cut">New each day</h2><div id="fresh"></div></section>
+<section><h2 class="cut">Sentences you can use</h2><p>They change with the numbers, and they are true as they stand.</p><ul id="lines"></ul></section>
+</div>
+<section><h2 class="cut">What is counted</h2>
+<ul class="facts">
+<li><b>Devices, not people.</b> Somebody who uses a phone and a browser counts twice.</li>
+<li><b>Mostly a little too low.</b> GitHub does the counting and leaves out some of what comes from the same internet address within a short time. People who switched the counting off are missing too.</li>
+<li><b>Only from version 2.1 on.</b> The first time a device is counted, it is called new, even if it had the app before.</li>
+<li><b>Downloads are files handed out,</b> not people. An update counts again. The 11 from before 26 December 2026 are left out, because they include our own tests.</li>
+<li><b>A day is a day in UTC.</b> The numbers are read four times a day, so the edge between two days is not sharp.</li>
+</ul></section>
+</main>
+</body>
+</html>

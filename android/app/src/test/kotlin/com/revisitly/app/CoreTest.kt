@@ -26,6 +26,11 @@ internal val JsonElement.strings get() = jsonArray.map { it.s }
 internal fun near(what: String, want: Double, got: Double, by: Double = 1e-9) = assertTrue("$what: $want, not $got", abs(want - got) <= by * max(1.0, abs(want)))
 
 class CoreTest {
+    /** Counted once for each day, week and month, and once as new; the same spans as in the browser. */
+    @Test fun counting() { val at = { s: String -> Instant.parse(s).toEpochMilli() }; fun due(kept: Map<String, String>, signed: Boolean, now: String) = com.revisitly.app.data.due(kept::get, signed, at(now)).map { it.first }
+        assertEquals(mapOf("day" to "2027-01-03", "week" to "2026-12-28", "month" to "2027-01"), com.revisitly.app.data.spans(at("2027-01-03T23:00:00Z")))
+        assertEquals(listOf("new", "signin", "day", "week", "month"), due(emptyMap(), true, "2026-12-29T10:00:00Z")); val kept = com.revisitly.app.data.spans(at("2026-12-29T00:00:00Z")) + ("new" to "yes")
+        assertEquals(emptyList<String>(), due(kept, false, "2026-12-29T23:59:00Z")); assertEquals(listOf("day"), due(kept, false, "2026-12-30T00:01:00Z")); assertEquals(listOf("signin"), due(kept, true, "2026-12-29T12:00:00Z")) }
     /** What a page has before its first line, "Article" and "Talk", does not belong to its text. A list further down does. */
     @Test fun menuWords() { val p = com.revisitly.app.data.Reader.read(org.jsoup.Jsoup.parse("<title>Papyrus</title><main><ul><li>Article</li><li>Talk</li></ul><p>${"Paper was made from reeds. ".repeat(20)}</p><ul><li>One sheet</li></ul></main>")); assertTrue(p.text, p.text.startsWith("Paper was made")); assertTrue(p.text, p.text.contains("- One sheet")) }
     private fun log(e: JsonElement) = e.jsonArray.map { Visit(it[0].l, it[1].i) }
