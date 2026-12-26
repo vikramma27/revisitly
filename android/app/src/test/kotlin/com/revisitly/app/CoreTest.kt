@@ -26,6 +26,8 @@ internal val JsonElement.strings get() = jsonArray.map { it.s }
 internal fun near(what: String, want: Double, got: Double, by: Double = 1e-9) = assertTrue("$what: $want, not $got", abs(want - got) <= by * max(1.0, abs(want)))
 
 class CoreTest {
+    /** What a page has before its first line, "Article" and "Talk", does not belong to its text. A list further down does. */
+    @Test fun menuWords() { val p = com.revisitly.app.data.Reader.read(org.jsoup.Jsoup.parse("<title>Papyrus</title><main><ul><li>Article</li><li>Talk</li></ul><p>${"Paper was made from reeds. ".repeat(20)}</p><ul><li>One sheet</li></ul></main>")); assertTrue(p.text, p.text.startsWith("Paper was made")); assertTrue(p.text, p.text.contains("- One sheet")) }
     private fun log(e: JsonElement) = e.jsonArray.map { Visit(it[0].l, it[1].i) }
     private fun lib(e: JsonElement) = readLibrary(e)!!
     private fun same(what: String, want: Library, got: Library) { assertEquals("$what: topics", want.topics.toSortedMap(), got.topics.toSortedMap()); assertEquals("$what: things", want.items.keys, got.items.keys); for ((id, i) in want.items) assertEquals("$what: $id", i, got.items[id]) }

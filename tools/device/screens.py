@@ -343,10 +343,13 @@ def kept():
             if any(int(sh(f'stat -c %s {HOME}files/pages/{i["id"]}.txt', ok=False) or 0) > 500 for i in json.loads(sh(f'cat {HOME}files/library.json'))['items'].values() if word in i.get('url', '') and re.fullmatch(r'[\w-]+', i['id'])): note(f'the page {word} was there after {time.time() - t:.0f} s'); return True
             time.sleep(2)
         return False
-    check('a page saved from the sheet is kept', copy('Origami', 120))
+    why = lambda: ' | '.join(x.split('Reader', 1)[1].lstrip(' :') for x in sh('logcat -d -s Reader', ok=False).splitlines() if 'Reader' in x and 'beginning' not in x)[-600:] or 'the app did not write it down'
+    copy('Origami', 25) or note('NOT LOOKED AT: Wikipedia did not send its page to this machine: ' + why())
+    # The page to count on is one of our own.
+    ours = 'https://vikramma27.github.io/revisitly/'; go('save', pause=4); tap('Start afresh', 3, need=False); time.sleep(1); typed(ours + 'privacy.html'); time.sleep(5); lower(); tap('Fold it and let it fly'); check('a page saved from the sheet is kept', copy('privacy.html', 90)) or note('why: ' + why())
     # Saved without a connection: the page is fetched by itself when there is one again.
-    sh('svc wifi disable; svc data disable', ok=False); time.sleep(4); check('the phone has no connection now', '1 received' not in sh('ping -c 1 -W 3 8.8.8.8', ok=False)); go('save', pause=4); tap('Start afresh', 3, need=False); time.sleep(1); typed('https://en.wikipedia.org/wiki/Papyrus'); time.sleep(3); lower(); shot('no-connection'); tap('Fold it and let it fly'); time.sleep(5); check('without a connection a link is kept all the same', any('Papyrus' in i.get('url', '') for i in json.loads(sh(f'cat {HOME}files/library.json'))['items'].values()) and not copy('Papyrus', 3))
-    sh('svc wifi enable; svc data enable', ok=False); check('its page comes by itself when the connection is back', copy('Papyrus', 200))
+    sh('svc wifi disable; svc data disable', ok=False); time.sleep(4); check('the phone has no connection now', '1 received' not in sh('ping -c 1 -W 3 8.8.8.8', ok=False)); go('save', pause=4); tap('Start afresh', 3, need=False); time.sleep(1); typed(ours + '?train'); time.sleep(3); lower(); shot('no-connection'); tap('Fold it and let it fly'); time.sleep(5); check('without a connection a link is kept all the same', any('?train' in i.get('url', '') for i in json.loads(sh(f'cat {HOME}files/library.json'))['items'].values()) and not copy('?train', 3))
+    sh('svc wifi enable; svc data enable', ok=False); check('its page comes by itself when the connection is back', copy('?train', 200)); note('what the app wrote down: ' + why())
     # Files are added to each other, and each can be taken out.
     for f in ('manual.pdf', 'hills.jpg'): adb('push', THINGS + f, '/sdcard/Download/' + f)
     z = zipfile.ZipFile(d + 'revisitly-old.zip', 'w'); old = [one('z0', 'note', 'The crane folds its neck last', 20), one('z1', 'file', 'Notes on bread', 21, file='notes.md'), one('z2', 'link', 'A page about small animals', 22, url='https://example.com/animals')]
@@ -583,7 +586,8 @@ def wide():
     turn(False); sh('wm density 320'); time.sleep(4); go('today', pause=5); shot('360-today'); climb_here('360-'); sh('settings put system font_scale 1.3'); time.sleep(4); go('today', pause=5); shot('360-large-today'); climb_here('360-large-'); sh('settings put system font_scale 1.0'); sh('wm density reset'); time.sleep(3); sh('wm size 1200x1920'); sh('wm density 240'); time.sleep(5); seed(files=True); start(8); look_around('tablet-'); turn(True); go('today', pause=5); shot('tablet-across-today'); go('item', 'i0'); shot('tablet-across-item'); go('visit', pause=5); shot('tablet-across-visit'); go('save', pause=4); shot('tablet-across-save'); turn(False)
     sh('wm size 720x1280'); sh('wm density 360'); sh('settings put system font_scale 1.3'); time.sleep(5); seed(files=True); start(8); look_around('small-'); sh('settings put system font_scale 1.0'); sh('wm size reset'); sh('wm density reset')
 
-boot(); adb('root', ok=False); time.sleep(4); adb('wait-for-device'); sh('settings put global auto_time 0'); sh('settings put secure show_ime_with_hard_keyboard 1'); sh("date $(date +%m%d)0940$(date +%Y).00", ok=False); adb('install', '-r', '-g' if PART != 'minute' else '-t', APK, t=300)
+# The clock shows 9:40 on every picture, and never a time that has passed: some places send along a proof with the hour on it, and a phone whose clock is behind that hour does not trust them.
+boot(); adb('root', ok=False); time.sleep(4); adb('wait-for-device'); sh('settings put global auto_time 0'); sh('settings put secure show_ime_with_hard_keyboard 1'); sh((lambda t: t + datetime.timedelta(days=t.timestamp() < time.time()))(datetime.datetime.now(datetime.timezone.utc).replace(hour=9, minute=40, second=0, microsecond=0)).strftime('date %m%d%H%M%Y.%S'), ok=False); adb('install', '-r', '-g' if PART != 'minute' else '-t', APK, t=300)
 try: dict(minute=minute, rooms=rooms, things=things, hands=hands, kept=kept, daily=daily, wide=wide, land=land, mind=mind, probe=probe, brain=lambda: mind(True), call=lambda: call(*PART.split('-')[1:]))[PART.split('-')[0]]()
 except Exception as e:
     import traceback; traceback.print_exc()

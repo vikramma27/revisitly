@@ -42,7 +42,7 @@ class Reader {
                 when (c.responseCode) {
                     in 300..399 -> { val to = URL(at, c.getHeaderField("Location") ?: return null); at = if (to.protocol == "http") URL("https" + to.toString().drop(4)) else to }
                     200 -> { val o = java.io.ByteArrayOutputStream(); val b = ByteArray(1 shl 15); c.inputStream.use { while (true) { val n = it.read(b); if (n < 0) break; o.write(b, 0, n); if (o.size() > most) return null } }; return Got(o.toByteArray(), (c.contentType ?: "text/html").lowercase(Locale.ROOT)) }
-                    else -> return null
+                    else -> { tell("${c.responseCode} from ${at.host}, try again after ${c.getHeaderField("Retry-After")}"); return null }
                 }
             } finally { c.disconnect() }
         }
@@ -50,6 +50,8 @@ class Reader {
     }
 
     companion object {
+        /** Why a page did not come. Written down only for the tests, never in the app that is given away. */
+        fun tell(why: String) { if (com.revisitly.app.BuildConfig.APPLICATION_ID.endsWith(".bench")) android.util.Log.i("Reader", why) }
         /** A kept copy as blocks, the way documents are shown. */
         fun blocks(text: String): List<Block> = text.lines().mapNotNull { l -> if (l.isBlank()) null else if (l.startsWith("# ")) Block("h2", l.drop(2)) else if (l.startsWith("- ")) Block("li", l.drop(2)) else if (l.startsWith("> ")) Block("quote", l.drop(2)) else if (l.startsWith("` ")) Block("code", l.drop(2)) else Block("p", l) }
         private const val CLUTTER = "script,style,noscript,template,svg,iframe,form,button,input,select,nav,footer,aside,dialog,[hidden],[aria-hidden=true],[role=navigation],[role=complementary],[role=dialog],[class*=cookie],[class*=newsletter],[class*=related],[class*=share],[class*=comment],[class*=promo],[id*=comment],[class*=sidebar],[class*=breadcrumb]"
@@ -59,8 +61,10 @@ class Reader {
             val about = d.meta("og:description", "description", "twitter:description"); val by = d.meta("author", "article:author").takeIf { !it.startsWith("http") && it.length < 80 } ?: house; val picture = listOf(d.meta("og:image", "og:image:url", "twitter:image"), d.selectFirst("link[rel=image_src]")?.attr("href").orEmpty()).filter { it.isNotEmpty() }.map { runCatching { URL(URL(d.baseUri()), it).toString() }.getOrDefault(it) }; d.select(CLUTTER).remove()
             val best = d.select("article,[role=main],main,[itemprop=articleBody]").maxByOrNull { words(it) }?.takeIf { words(it) > 400 } ?: run {
                 val score = HashMap<Element, Int>(); for (p in d.select("p")) { val n = p.text().length; if (n < 50) continue; p.parent()?.let { score[it] = (score[it] ?: 0) + n; it.parent()?.let { g -> score[g] = (score[g] ?: 0) + n / 2 } } }; score.maxByOrNull { it.value }?.key }
-            val out = StringBuilder(); if (best != null) walk(best, out); val text = out.toString().trim(); return Page(title, about, if (text.length < 300) "" else text.take(400_000), by, picture)
+            val out = StringBuilder(); if (best != null) walk(best, out); val text = body(out.toString().trim()); return Page(title, about, if (text.length < 300) "" else text.take(400_000), by, picture)
         }
+        /** Without the few words of a menu that some places put before their first line, such as "Article" and "Talk". */
+        private fun body(s: String): String { val l = s.lines(); val n = l.indexOfFirst { !it.startsWith("- ") || it.length > 32 }; return if (n in 1..8) l.drop(n).joinToString("\n") else s }
         private fun words(e: Element) = e.select("p").sumOf { it.text().length }
         /** One block a line: "# " a heading, "- " a point of a list, "> " a quotation, "` " code, otherwise a paragraph. */
         private fun walk(e: Element, out: StringBuilder) {

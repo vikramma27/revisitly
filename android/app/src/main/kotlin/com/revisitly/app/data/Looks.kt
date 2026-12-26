@@ -112,7 +112,7 @@ class Looks(private val c: Context, private val store: Store, private val reader
     /** [brief]: while somebody still writes, the beginning of a file is enough. */
     suspend fun find(i: Item, file: File, brief: Boolean = false): Found = withContext(Dispatchers.IO) {
         try { when (i.kind) { "file" -> if (!file.exists()) Found(Known(away = true), null) else ofFile(i, file, brief); "link" -> ofLink(i); else -> Found(Known(), null) } }
-        catch (e: CancellationException) { throw e } catch (e: Throwable) { Found(Known(again = if (i.kind == "link" || noRoom(e)) System.currentTimeMillis() + Schedule.DAY else 0), null) }
+        catch (e: CancellationException) { throw e } catch (e: Throwable) { if (i.kind == "link") Reader.tell("$e"); Found(Known(again = if (i.kind == "link" || noRoom(e)) System.currentTimeMillis() + Schedule.DAY else 0), null) }
     }
     /** So many letters of one file are searched: about 700 closely written pages. */
     private val most = 2_000_000
