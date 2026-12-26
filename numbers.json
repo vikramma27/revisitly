@@ -1,7 +1,7 @@
 {
  "since": "2026-12-26",
  "total": {
-  "apk": 0,
+  "apk": 2,
   "android": {
    "new": 0,
    "signin": 0,
@@ -29,7 +29,8 @@
   "count/web-new.json": 0,
   "count/web-signin.json": 0,
   "count/web-week.json": 0,
-  "v2.0.0-beta.1/revisitly.apk": 6
+  "v2.0.0-beta.1/revisitly.apk": 6,
+  "v2.1.0/revisitly.apk": 2
  },
  "days": {
   "2026-12-26": {
@@ -50,5 +51,5 @@
    }
   }
  },
- "read": "2026-12-26T08:35:15.872Z"
+ "read": "2026-12-26T17:20:53.291Z"
 }
