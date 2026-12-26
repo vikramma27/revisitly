@@ -3,11 +3,11 @@
  "total": {
   "apk": 2,
   "android": {
-   "new": 0,
-   "signin": 0,
-   "day": 0,
-   "week": 0,
-   "month": 0
+   "new": 1,
+   "signin": 1,
+   "day": 1,
+   "week": 1,
+   "month": 1
   },
   "web": {
    "new": 0,
@@ -19,11 +19,11 @@
  },
  "last": {
   "v2.0.0/revisitly.apk": 5,
-  "count/android-day.json": 0,
-  "count/android-month.json": 0,
-  "count/android-new.json": 0,
-  "count/android-signin.json": 0,
-  "count/android-week.json": 0,
+  "count/android-day.json": 1,
+  "count/android-month.json": 1,
+  "count/android-new.json": 1,
+  "count/android-signin.json": 1,
+  "count/android-week.json": 1,
   "count/web-day.json": 0,
   "count/web-month.json": 0,
   "count/web-new.json": 0,
@@ -51,5 +51,5 @@
    }
   }
  },
- "read": "2026-12-26T17:20:53.291Z"
+ "read": "2026-12-26T21:27:31.308Z"
 }
