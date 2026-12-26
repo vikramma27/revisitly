@@ -1,0 +1,26 @@
+# Four times a day: how often was the app downloaded, and how many devices were counted? The sums go to the branch "numbers"; https://vikramma27.github.io/revisitly/numbers.html shows them.
+name: Numbers
+on:
+  schedule: [{ cron: "4 0,6,12,18 * * *" }]
+  workflow_dispatch:
+permissions: { contents: write, actions: write }
+concurrency: { group: numbers, cancel-in-progress: false }
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Read and write down
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # A missing branch and a failed connection are two things: only the first may begin at zero.
+          if [ -n "$(git ls-remote origin refs/heads/numbers)" ]; then git fetch -q --depth 1 origin numbers; git worktree add -q -B numbers ../numbers origin/numbers; test -s ../numbers/numbers.json; else git worktree add -q --orphan -b numbers ../numbers; fi
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" > ../releases.json
+          node tools/numbers.mjs ../numbers/numbers.json < ../releases.json
+          cd ../numbers; git add numbers.json; git commit -qm "Numbers of $(date -u +'%Y-%m-%d %H:%M')"; git push -q origin HEAD:refs/heads/numbers
+      - name: Stay awake
+        if: always()
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/numbers.yml/enable" # GitHub puts schedules to sleep after 60 quiet days
