@@ -55,7 +55,7 @@ fun Nav.calls(held: Boolean = false) { val nav = this; sheet("Daily reminders") 
         Column(Modifier.wide()) {
             Set("sun", "Another hour at weekends", if (p.weekend >= 0) "At ${clock(p.weekend)}" else "Saturday and Sunday", 0, p.weekend >= 0) { val on = p.weekend < 0; keep { if (on) copy(weekend = minOf(call + 120, 1380).coerceAtLeast(600), days = days or 96) else copy(weekend = -1) }; ends = on }
             Set("note", "On quiet days too", "One thing you saved, when nothing came back", 1, p.quiet) { keep { copy(quiet = !quiet) } }
-            Set("star", "Once more in the evening", "Only if something is still waiting", 2, p.again) { keep { copy(again = !again) } }
+            Set("today", "Once more in the evening", "Only if something is still waiting", 2, p.again) { keep { copy(again = !again) } }
             if (!exact) Set("clock", "To the minute", "Now it comes within ten minutes, or within the hour while the phone sleeps", 3) { phone(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, own = true) }
             Set("sound", "Sound and look", "In the settings of the phone", 4) { phone(Settings.ACTION_APP_NOTIFICATION_SETTINGS) }
         }

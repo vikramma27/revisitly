@@ -212,10 +212,7 @@ def rooms():
     if not APP.endswith('.bench'): return # what follows needs the photographer's screen, which a release does not have
     # The phone's own AI: this emulator has none, so the photographer says that it is there.
     sky('day'); sh(f'am start -n {APP}/com.revisitly.app.Bench --es do mind'); time.sleep(4); go('you', pause=5); scroll()
-    for _ in range(4):
-        if find("Ask the phone's own AI"): break
-        scroll()
-    shot('mind-off')
+    down_to("Ask the phone's own AI"); shot('mind-off')
     if tap("Ask the phone's own AI", 6): time.sleep(1.5); shot('mind-asks'); tap('I am 18 or older'); time.sleep(1.5); shot('mind-on'); on = 'name="helper" value="true"' in sh(f'cat {HOME}shared_prefs/revisitly.xml'); note(f'the AI is switched on after the question: {on}'); on or wrong.append('The switch for the AI was not kept.')
 def things():
     seed(files=True); start(6); go('library', pause=9); shot('files-library'); scroll(); shot('files-library-down'); go('topic', 't0', 6); shot('files-topic')
@@ -513,6 +510,18 @@ def calls():
     # An app that is updated still knows; a phone that forbids it is told apart from one that is switched off.
     begin(19); sh(f'am broadcast -a android.intent.action.MY_PACKAGE_REPLACED -n {APP}/com.revisitly.app.Reminder', ok=False); time.sleep(3); check('after an update the phone still knows', alarm('updated')); sh(f'pm revoke {APP} android.permission.POST_NOTIFICATIONS', ok=False); time.sleep(2); start(5); go('you', pause=4); down_to('Daily reminders', 4); check('the page says that the phone does not allow them', find('The phone does not allow them yet') is not None); shot('blocked'); tap('Daily reminders'); time.sleep(2); check('and offers the way there', find('Allow it') is not None); shot('blocked-sheet'); sh(f'pm grant {APP} android.permission.POST_NOTIFICATIONS', ok=False); time.sleep(1)
     begin(20); start(4); go('you', pause=4); down_to('Daily reminders', 4); tap('Daily reminders'); time.sleep(2); down_to('No reminders', 6); tap('No reminders'); time.sleep(2); check('switched off, no alarm is left', 'name="call" value="-1"' in prefs_now() and not alarm('off')); memory('after the calls')
+    # A phone that does not allow alarms to the minute: ten minutes later at most, as the page says.
+    sh(f'appops set {APP} SCHEDULE_EXACT_ALARM deny', ok=False); time.sleep(2); begin(21); at(21, 8, 11); comes('without alarms to the minute it comes too', 'came back', 90)
+    # Locked, and private things are hidden there: how many, but not what.
+    sh('settings put secure lock_screen_show_notifications 1'); sh('settings put secure lock_screen_allow_private_notifications 0'); sh('locksettings set-pin 1234', ok=False); sh('input keyevent SLEEP'); time.sleep(3); sh('input keyevent WAKEUP'); time.sleep(4); shot('locked'); says = ' | '.join((x.get('text') or '') + (x.get('content-desc') or '') for x in tree()); check('locked it says how many', 'came back' in says); check('but not what', 'damp corner' not in says); sh('locksettings clear --old 1234', ok=False); sh('wm dismiss-keyguard', ok=False); time.sleep(2)
+    # Really switched off and on again, and the app is not opened: the phone has to know the hour again.
+    begin(22); before = sh('cat /proc/sys/kernel/random/boot_id'); adb('reboot', ok=False); time.sleep(25); end = time.time() + 400
+    while time.time() < end:
+        try:
+            if sh('getprop sys.boot_completed', ok=False, t=10) == '1' and sh('cat /proc/sys/kernel/random/boot_id', ok=False, t=10) not in ('', before): break
+        except Exception: pass
+        time.sleep(4)
+    check('the phone has really started again', sh('cat /proc/sys/kernel/random/boot_id', ok=False) != before); adb('root', ok=False); time.sleep(4); adb('wait-for-device'); time.sleep(40); sh('settings put global auto_time 0'); check('after a real restart the phone knows the hour without the app being opened', alarm('restarted')); sh('input keyevent WAKEUP'); sh('wm dismiss-keyguard', ok=False); at(23, 8, 11); comes('and it calls the next morning', 'came back', 90); shade('restarted')
 def aloud():
     """Read aloud, stopped at once, then read to the end. The last chapter is spoken in a few seconds: whoever takes a picture first finds nothing left to stop."""
     voice = sh('cmd package query-services --brief -a android.intent.action.TTS_SERVICE', ok=False); voice = next((l.strip() for l in voice.splitlines() if '/' in l), ''); said = lambda: int(sh('logcat -d | grep -c "Synthesis request"', ok=False) or 0); held = lambda: 'ConnectionRecord' in sh('dumpsys activity services ' + voice.split('/')[0], ok=False) # Android itself holds it for the app, so the app's name stands nowhere
