@@ -36,6 +36,8 @@ class Revisitly : Application() {
     override fun onCreate() { super.onCreate(); Cover.ready(this) }
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) looks.trim() }
 
+    /** Somebody looks at the app right now. */
+    var seen by mutableStateOf(false)
     // ---------- the time and its light
     /** Another number every ten minutes while somebody looks, and when the clock or the time zone was changed: what depends on the clock is asked again then. A new day begins at four. */
     var minute by mutableLongStateOf(now()); private set
@@ -64,5 +66,5 @@ class Revisitly : Application() {
     val veil get() = air.veil
 
     /** Once after the start, when the first picture stands: what can wait. */
-    fun settle() { scope.launch { store.awaitReady(); launch(Dispatchers.IO) { sound.load() }; store.sweep(); sync.look(); if (sync.on) sync.soon(); mind.brain.goOn(); Reminder.set(this@Revisitly, store.prefs.call); store.lib.shown.filter { it.kind == "link" }.take(60).forEach { looks.ask(it.id) } } }
+    fun settle() { scope.launch { store.awaitReady(); launch(Dispatchers.IO) { sound.load() }; store.sweep(); sync.look(); if (sync.on) sync.soon(); mind.brain.goOn(); Reminder.opened(this@Revisitly); Reminder.wake(this@Revisitly, here = true); store.lib.shown.filter { it.kind == "link" }.take(60).forEach { looks.ask(it.id) } } }
 }

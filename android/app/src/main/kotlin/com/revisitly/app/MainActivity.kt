@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { snapshotFlow { app.night }.collect { WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !it } }
         // Counted when the day, the settings or the sign-in changed, never while nobody looks.
         lifecycleScope.launch { app.store.awaitReady(); snapshotFlow { listOf(app.minute, app.store.prefs.started, app.store.prefs.count, app.store.prefs.email.isEmpty()) }.collect { launch { app.count.look { nav.say("Revisitly counts how many devices use it. Not who you are, and nothing you save.", "Leave me out") { app.store.pref { copy(count = false) }; nav.say("This phone is not counted.") } } } } }
+        if (savedInstanceState == null) lifecycleScope.launch { app.store.awaitReady(); if (!app.store.prefs.started) return@launch; delay(9_000); if (app.seen && nav.free) nav.aboutCalls() }
         world.setHour(app.hour, true); world.go("today", true); if (savedInstanceState == null) handle(intent); app.settle()
     }
     /** Dark signs in the system's bars on a bright picture, bright ones on a dark one. The system asks again whenever the window changes. */
@@ -44,12 +45,12 @@ class MainActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); window.decorView.post { bars() } }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
     /** From the reminder, the widget and the shortcuts. */
-    private fun handle(i: Intent) { val to = i.getStringExtra("go") ?: return; i.removeExtra("go"); lifecycleScope.launch { app.store.awaitReady(); if (!app.store.prefs.started) return@launch; when (to) { "visit" -> { nav.go("today"); nav.visit(app.store.lib.today(System.currentTimeMillis(), Store.zone, app.store.prefs.limit).items.map { it.id }) }; "save" -> nav.save(); "item" -> { val id = i.getStringExtra("id").orEmpty(); if (app.store.item(id) != null) nav.go("item", id) }; "read" -> app.store.item(i.getStringExtra("id").orEmpty())?.let { nav.open(it) }; "topic" -> nav.go("topic", i.getStringExtra("id").orEmpty()); in setOf("today", "library", "search", "you") -> nav.go(to) } } }
-    override fun onStart() { super.onStart(); app.tick(); world.patience = if (app.saving) 2.0 else 14.0; run(); ContextCompat.registerReceiver(this, set, IntentFilter(Intent.ACTION_TIME_CHANGED).apply { addAction(Intent.ACTION_TIMEZONE_CHANGED) }, ContextCompat.RECEIVER_NOT_EXPORTED) }
+    private fun handle(i: Intent) { val to = i.getStringExtra("go") ?: return; i.removeExtra("go"); lifecycleScope.launch { app.store.awaitReady(); if (!app.store.prefs.started) return@launch; when (to) { "visit" -> { nav.go("today"); nav.visit(app.store.lib.today(System.currentTimeMillis(), Store.zone, app.store.prefs.limit).items.map { it.id }) }; "one" -> { nav.go("today"); app.store.item(i.getStringExtra("id").orEmpty())?.let { nav.visit(listOf(it.id), true) } }; "save" -> nav.save(); "item" -> { val id = i.getStringExtra("id").orEmpty(); if (app.store.item(id) != null) nav.go("item", id) }; "read" -> app.store.item(i.getStringExtra("id").orEmpty())?.let { nav.open(it) }; "topic" -> nav.go("topic", i.getStringExtra("id").orEmpty()); in setOf("today", "library", "search", "you") -> nav.go(to) } } }
+    override fun onStart() { super.onStart(); app.seen = true; Reminder.answered(this); app.tick(); world.patience = if (app.saving) 2.0 else 14.0; run(); ContextCompat.registerReceiver(this, set, IntentFilter(Intent.ACTION_TIME_CHANGED).apply { addAction(Intent.ACTION_TIMEZONE_CHANGED) }, ContextCompat.RECEIVER_NOT_EXPORTED) }
     private fun run() { clock?.cancel(); clock = lifecycleScope.launch { while (true) { delay(600_000 - System.currentTimeMillis() % 600_000 + 50); app.tick() } } }
     /** Somebody has set the clock, or has travelled. */
     private val set = object : BroadcastReceiver() { override fun onReceive(c: Context, i: Intent) { app.tick(); run() } }
-    override fun onStop() { clock?.cancel(); unregisterReceiver(set); app.scope.launch { app.store.flush() }; super.onStop() }
+    override fun onStop() { app.seen = false; clock?.cancel(); unregisterReceiver(set); app.scope.launch { app.store.flush() }; super.onStop() }
     override fun onResume() { super.onResume(); view.onResume() }
     override fun onPause() { view.onPause(); super.onPause() }
     override fun onDestroy() { if (app.looks.onLook != null) app.looks.onLook = null; super.onDestroy() }

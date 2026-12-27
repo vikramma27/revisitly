@@ -135,6 +135,7 @@ def seed(files=False, lib=None, **prefs):
     json.dump(lib or library(files), open(d + 'library.json', 'w')); p = dict(dict(started=True, sound=False, sky='day'), **prefs)
     open(d + 'revisitly.xml', 'w').write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>" + ''.join(f'<boolean name="{k}" value="{str(v).lower()}"/>' if isinstance(v, bool) else f'<int name="{k}" value="{v}"/>' if isinstance(v, int) else f'<string name="{k}">{v}</string>' for k, v in p.items()) + '</map>')
     adb('push', d + 'library.json', HOME + 'files/library.json'); adb('push', d + 'revisitly.xml', HOME + 'shared_prefs/revisitly.xml')
+    if PART != 'calls': open(d + 'calls.xml', 'w').write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>" + ''.join(f'<boolean name="{k}" value="true"/>' for k in ('saidNone', 'saidDaily', 'saidBlocked')) + '</map>'); adb('push', d + 'calls.xml', HOME + 'shared_prefs/calls.xml')
     if files:
         for k, (f, _, _) in enumerate(FILES): adb('push', THINGS + f, f'{HOME}files/things/f{k}')
     sh(f'chown -R {owner} {HOME}files {HOME}shared_prefs; restorecon -R {HOME}')
@@ -444,7 +445,7 @@ def daily():
         while time.time() < end and 'name="month"' not in told(): time.sleep(2)
         check('switched on again, it is counted once for each span of time, and not as signed in', all(f'name="{k}"' in told() for k in ('new', 'day', 'week', 'month')) and 'signin' not in told())
     # The call: once a day, only when something came back, also after the phone was started anew.
-    check('as long as nobody asked for it, no call is due', not alarm('before')); go('you', pause=4); down_to('When it calls', 3); tap('When it calls'); time.sleep(1.6); shot('call-hour'); tap('Call at 8:00'); time.sleep(1.5); tap('Allow', 2, need=False); check('the hour of the call is kept', 'name="call" value="480"' in prefs_now()); check('the phone knows when to call', alarm('set')); sh('am force-stop ' + APP); time.sleep(2); check('(an app that was stopped by force is not called)', not alarm('stopped')); sh(f'am broadcast -a android.intent.action.BOOT_COMPLETED -n {APP}/com.revisitly.app.Reminder --include-stopped-packages', ok=False); time.sleep(5); check('after a new start of the phone it knows again', alarm('again'))
+    check('as long as nobody asked for it, no call is due', not alarm('before')); go('you', pause=4); down_to('Daily reminders', 3); tap('Daily reminders'); time.sleep(1.6); shot('call-hour'); tap('Remind me at 8:00'); time.sleep(1.5); tap('Allow', 2, need=False); check('the hour of the call is kept', 'name="call" value="480"' in prefs_now()); check('the phone knows when to call', alarm('set')); sh('am force-stop ' + APP); time.sleep(2); check('(an app that was stopped by force is not called)', not alarm('stopped')); sh(f'am broadcast -a android.intent.action.BOOT_COMPLETED -n {APP}/com.revisitly.app.Reminder --include-stopped-packages', ok=False); time.sleep(5); check('after a new start of the phone it knows again', alarm('again'))
     sh('input keyevent HOME'); t = datetime.datetime.fromtimestamp(int(sh('date +%s')), datetime.timezone.utc) + datetime.timedelta(days=1); sh('date ' + t.strftime('%m%d0905%Y.00'), ok=False); told = ''
     for _ in range(30):
         time.sleep(4); told = sh(f'dumpsys notification --noredact | grep -A40 "pkg={APP}" | grep -m1 android.title', ok=False)
@@ -475,6 +476,43 @@ def daily():
     # The phone's own backup: what a new phone gets.
     time.sleep(3); sh('input keyevent HOME'); time.sleep(3); sh('bmgr enable true', ok=False); sh('bmgr transport com.android.localtransport/.LocalTransport', ok=False); told = sh('bmgr backupnow ' + APP, ok=False, t=180); n = len(lib_now()['items']); sh('pm clear ' + APP); time.sleep(2); again = sh('bmgr restore 1 ' + APP, ok=False, t=180); time.sleep(3); got = sh(f'cat {HOME}files/library.json', ok=False); m = len(json.loads(got)['items']) if got.startswith('{') else 0; note('backup: ' + told.replace('\n', ' ')[-160:] + ' | ' + again.replace('\n', ' ')[-160:]); check(f'after a restore {m} of {n} things are here', m == n); start(7); shot('restored')
 
+def calls():
+    """The daily reminders, with every special case: asked for, blocked, late, twice, asleep, off, at weekends, on quiet days, already done, in another zone. The clock of the phone is moved for it."""
+    sh('settings put global auto_time 0; settings put global auto_time_zone 0'); now = lambda: datetime.datetime.strptime(sh('date +"%Y-%m-%d %H:%M:%S"').strip(), '%Y-%m-%d %H:%M:%S'); mon = now().date() + datetime.timedelta(days=(7 - now().weekday()) % 7 or 7); drawer = lambda: sh(f'dumpsys notification --noredact | grep -A60 "pkg={APP} " | grep -m1 -E "android.title="', ok=False).strip()
+    def at(day, h, m, s=0): t = datetime.datetime.combine(mon + datetime.timedelta(days=day), datetime.time(h, m, s)); sh('date ' + t.strftime('%m%d%H%M%Y.%S'), ok=False); time.sleep(1.5)
+    def comes(what, words, most=75):
+        end = time.time() + most; got = ''
+        while time.time() < end and words not in got: time.sleep(2); got = drawer()
+        return check(f'{what} ({got or "nothing"})', words in got)
+    def silent(what, secs=14): time.sleep(secs); got = drawer(); return check(f'{what} ({got or "nothing"})', not got)
+    def begin(day, lib=None, quiet=True, hour=6, **p):
+        """The phone at six in the morning of that day, with these settings, and the app left again."""
+        sh('am force-stop ' + APP); at(day, hour, 0); sh(f'rm -f {HOME}shared_prefs/calls.xml'); seed(lib=lib, quiet=quiet, **{**dict(call=480), **p}); start(5); sh('input keyevent HOME'); time.sleep(1.5)
+    def still(n=3): t = int(sh('date +%s')) * 1000; l = library(False); keep_ = dict(id='q', at=t - 40 * D, topic='t0', kind='note', title='A quiet thing about herons', url='', note='', tags=[], log=[[t - 30 * D, 3]], returnAt=t + 200 * D, t={}); l['items'] = {f'q{k}': dict(keep_, id=f'q{k}') for k in range(n)}; return l
+    shade = lambda name: (sh('cmd statusbar expand-notifications'), time.sleep(3), shot(name))
+    # Somebody who was never asked is asked once, and sees whether it works.
+    at(0, 6, 0); sh(f'rm -f {HOME}shared_prefs/calls.xml'); seed(); start(9); check('it offers to remind, once', answer('Shall Revisitly remind you once a day?', 'Choose a time', 'offer', 25)); time.sleep(2); shot('sheet-first'); tap('Remind me at 8:00'); tap('Allow', 8, need=False); time.sleep(2); check('the hour is kept, every day, and quiet days too', all(x in prefs_now() for x in ('name="call" value="480"', 'name="days" value="127"', 'name="quiet" value="true"'))); check('the phone knows when to call', alarm('set')); shot('sheet-on')
+    down_to('Another hour at weekends', 5); tap('Another hour at weekends'); time.sleep(1.2); check('weekends have an hour of their own', 'name="weekend" value="600"' in prefs_now()); tap('Another hour at weekends'); tap('Once more in the evening'); time.sleep(1); shot('sheet-more'); check('the evening is switched on', 'name="again" value="true"' in prefs_now()); down_to('Show me one now', 5); tap('Show me one now'); comes('one can be shown at once', 'came back', 20); shade('shown-now'); sh('cmd statusbar collapse'); sh('input keyevent BACK'); time.sleep(1.5)
+    # The alarm itself, with nothing else to wake the app; to the minute where that is allowed.
+    sh(f'appops set {APP} SCHEDULE_EXACT_ALARM allow', ok=False); time.sleep(2); begin(1); at(1, 7, 59, 30); check('nothing comes before the hour', not drawer()); comes('at eight it calls by itself', 'came back', 90); note(f'it came by {now().time()}'); shade('morning')
+    if tap('In an hour', 6): time.sleep(2); sh('cmd statusbar collapse'); silent('put off for an hour it is gone', 4); at(1, 9, 3); comes('and comes again an hour later', 'came back')
+    at(1, 9, 20); sh('cmd alarm set-timezone Asia/Kolkata', ok=False); time.sleep(3); start(5); sh('input keyevent HOME'); silent('whoever opens the app has seen it, and in another time zone it does not call twice'); sh('cmd alarm set-timezone GMT', ok=False)
+    # The evening, a weekend off, a weekend with its own hour.
+    begin(2, again=True); at(2, 8, 1); comes('in the morning', 'came back'); at(2, 19, 31); comes('in the evening, because it still waits', 'still waiting'); shade('evening'); sh('cmd statusbar collapse')
+    begin(5, days=31); at(5, 8, 5); silent('Saturday is free'); at(7, 8, 5); comes('Monday calls again', 'came back')
+    begin(12, weekend=600); at(12, 8, 30); silent('at weekends not at eight'); at(12, 10, 1); comes('but at ten', 'came back')
+    # The phone was off at the hour. It says so in the day, but not in the night.
+    for h, says in ((11, True), (23, False)):
+        begin(14); sh('am force-stop ' + APP); at(14, h, 10); sh(f'am broadcast -a android.intent.action.BOOT_COMPLETED -n {APP}/com.revisitly.app.Reminder --include-stopped-packages', ok=False); comes('switched on at eleven it still calls', 'came back') if says else silent('switched on at night it does not')
+    # Quiet days, days on which all is done, and somebody who is in the app at the hour.
+    begin(15, still()); at(15, 8, 1); comes('on a quiet day it asks for one saved thing', 'Do you still know this one'); shade('quiet-day'); e = find('Do you still know this one')
+    if e: x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(7); shot('quiet-answered'); check('a touch opens that thing', find('Stop here') is not None or find('heron') is not None)
+    begin(16, still(), quiet=False); at(16, 8, 1); silent('unless that is switched off'); begin(17, dict(still(), items={})); at(17, 8, 1); silent('an empty library never calls')
+    l = still(2); t = int(sh('date +%s')) * 1000; l['items']['q0']['log'].append([t + 60_000, 3]); begin(17, l); at(17, 8, 1); silent('who has looked at something today is left alone')
+    begin(18); start(4); at(18, 8, 1); silent('nobody is called who is in the app at that moment')
+    # An app that is updated still knows; a phone that forbids it is told apart from one that is switched off.
+    begin(19); sh(f'am broadcast -a android.intent.action.MY_PACKAGE_REPLACED -n {APP}/com.revisitly.app.Reminder', ok=False); time.sleep(3); check('after an update the phone still knows', alarm('updated')); sh(f'pm revoke {APP} android.permission.POST_NOTIFICATIONS', ok=False); time.sleep(2); start(5); go('you', pause=4); down_to('Daily reminders', 4); check('the page says that the phone does not allow them', find('The phone does not allow them yet') is not None); shot('blocked'); tap('Daily reminders'); time.sleep(2); check('and offers the way there', find('Allow it') is not None); shot('blocked-sheet'); sh(f'pm grant {APP} android.permission.POST_NOTIFICATIONS', ok=False); time.sleep(1)
+    begin(20); start(4); go('you', pause=4); down_to('Daily reminders', 4); tap('Daily reminders'); time.sleep(2); down_to('No reminders', 6); tap('No reminders'); time.sleep(2); check('switched off, no alarm is left', 'name="call" value="-1"' in prefs_now() and not alarm('off')); memory('after the calls')
 def aloud():
     """Read aloud, stopped at once, then read to the end. The last chapter is spoken in a few seconds: whoever takes a picture first finds nothing left to stop."""
     voice = sh('cmd package query-services --brief -a android.intent.action.TTS_SERVICE', ok=False); voice = next((l.strip() for l in voice.splitlines() if '/' in l), ''); said = lambda: int(sh('logcat -d | grep -c "Synthesis request"', ok=False) or 0); held = lambda: 'ConnectionRecord' in sh('dumpsys activity services ' + voice.split('/')[0], ok=False) # Android itself holds it for the app, so the app's name stands nowhere
@@ -495,14 +533,14 @@ def call(*how):
     log = subprocess.Popen([SDK + 'platform-tools/adb', '-s', SERIAL, 'logcat', '-v', 'time'], stdout=open(OUT + 'logcat.txt', 'w')); say = watch(); host('host-before')
     seed(files='aloud' in how, **{k: True for k in ('still', 'sound') if k in how}); start(8)
     if 'aloud' in how: go('read', 'f8', 6); tap('Read aloud'); time.sleep(8); sh('input keyevent BACK'); time.sleep(3)
-    go('you', pause=4); down_to('When it calls', 4); shot('you'); 'gdb' in how and follow(); parts = lambda: f'{sh("dumpsys SurfaceFlinger --list | grep -c " + APP, ok=False)} surfaces, {sh("ls /proc/$(pidof " + APP + ")/fd | wc -l", ok=False)} open files, {sh("ls /proc/$(pidof " + APP + ")/task | wc -l", ok=False)} threads'; memory('before'); note('before: ' + parts())
-    for k, words in enumerate((['Sky'] * 6 if 'sky' in how else []) + ['When it calls'] * (30 if 'leak' in how else 6)):
+    go('you', pause=4); down_to('Daily reminders', 4); shot('you'); 'gdb' in how and follow(); parts = lambda: f'{sh("dumpsys SurfaceFlinger --list | grep -c " + APP, ok=False)} surfaces, {sh("ls /proc/$(pidof " + APP + ")/fd | wc -l", ok=False)} open files, {sh("ls /proc/$(pidof " + APP + ")/task | wc -l", ok=False)} threads'; memory('before'); note('before: ' + parts())
+    for k, words in enumerate((['Sky'] * 6 if 'sky' in how else []) + ['Daily reminders'] * (30 if 'leak' in how else 6)):
         name = f'sheet {k}, {words}'; e = find(words); x, y, X, Y = box(e); say(name); t = time.time(); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); time.sleep(1.6)
         try: b = adb('exec-out', 'screencap', '-p', raw=True, t=20); open(OUT + f'sheet-{k}.png', 'wb').write(b); note(f'{name}: there after {time.time() - t:.1f} s'); busy(f'while {name} is open'); sh('input keyevent BACK', t=30); time.sleep(1.5)
         except Exception as e:
             say('no answer'); wrong.append(f'{name}: the phone does not answer any more.'); print(wrong[-1], repr(e)[:200], flush=True); host('host-hangs'); gone(150); host('host-after'); say('the end'); log.kill(); sys.exit(f'{wrong[-1]} Its program ended with {gone()}.')
     # Nothing moves in an open sheet, and the birds behind it sit down after a while: then the phone has nothing to do.
-    tap('When it calls'); time.sleep(4); pid = sh('pidof ' + APP); keep('threads-early.txt', sh(f'top -H -b -n 2 -d 5 -p {pid} | grep -v " 0.0 "', ok=False)); time.sleep(75); keep('threads-late.txt', sh(f'top -H -b -n 2 -d 5 -p {pid} | grep -v " 0.0 "', ok=False)); shot('sheet-rests'); busy('while the sheet has been open for over a minute') < 3 or wrong.append('An open sheet does not come to rest.')
+    tap('Daily reminders'); time.sleep(4); pid = sh('pidof ' + APP); keep('threads-early.txt', sh(f'top -H -b -n 2 -d 5 -p {pid} | grep -v " 0.0 "', ok=False)); time.sleep(75); keep('threads-late.txt', sh(f'top -H -b -n 2 -d 5 -p {pid} | grep -v " 0.0 "', ok=False)); shot('sheet-rests'); busy('while the sheet has been open for over a minute') < 3 or wrong.append('An open sheet does not come to rest.')
     keep('frames.txt', sh('dumpsys gfxinfo ' + APP, ok=False)); memory('after all sheets'); note('after: ' + parts()); host('host-after'); log.kill()
 NOTES = [ # what somebody kept, the words of which one belongs into a good question or its answer, and whether only the large model is asked
     ('Why bridges have gaps', 'Steel grows when it gets warm. A bridge of one hundred metres is about four centimetres longer in summer than in winter. The gap at its end gives it room; without the gap it would bend or push its supports away.', 'gap|summer|longer|warm|heat|expan|centimet', False),

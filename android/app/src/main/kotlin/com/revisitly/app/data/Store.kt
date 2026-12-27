@@ -30,7 +30,9 @@ data class Prefs(
     /** The phone's own AI may write suggestions. Only a person who says that they are 18 or older can switch it on. */ val helper: Boolean = false,
     /** Has folded a page with the finger: it need not be told any more. */ val flicked: Boolean = false,
     /** This phone may be counted (Count.kt). */ val count: Boolean = true,
-)
+    /** On which days it calls (one bit each, Monday first), at which hour at weekends (-1: the same), and once more in the evening if something still waits. */ val days: Int = 127, val weekend: Int = -1, val again: Boolean = false,
+    /** On a day on which nothing came back it calls with one saved thing. */ val quiet: Boolean = true,
+) { val calls get() = Calls(call, days, weekend, again) }
 
 /** There is no room left on the phone. */
 fun noRoom(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(9).any { it is ErrnoException && (it.errno == OsConstants.ENOSPC || it.errno == OsConstants.EDQUOT) }
@@ -52,7 +54,7 @@ class Store(private val c: Context, val scope: CoroutineScope) {
     var onChange: () -> Unit = {}
 
     init {
-        prefs = Prefs(sp.getBoolean("started", false), sp.getString("sky", "clock")!!, sp.getInt("limit", 7), sp.getBoolean("sound", true), sp.getBoolean("still", false), sp.getInt("call", -1), sp.getString("name", "")!!, sp.getString("email", "")!!, sp.getLong("synced", 0), sp.getString("lastTopic", "")!!, sp.getBoolean("copies", true), sp.getBoolean("helper", false), sp.getBoolean("flicked", false), sp.getBoolean("count", true))
+        prefs = Prefs(sp.getBoolean("started", false), sp.getString("sky", "clock")!!, sp.getInt("limit", 7), sp.getBoolean("sound", true), sp.getBoolean("still", false), sp.getInt("call", -1), sp.getString("name", "")!!, sp.getString("email", "")!!, sp.getLong("synced", 0), sp.getString("lastTopic", "")!!, sp.getBoolean("copies", true), sp.getBoolean("helper", false), sp.getBoolean("flicked", false), sp.getBoolean("count", true), sp.getInt("days", 127), sp.getInt("weekend", -1), sp.getBoolean("again", false), /* who chose an hour before there were calls on quiet days agreed to fewer */ sp.getBoolean("quiet", sp.getInt("call", -1) < 0))
         scope.launch {
             val got = withContext(Dispatchers.IO) { runCatching { if (!main.exists() && !File(main.path + ".bak").exists()) Library() else readLibrary(Json.parseToJsonElement(AtomicFile(main).readFully().decodeToString())) }.getOrNull() }
             if (got == null) { withContext(Dispatchers.IO) { runCatching { main.copyTo(File(c.filesDir, "library-unreadable-${System.currentTimeMillis()}.json"), true) } }; trouble = "Your library file could not be read. It was put aside, not deleted." }
@@ -67,7 +69,7 @@ class Store(private val c: Context, val scope: CoroutineScope) {
         val kept = withContext(Dispatchers.IO + NonCancellable) { val f = AtomicFile(main); var o: FileOutputStream? = null; try { val b = l.write().toString().encodeToByteArray(); o = f.startWrite(); o.write(b); f.finishWrite(o); main.length() == b.size.toLong() } catch (e: Exception) { o?.let { f.failWrite(it) }; false } }
         if (kept) { broken = false; return@withLock }; dirty = true; broken = true; if (again?.isActive != true) again = scope.launch { while (dirty) { delay(20_000); flush() } }
     } }
-    fun pref(f: Prefs.() -> Prefs) { val p = prefs.f(); prefs = p; sp.edit { putBoolean("started", p.started); putString("sky", p.sky); putInt("limit", p.limit); putBoolean("sound", p.sound); putBoolean("still", p.still); putInt("call", p.call); putString("name", p.name); putString("email", p.email); putLong("synced", p.synced); putString("lastTopic", p.lastTopic); putBoolean("copies", p.copies); putBoolean("helper", p.helper); putBoolean("flicked", p.flicked); putBoolean("count", p.count) } }
+    fun pref(f: Prefs.() -> Prefs) { val p = prefs.f(); prefs = p; sp.edit { putBoolean("started", p.started); putString("sky", p.sky); putInt("limit", p.limit); putBoolean("sound", p.sound); putBoolean("still", p.still); putInt("call", p.call); putString("name", p.name); putString("email", p.email); putLong("synced", p.synced); putString("lastTopic", p.lastTopic); putBoolean("copies", p.copies); putBoolean("helper", p.helper); putBoolean("flicked", p.flicked); putBoolean("count", p.count); putInt("days", p.days); putInt("weekend", p.weekend); putBoolean("again", p.again); putBoolean("quiet", p.quiet) } }
 
     // ---------- what a person does
     fun item(id: String) = lib.items[id]?.takeIf { it.del == 0L }
