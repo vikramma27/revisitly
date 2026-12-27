@@ -13,6 +13,7 @@ import androidx.core.content.edit
 import com.revisitly.app.core.*
 import com.revisitly.app.data.Store
 import com.revisitly.app.ui.foreOf
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.*
@@ -36,8 +37,9 @@ class Reminder : BroadcastReceiver() {
             val s = state(app); val now = System.currentTimeMillis(); val at = LocalDateTime.now(); val today = at.toLocalDate(); val calls = app.store.prefs.calls; val slept = s.getLong("snooze", 0); val why = calls.due(at, day(app, "told"), day(app, "again"))
             // Written down first: a second alarm that comes while this one is still busy finds nothing to do.
             s.edit { putLong("ran", now); if (slept in 1..now) remove("snooze"); if (why == Calls.Why.FIRST) { putLong("told", today.toEpochDay()); if (at.hour * 60 + at.minute > calls.evening(today) - 120) putLong("again", today.toEpochDay()) }; if (why == Calls.Why.AGAIN) putLong("again", today.toEpochDay()) }
-            arm(app); if (here || app.seen || !calls.on) return; val waited = slept in 1..now && now - slept < 3 * HOUR; if (why == null && !waited) return
-            if (app.sync.on) withTimeoutOrNull(6_000) { app.sync.now() } // what was looked at in the browser meanwhile is not called for
+            arm(app); if (here || !calls.on) return; val waited = slept in 1..now && now - slept < 3 * HOUR; if (why == null && !waited) return
+            // Somebody seems to be in the app. Whoever is just leaving is still counted for a moment, so it looks again before it stays silent for the day.
+            if (app.seen) { delay(3_000); if (app.seen) return } else if (app.sync.on) withTimeoutOrNull(6_000) { app.sync.now() } // what was looked at in the browser meanwhile is not called for
             if (!app.seen) tell(app, why ?: Calls.Why.FIRST)
         }
         /** The hour, the days or the clock are others now. An hour that has already passed today counts from tomorrow on, one that is still to come counts today, even if it was called before. */

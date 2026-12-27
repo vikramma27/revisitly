@@ -519,7 +519,7 @@ def calls():
     # An app that is updated still knows; a phone that forbids it is told apart from one that is switched off.
     begin(19); sh(f'am broadcast -a android.intent.action.MY_PACKAGE_REPLACED -n {APP}/com.revisitly.app.Reminder', ok=False); time.sleep(3); check('after an update the phone still knows', alarm('updated')); sh(f'pm revoke {APP} android.permission.POST_NOTIFICATIONS', ok=False); time.sleep(2); start(5); go('you', pause=4); down_to('Daily reminders', 4); check('the page says that the phone does not allow them', find('The phone does not allow them yet') is not None); shot('blocked'); tap('Daily reminders'); time.sleep(2); check('and offers the way there', find('Allow it') is not None); shot('blocked-sheet'); sh(f'pm grant {APP} android.permission.POST_NOTIFICATIONS', ok=False); time.sleep(1)
     begin(20); start(4); go('you', pause=4); down_to('Daily reminders', 4); tap('Daily reminders'); time.sleep(2); down_to('No reminders', 6); tap('No reminders'); time.sleep(2); check('switched off, no alarm is left', 'name="call" value="-1"' in prefs_now() and not alarm('off')); memory('after the calls')
-    leaves(23, 3)
+    leaves(23, 4)
     # A phone that does not allow alarms to the minute: ten minutes later at most, as the page says.
     sh(f'appops set {APP} SCHEDULE_EXACT_ALARM deny', ok=False); time.sleep(2); begin(27); at(27, 8, 11); comes('without alarms to the minute it comes too', 'came back', 90)
     # Locked, and private things are hidden there: how many, but not what.
