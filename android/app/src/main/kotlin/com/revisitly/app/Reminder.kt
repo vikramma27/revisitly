@@ -67,6 +67,8 @@ class Reminder : BroadcastReceiver() {
         /** Before the app writes down that it is awake: when did it last wake up by itself? */
         fun opened(app: Revisitly) { val s = state(app); s.edit { putLong("ranBefore", s.getLong("ran", System.currentTimeMillis())); if (!s.contains("since")) putLong("since", System.currentTimeMillis()) } }
 
+        /** Everything was removed: nothing that stood in a reminder stays on the screen, and no alarm goes off for it. */
+        fun forget(app: Revisitly) { answered(app); state(app).edit { clear() }; changed(app) }
         /** Shows one at once, so that the person sees whether it works. */
         suspend fun sample(app: Revisitly) = tell(app, Calls.Why.FIRST, true)
         private suspend fun tell(app: Revisitly, why: Calls.Why, sample: Boolean = false) {
