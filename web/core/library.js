@@ -1,5 +1,5 @@
 // The library: topics and the things in them. Everything is kept on the device; two copies can always be joined.
-import { memory, recall, dayOf, DAY, LATER } from './schedule.js';
+import { memory, recall, dayOf, DAY, LATER, hash } from './schedule.js';
 
 export const FIELDS = ['topic', 'kind', 'title', 'url', 'note', 'ask', 'answer', 'gist', 'tags', 'returnAt', 'still', 'opened', 'del', 'file', 'by', 'mins', 'text'];
 export const TOPIC_FIELDS = ['name', 'paper', 'del', 'until'];
@@ -116,6 +116,9 @@ export function today(lib, now, zone, limit = 7) {
 }
 /** The coming days: how many return on each. days[0] is tomorrow. */
 export function coming(lib, now, zone, n = 30) { const day = dayOf(now, zone), days = Array.from({ length: n }, () => []); for (const i of Object.values(lib.items)) { if (i.del || i.still) continue; const k = dayOf(stateOf(i, untilOf(lib, i), now).due, zone) - day - 1; if (k >= 0 && k < n) days[k].push(i); } return days; }
+
+/** On a day on which nothing came back: one saved thing that was not looked at for some days and does not return tomorrow anyway. Another one each day. The same in Kotlin: core/Calls.kt. */
+export function forQuiet(lib, now, zone) { const day = dayOf(now, zone); let best = null, least = Infinity; for (const i of Object.values(lib.items)) { if (i.del || i.still || dayOf(i.at, zone) >= day || i.log.some(e => dayOf(e[0], zone) > day - 3) || dayOf(stateOf(i, untilOf(lib, i), now).due, zone) <= day + 1) continue; const h = hash(i.id + day); if (h < least || h === least && i.id < best.id) { best = i; least = h; } } return best; }
 
 /** How far away a thing is, as one of five ridges: tomorrow, this week, this month, this season, later. -1: it is here. */
 export function ridgeOf(days) { return days <= 0 ? -1 : days <= 1 ? 0 : days <= 7 ? 1 : days <= 31 ? 2 : days <= 92 ? 3 : 4; }

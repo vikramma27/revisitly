@@ -12,7 +12,7 @@ const shelf = name => ({ put: (id, x) => run(name, 'readwrite', put(x, id)), get
 /** files: what was attached. looks: covers and facts. copies: pages kept as they were. words: everything that can be searched. */
 export const files = shelf('files'), looks = shelf('looks'), copies = shelf('copies'), words = shelf('words'), kv = shelf('kv');
 
-const PREFS = { started: false, sky: 'clock', limit: 7, sound: true, still: false, name: '', email: '', synced: 0, last: '', flicked: false, call: -1, by: '', helper: false, /* a browser that asks not to be followed is not even counted */ count: !navigator.globalPrivacyControl };
+const PREFS = { started: false, sky: 'clock', limit: 7, sound: true, still: false, name: '', email: '', synced: 0, last: '', flicked: false, call: -1, by: '', /* one bit for each day, Monday first */ days: 127, quiet: true, helper: false, /* a browser that asks not to be followed is not even counted */ count: !navigator.globalPrivacyControl };
 const heard = new Set(); let timer, tabs, broken = '', unsaved = false, writing = null, era = 0, stamp = 0, over = false;
 const FULL = 'Your newest changes are here as long as this page is open, but the browser has no room to keep them. Take everything with you as one archive, or make room.';
 const token = () => Math.random() + 1; const same = (a, b) => ['topics', 'items'].every(k => Object.keys(a[k]).every(id => JSON.stringify(a[k][id]) === JSON.stringify(b[k][id])));
@@ -26,7 +26,7 @@ export const store = {
   async start() {
     try {
       const [lib, prefs, e, m] = await Promise.all(['library', 'prefs', 'era', 'stamp'].map(k => run('kv', 'readonly', s => s.get(k)))); era = e ?? 0; stamp = m ?? 0;
-      if (lib) this.lib = tidy(read(lib) ?? empty()); if (prefs) this.prefs = { ...PREFS, ...prefs };
+      if (lib) this.lib = tidy(read(lib) ?? empty()); if (prefs) this.prefs = { ...PREFS, /* who chose an hour before there were calls on quiet days agreed to fewer */ quiet: !(prefs.call >= 0), ...prefs };
     } catch (e) { broken = 'This browser does not let Revisitly keep anything (a private window, perhaps). What you save now is gone when you close the page.'; }
     if ('BroadcastChannel' in self) { tabs = new BroadcastChannel(CHANNEL); tabs.onmessage = async e => { if (e.data === 'wiped') return afresh(); try { if (e.data === 'prefs') { const p = await run('kv', 'readonly', s => s.get('prefs')); this.prefs = { ...PREFS, ...p }; return this.tell('prefs'); }
       const l = await run('kv', 'readonly', s => s.get('library')); if (!l) return; const there = read(l), all = merge(this.lib, there); if (!same(all, there)) this.later(); if (same(all, this.lib)) return; this.lib = all; this.tell('tab'); } catch {} }; }

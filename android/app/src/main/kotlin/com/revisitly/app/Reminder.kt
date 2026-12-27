@@ -46,7 +46,8 @@ class Reminder : BroadcastReceiver() {
 
         /** To the minute where the phone allows it. Elsewhere two alarms: one within ten minutes while the phone is awake, and one that also comes, somewhat later, while it sleeps deeply. */
         private fun arm(app: Revisitly) {
-            val a = app.getSystemService(AlarmManager::class.java); fun p(n: Int) = PendingIntent.getBroadcast(app, n, Intent(app, Reminder::class.java).setAction(CALL), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT); val c = app.store.prefs.calls
+            val a = app.getSystemService(AlarmManager::class.java); fun p(n: Int) = PendingIntent.getBroadcast(app, n, Intent(app, Reminder::class.java).setAction(CALL), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val c = app.store.prefs.calls
             val next = if (!c.on) null else listOfNotNull(c.next(ZonedDateTime.now(), day(app, "told"), day(app, "again"))?.toInstant()?.toEpochMilli(), state(app).getLong("snooze", 0).takeIf { it > 0 }).minOrNull(); a.cancel(p(1)); a.cancel(p(4)); if (next == null) return
             if (exact(app)) try { a.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, p(1)); return } catch (_: SecurityException) { /* taken away in this very moment */ }
             a.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, p(1)); a.setWindow(AlarmManager.RTC_WAKEUP, next, 600_000, p(4))

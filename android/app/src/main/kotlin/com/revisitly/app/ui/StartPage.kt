@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
+import com.revisitly.app.Reminder
 import com.revisitly.app.core.Item
 import com.revisitly.app.core.newId
 import com.revisitly.app.data.Aside

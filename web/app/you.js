@@ -11,7 +11,7 @@ import { rim } from './rim.js';
 import { sync } from './sync.js';
 import { light, setStill } from './scene.js';
 import { play } from './sound.js';
-import { callMe, clock } from './call.js';
+import { callMe, callWords } from './call.js';
 import { mind } from './mind.js';
 
 const MIME = { svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', m4a: 'audio/mp4', weba: 'audio/webm', ogg: 'audio/ogg', wav: 'audio/wav', html: 'text/html', txt: 'text/plain', csv: 'text/csv' };
@@ -26,7 +26,7 @@ export function you(sub, nav) {
       : el('div.account', null, el('p', null, el('b', null, p.email), el('br'), { working: 'Joining your devices …', idle: p.synced ? 'Up to date, ' + new Date(p.synced).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Ready', waiting: 'Google asks for a tap after an hour.', error: sync.error, off: '' }[sync.state]), el('div.row-of', null, sync.state === 'waiting' ? button('Connect again', () => sync.signIn(), { kind: 'main', sign: 'sync' }) : button('Sync now', () => sync.now(), { sign: 'sync', disabled: sync.state === 'working' }), button('Sign out', () => { sync.signOut(); say('Signed out. Your library stays in this browser.'); }, { kind: 'text' })));
     node.replaceChildren(el('header.sky', null, el(p.name ? 'h1.own' : 'h1.cut', null, p.name || 'You'), el('p.say.cut', null, !all.length ? 'Your library lives in this browser.' : !seen.length ? `${count(all.length, 'thing')} saved. The first ones are on their way back.` : seen.length === 1 ? (clear ? 'The one you looked at again is still with you.' : 'One thing looked at again.') : clear === seen.length ? `All ${clear} things you looked at again are still with you.` : clear ? `${clear} of the ${seen.length} things you looked at again are still with you.` : `${seen.length} things looked at again.`), own > 0 && el('p.told', null, 'What you still know after a week colours a fold of these mountains, for good.')),
       el('section.leaf', null, rim({ seed: 29 }), el('div.inner', null, account,
-        el('section.block', null, el('h2', null, 'How it feels'), el('ul.sets', null, line('bell', 'When it calls', p.call < 0 ? 'Never' : `At ${clock(p.call)}, ${p.by === 'app' ? 'if something came back' : 'by your calendar'}`, callMe),
+        el('section.block', null, el('h2', null, 'How it feels'), el('ul.sets', null, line('bell', 'Daily reminders', callWords(p), callMe),
           line('sun', 'Sky', SKY[p.sky], async () => { const g = await choose('Sky', Object.entries(SKY).map(([value, label]) => ({ value, label, sign: value === 'night' ? 'star' : value === 'clock' ? 'clock' : 'sun', on: p.sky === value }))); if (g) store.pref({ sky: g }); }),
           line('today', 'How many a day', p.limit ? `At most ${p.limit}` : 'All of them', async () => { const g = await choose('How many may come back in a day?', [3, 7, 12, 20, 0].map(n => ({ value: n + 1, label: n ? `At most ${n}` : 'All of them', text: { 3: 'A minute or two', 7: 'About five minutes' }[n], sign: 'today', on: p.limit === n }))); if (g) store.pref({ limit: g - 1 }); }),
           flip('sound', 'Sounds', 'Paper, wings and a few soft notes', p.sound, v => { store.pref({ sound: v }); play('clear'); }), flip('spark', 'Less movement', 'Pages change at once, birds hold still', p.still, v => { store.pref({ still: v }); setStill(); }),

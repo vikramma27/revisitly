@@ -12,7 +12,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import com.revisitly.app.Reminder
 import com.revisitly.app.core.Calls
@@ -47,7 +49,9 @@ fun Nav.calls(held: Boolean = false) { val nav = this; sheet("Daily reminders") 
     if (!c.on) { Quiet("Once a day, with what came back or with one thing you saved."); Btn("Remind me at ${clock(first)}", Modifier.fillMaxWidth(), Kind.MAIN) { ask { ok -> free = !free; keep { copy(call = first, days = if (days and 127 == 0) 127 else days) }; feel(); if (ok) say("It calls every day at ${clock(first)}.") } } }
     else {
         T(c.words() + ".", weight = 640)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Calls.NAMES.forEachIndexed { n, name -> Box(Modifier.clearAndSetSemantics { contentDescription = name; role = Role.Checkbox; toggleableState = if (c.has(n)) androidx.compose.ui.state.ToggleableState.On else androidx.compose.ui.state.ToggleableState.Off; onClick { day(n) { keep(it) }; true } }) { Chip(name.take(3), c.has(n), choice = false) { day(n) { keep(it) } } } } }
+        // All seven in one row, on the narrowest phone too; with large letters they become shorter, not more rows.
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) { val l = look; val brief = LocalDensity.current.fontScale > 1.15f; Calls.NAMES.forEachIndexed { n, name -> val on = c.has(n)
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).tap(role = Role.Checkbox) { day(n) { keep(it) } }.semantics { contentDescription = name; toggleableState = if (on) ToggleableState.On else ToggleableState.Off }.background(if (on) l.ink else l.ink.copy(alpha = .08f), CutShape(9.dp)), Alignment.Center) { T(name.take(if (brief) 1 else 3), Modifier.clearAndSetSemantics {}, 16f, 580, if (on) l.onInk else l.ink) } } }
         Column(Modifier.wide()) {
             Set("sun", "Another hour at weekends", if (p.weekend >= 0) "At ${clock(p.weekend)}" else "Saturday and Sunday", 0, p.weekend >= 0) { val on = p.weekend < 0; keep { if (on) copy(weekend = minOf(call + 120, 1380).coerceAtLeast(600), days = days or 96) else copy(weekend = -1) }; weekend = on }
             Set("note", "On quiet days too", "One thing you saved, when nothing came back", 1, p.quiet) { keep { copy(quiet = !quiet) } }
