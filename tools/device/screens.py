@@ -279,6 +279,11 @@ def lower(most=6):
         if 'mInputShown=true' in sh('dumpsys input_method | grep mInputShown', ok=False): sh('input keyevent BACK'); time.sleep(1.2); return True
         time.sleep(.5)
     return False
+def ready(most=15):
+    """Nobody types before the keyboard is there. On a machine that is busy the keyboard, still starting, once doubled the first letter."""
+    end = time.time() + most
+    while time.time() < end and 'mInputShown=true' not in sh('dumpsys input_method | grep mInputShown', ok=False): time.sleep(.5)
+    time.sleep(1.5)
 def leave(title='Fold it and let it fly'):
     """Back, until the sheet is gone: the first time only the keyboard goes."""
     for _ in range(3):
@@ -329,7 +334,7 @@ def kept():
     for id, f in (('b1', d + 'long.txt'), ('b2', d + 'odd.mp4'), ('b3', d + 'odd.png'), ('b5', THINGS + 'manual.pdf'), ('b6', THINGS + 'evening.mp4'), ('x0', d + 'old.md')): adb('push', f, f'{HOME}files/things/{id}')
     sh(f'chown -R {owner} {HOME}files; restorecon -R {HOME}'); start(8); shot('kept-today')
     # What was begun is still there when the sheet, or the whole app, has gone.
-    go('save'); write('Bread wants time'); time.sleep(1); leave(); check('closing the sheet says that it waits', answer('It waits here for you', 'Go on', 'begun-closed')); time.sleep(1.5); check('"Go on" brings the words back', 'Bread wants time' in fields()); shot('begun-go-on')
+    go('save'); ready(); write('Bread wants time'); time.sleep(1); leave(); check('closing the sheet says that it waits', answer('It waits here for you', 'Go on', 'begun-closed')); time.sleep(1.5); check('"Go on" brings the words back', 'Bread wants time' in fields()); shot('begun-go-on')
     sh('input keyevent HOME'); time.sleep(2); sh('am force-stop ' + APP); start(6); go('save', pause=4); check('the words are there after the app was ended', 'Bread wants time' in fields()); check('it says where one left off', find('Where you left off') is not None); shot('begun-again'); tap('Start afresh', 5, need=False); time.sleep(1.5); check('"Start afresh" empties the sheet', 'Bread wants time' not in fields() and find('Start afresh') is None); shot('begun-afresh')
     check('no letter of an address is lost', letters()); leave(); go('save', pause=4); tap('Start afresh', 5, need=False); time.sleep(1.5)
     # Words beside a link are the reason why it is kept.
