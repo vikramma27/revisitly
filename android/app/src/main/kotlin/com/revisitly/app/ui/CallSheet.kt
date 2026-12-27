@@ -38,14 +38,14 @@ fun Nav.aboutCalls() { when (Reminder.word(app)) {
 
 /** When, on which days, and with what it calls. What is chosen counts at once, so that nothing has to be saved; only the first time there is a button. */
 fun Nav.calls(held: Boolean = false) { val nav = this; sheet("Daily reminders") { close ->
-    val p = store.prefs; val c = p.calls; val scope = rememberCoroutineScope(); val ask = rememberAsk(nav); var first by remember { mutableIntStateOf(if (p.call < 0) 480 else p.call) }; var free by remember { mutableStateOf(false) }; var weekend by remember { mutableStateOf(false) }
+    val p = store.prefs; val c = p.calls; val scope = rememberCoroutineScope(); val ask = rememberAsk(nav); var first by remember { mutableIntStateOf(if (p.call < 0) 480 else p.call) }; var free by remember { mutableStateOf(false) }; var ends by remember { mutableStateOf(false) }
     val seen = app.seen; val may = remember(seen, free) { Reminder.allowed(app) }; val exact = remember(seen) { Reminder.exact(app) }
     fun keep(f: com.revisitly.app.data.Prefs.() -> com.revisitly.app.data.Prefs) { store.pref(f); if (store.prefs.call >= 0) Reminder.changed(app) }
-    val two = p.weekend >= 0 && p.days and 96 != 0; if (weekend && !two) weekend = false; val at = if (weekend) p.weekend else if (c.on) p.call else first
+    val two = p.weekend >= 0 && p.days and 96 != 0; if (ends && !two) ends = false; val at = if (ends) p.weekend else if (c.on) p.call else first
     if (c.on && !may) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { T("This phone does not let Revisitly show anything yet.", weight = 620, color = look.bad); Btn("Allow it", Modifier.fillMaxWidth(), Kind.MAIN) { if (Reminder.mustAsk(app)) ask { ok -> free = !free; if (!ok) phone(Settings.ACTION_APP_NOTIFICATION_SETTINGS) } else phone(Settings.ACTION_APP_NOTIFICATION_SETTINGS) } }
     if (held) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { T("Some phones put apps to sleep to save the battery, and a sleeping app cannot call. Open the settings of the app, then Battery, and choose “Unrestricted”."); Btn("Open the settings", Modifier.fillMaxWidth(), Kind.MAIN) { phone(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, own = true) } }
-    if (two && c.on) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip("On weekdays", !weekend) { weekend = false }; Chip("At weekends", weekend) { weekend = true } }
-    Box(Modifier.wide().fillMaxWidth().height(230.dp).background(skyOf(nav, at / 60.0)).clipToBounds()) { Dial(nav, at, Modifier.fillMaxSize()) { n -> first = n; if (c.on) keep { if (weekend) copy(weekend = n) else copy(call = n) } } }
+    if (two && c.on) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Chip("On weekdays", !ends) { ends = false }; Chip("At weekends", ends) { ends = true } }
+    Box(Modifier.wide().fillMaxWidth().height(230.dp).background(skyOf(nav, at / 60.0)).clipToBounds()) { Dial(nav, at, Modifier.fillMaxSize()) { n -> first = n; if (c.on) keep { if (ends) copy(weekend = n) else copy(call = n) } } }
     if (!c.on) { Quiet("Once a day, with what came back or with one thing you saved."); Btn("Remind me at ${clock(first)}", Modifier.fillMaxWidth(), Kind.MAIN) { ask { ok -> free = !free; keep { copy(call = first, days = if (days and 127 == 0) 127 else days) }; feel(); if (ok) say("It calls every day at ${clock(first)}.") } } }
     else {
         T(c.words() + ".", weight = 640)
@@ -53,7 +53,7 @@ fun Nav.calls(held: Boolean = false) { val nav = this; sheet("Daily reminders") 
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp)) { val l = look; val brief = LocalDensity.current.fontScale > 1.15f; Calls.NAMES.forEachIndexed { n, name -> val on = c.has(n)
             Box(Modifier.weight(1f).heightIn(min = 48.dp).tap(role = Role.Checkbox) { day(n) { keep(it) } }.semantics { contentDescription = name; toggleableState = if (on) ToggleableState.On else ToggleableState.Off }.background(if (on) l.ink else l.ink.copy(alpha = .08f), CutShape(9.dp)), Alignment.Center) { T(name.take(if (brief) 1 else 3), Modifier.clearAndSetSemantics {}, 16f, 580, if (on) l.onInk else l.ink) } } }
         Column(Modifier.wide()) {
-            Set("sun", "Another hour at weekends", if (p.weekend >= 0) "At ${clock(p.weekend)}" else "Saturday and Sunday", 0, p.weekend >= 0) { val on = p.weekend < 0; keep { if (on) copy(weekend = minOf(call + 120, 1380).coerceAtLeast(600), days = days or 96) else copy(weekend = -1) }; weekend = on }
+            Set("sun", "Another hour at weekends", if (p.weekend >= 0) "At ${clock(p.weekend)}" else "Saturday and Sunday", 0, p.weekend >= 0) { val on = p.weekend < 0; keep { if (on) copy(weekend = minOf(call + 120, 1380).coerceAtLeast(600), days = days or 96) else copy(weekend = -1) }; ends = on }
             Set("note", "On quiet days too", "One thing you saved, when nothing came back", 1, p.quiet) { keep { copy(quiet = !quiet) } }
             Set("star", "Once more in the evening", "Only if something is still waiting", 2, p.again) { keep { copy(again = !again) } }
             if (!exact) Set("clock", "To the minute", "Now it comes within ten minutes, or within the hour while the phone sleeps", 3) { phone(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, own = true) }

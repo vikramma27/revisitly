@@ -27,13 +27,19 @@ internal fun near(what: String, want: Double, got: Double, by: Double = 1e-9) = 
 
 class CoreTest {
     /** When it calls. 28 December 2026 is a Monday. */
-    @Test fun calls() { fun t(s: String) = LocalDateTime.parse(s); fun d(s: String) = LocalDate.parse(s); val c = Calls(480); val first = Calls.Why.FIRST; val again = Calls.Why.AGAIN; val mon = d("2026-12-28")
+    @Test fun calls() {
+        fun t(s: String) = LocalDateTime.parse(s)
+        fun d(s: String) = LocalDate.parse(s)
+        val c = Calls(480); val first = Calls.Why.FIRST; val again = Calls.Why.AGAIN; val mon = d("2026-12-28")
         assertNull("not before the hour", c.due(t("2026-12-28T07:59"), null, null)); assertEquals(first, c.due(t("2026-12-28T08:00"), null, null)); assertNull("not twice", c.due(t("2026-12-28T08:01"), mon, null)); assertEquals("the next day again", first, c.due(t("2026-12-29T08:00"), mon, null))
         assertEquals("a phone that was off", first, c.due(t("2026-12-28T18:30"), mon.minusDays(1), null)); assertNull("but not at night", c.due(t("2026-12-28T22:30"), null, null)); assertEquals("unless the hour is late", first, Calls(1380).due(t("2026-12-28T23:40"), null, null)); assertNull(Calls().due(t("2026-12-28T12:00"), null, null)); assertNull("no day chosen", c.copy(days = 0).due(t("2026-12-28T12:00"), null, null))
         assertEquals("a clock that was set back calls again", first, c.due(t("2026-12-27T09:00"), mon, null))
         val w = c.copy(days = 31); assertNull("free on Saturday", w.due(t("2027-01-02T09:00"), null, null)); assertEquals(first, w.due(t("2027-01-04T08:00"), null, null)); val late = c.copy(weekend = 600); assertNull(late.due(t("2027-01-02T09:59"), null, null)); assertEquals(first, late.due(t("2027-01-02T10:00"), null, null)); assertEquals("a Monday keeps its hour", first, late.due(t("2027-01-04T08:00"), null, null))
         val e = c.copy(again = true); assertEquals(again, e.due(t("2026-12-28T19:30"), mon, null)); assertNull(e.due(t("2026-12-28T19:31"), mon, mon)); assertNull("not much later", e.due(t("2026-12-28T21:30"), mon, null)); assertEquals("a late hour: two hours after it", 20 * 60, e.copy(at = 18 * 60).evening(mon)); assertEquals("never in the night", -1, e.copy(at = 21 * 60).evening(mon)) }
-    @Test fun nextCall() { fun z(s: String, p: String = "Europe/Berlin") = LocalDateTime.parse(s).atZone(ZoneId.of(p)); val c = Calls(480); fun next(c: Calls, s: String, told: String? = null, again: String? = null, p: String = "Europe/Berlin") = c.next(z(s, p), told?.let(LocalDate::parse), again?.let(LocalDate::parse))
+    @Test fun nextCall() {
+        fun z(s: String, p: String = "Europe/Berlin") = LocalDateTime.parse(s).atZone(ZoneId.of(p))
+        val c = Calls(480)
+        fun next(c: Calls, s: String, told: String? = null, again: String? = null, p: String = "Europe/Berlin") = c.next(z(s, p), told?.let(LocalDate::parse), again?.let(LocalDate::parse))
         assertEquals(z("2026-12-28T08:00"), next(c, "2026-12-28T07:00")); assertEquals(z("2026-12-29T08:00"), next(c, "2026-12-28T08:00")); assertEquals("said already, although the clock was set back", z("2026-12-29T08:00"), next(c, "2026-12-28T07:00", "2026-12-28")); assertEquals("over the weekend", z("2027-01-04T08:00"), next(c.copy(days = 31), "2027-01-01T09:00")); assertEquals("one day a week", z("2027-01-03T10:00"), next(c.copy(days = 64, weekend = 600), "2026-12-27T10:00")); assertNull(next(Calls(), "2026-12-28T07:00")); assertNull(next(c.copy(days = 0), "2026-12-28T07:00"))
         assertEquals(z("2026-12-28T19:30"), next(c.copy(again = true), "2026-12-28T09:00", "2026-12-28")); assertEquals(z("2026-12-29T08:00"), next(c.copy(again = true), "2026-12-28T09:00", "2026-12-28", "2026-12-28"))
         // The clocks change: the hour stays the hour, and one that does not exist that day comes a little later.
