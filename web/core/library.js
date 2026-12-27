@@ -117,8 +117,11 @@ export function today(lib, now, zone, limit = 7) {
 /** The coming days: how many return on each. days[0] is tomorrow. */
 export function coming(lib, now, zone, n = 30) { const day = dayOf(now, zone), days = Array.from({ length: n }, () => []); for (const i of Object.values(lib.items)) { if (i.del || i.still) continue; const k = dayOf(stateOf(i, untilOf(lib, i), now).due, zone) - day - 1; if (k >= 0 && k < n) days[k].push(i); } return days; }
 
-/** On a day on which nothing came back: one saved thing that was not looked at for some days and does not return tomorrow anyway. Another one each day. The same in Kotlin: core/Calls.kt. */
-export function forQuiet(lib, now, zone) { const day = dayOf(now, zone); let best = null, least = Infinity; for (const i of Object.values(lib.items)) { if (i.del || i.still || dayOf(i.at, zone) >= day || i.log.some(e => dayOf(e[0], zone) > day - 3) || dayOf(stateOf(i, untilOf(lib, i), now).due, zone) <= day + 1) continue; const h = hash(i.id + day); if (h < least || h === least && i.id < best.id) { best = i; least = h; } } return best; }
+/** On a day on which nothing came back: one saved thing, another one each day. First of all one that was not looked at for some days and does not return tomorrow anyway; in a small library also one that rested only yesterday. The same in Kotlin: core/Calls.kt. */
+export function forQuiet(lib, now, zone) {
+  const day = dayOf(now, zone), looked = (i, d) => i.log.some(e => dayOf(e[0], zone) > day - d), rested = Object.values(lib.items).filter(i => !i.del && !i.still && dayOf(i.at, zone) < day && !looked(i, 2)), best = rested.filter(i => !looked(i, 3) && dayOf(stateOf(i, untilOf(lib, i), now).due, zone) > day + 1);
+  return (best.length ? best : rested).map(i => [hash(i.id + day), i]).sort((a, b) => a[0] - b[0] || (a[1].id < b[1].id ? -1 : 1))[0]?.[1] ?? null;
+}
 
 /** How far away a thing is, as one of five ridges: tomorrow, this week, this month, this season, later. -1: it is here. */
 export function ridgeOf(days) { return days <= 0 ? -1 : days <= 1 ? 0 : days <= 7 ? 1 : days <= 31 ? 2 : days <= 92 ? 3 : 4; }

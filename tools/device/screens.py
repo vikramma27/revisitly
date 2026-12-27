@@ -488,7 +488,7 @@ def calls():
     def begin(day, lib=None, quiet=True, hour=6, **p):
         """The phone at six in the morning of that day, with these settings, and the app left again."""
         sh('am force-stop ' + APP); at(day, hour, 0); sh(f'rm -f {HOME}shared_prefs/calls.xml'); seed(lib=lib, quiet=quiet, **{**dict(call=480), **p}); start(5); sh('input keyevent HOME'); time.sleep(1.5)
-    def still(n=3): t = int(sh('date +%s')) * 1000; l = library(False); keep_ = dict(id='q', at=t - 40 * D, topic='t0', kind='note', title='A quiet thing about herons', url='', note='', tags=[], log=[[t - 30 * D, 3]], returnAt=t + 200 * D, t={}); l['items'] = {f'q{k}': dict(keep_, id=f'q{k}') for k in range(n)}; return l
+    def still(n=3): t = int(sh('date +%s')) * 1000; l = library(False); keep_ = dict(id='q', at=t - 40 * D, topic='t0', kind='note', title='A quiet thing about herons', url='', note='', tags=[], log=[[t - 30 * D, 3]], returnAt=t + 200 * D, t={'returnAt': t - 20 * D}); l['items'] = {f'q{k}': dict(keep_, id=f'q{k}') for k in range(n)}; return l
     shade = lambda name: (sh('cmd statusbar expand-notifications'), time.sleep(3), shot(name))
     # Somebody who was never asked is asked once, and sees whether it works.
     at(0, 6, 0); sh(f'rm -f {HOME}shared_prefs/calls.xml'); seed(); start(9); check('it offers to remind, once', answer('Shall Revisitly remind you once a day?', 'Choose a time', 'offer', 25)); time.sleep(2); shot('sheet-first'); tap('Remind me at 8:00'); tap('Allow', 8, need=False); time.sleep(2); check('the hour is kept, every day, and quiet days too', all(x in prefs_now() for x in ('name="call" value="480"', 'name="days" value="127"', 'name="quiet" value="true"'))); check('the phone knows when to call', alarm('set')); shot('sheet-on')

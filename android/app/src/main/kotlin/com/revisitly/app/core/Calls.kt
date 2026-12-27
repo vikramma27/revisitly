@@ -33,5 +33,6 @@ data class Calls(val at: Int = -1, val days: Int = 127, val weekend: Int = -1, v
     companion object { const val EVENING = 19 * 60 + 30; const val NIGHT = 22 * 60; val NAMES = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"); private fun clock(m: Int) = "%d:%02d".format(java.util.Locale.ROOT, m / 60, m % 60) }
 }
 
-/** On a day on which nothing came back: one saved thing that was not looked at for some days and does not return tomorrow anyway. Another one each day. */
-fun Library.forQuiet(now: Long, zone: Int): Item? { val day = dayOf(now, zone); return items.values.filter { i -> i.del == 0L && !i.still && dayOf(i.at, zone) < day && i.log.none { dayOf(it.at, zone) > day - 3 } && dayOf(stateOf(i, untilOf(i), now).due, zone) > day + 1 }.minWithOrNull(compareBy({ hash(it.id + day) }, { it.id })) }
+/** On a day on which nothing came back: one saved thing, another one each day. First of all one that was not looked at for some days and does not return tomorrow anyway; in a small library also one that rested only yesterday. The same in web/core/library.js. */
+fun Library.forQuiet(now: Long, zone: Int): Item? { val day = dayOf(now, zone); val rested = items.values.filter { i -> i.del == 0L && !i.still && dayOf(i.at, zone) < day && i.log.none { dayOf(it.at, zone) > day - 2 } }
+    return rested.filter { i -> i.log.none { dayOf(it.at, zone) > day - 3 } && dayOf(stateOf(i, untilOf(i), now).due, zone) > day + 1 }.ifEmpty { rested }.minWithOrNull(compareBy<Item>({ hash(it.id + day) }, { it.id })) }
