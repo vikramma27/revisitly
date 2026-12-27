@@ -633,7 +633,7 @@ def wide():
 
 # The clock shows 9:40 on every picture, and never a time that has passed: some places send along a proof with the hour on it, and a phone whose clock is behind that hour does not trust them.
 boot(); adb('root', ok=False); time.sleep(4); adb('wait-for-device'); sh('settings put global auto_time 0'); sh('settings put secure show_ime_with_hard_keyboard 1'); sh((lambda t: t + datetime.timedelta(days=t.timestamp() < time.time()))(datetime.datetime.now(datetime.timezone.utc).replace(hour=9, minute=40, second=0, microsecond=0)).strftime('date %m%d%H%M%Y.%S'), ok=False); adb('install', '-r', '-g' if PART != 'minute' else '-t', APK, t=300)
-try: dict(minute=minute, rooms=rooms, things=things, hands=hands, kept=kept, daily=daily, wide=wide, land=land, mind=mind, probe=probe, brain=lambda: mind(True), call=lambda: call(*PART.split('-')[1:]))[PART.split('-')[0]]()
+try: dict(minute=minute, rooms=rooms, things=things, hands=hands, kept=kept, daily=daily, calls=calls, wide=wide, land=land, mind=mind, probe=probe, brain=lambda: mind(True), call=lambda: call(*PART.split('-')[1:]))[PART.split('-')[0]]()
 except Exception as e:
     import traceback; traceback.print_exc()
     if gone(5) is not None: host('host-after'); sys.exit('\n'.join(wrong + [f'Not the app: the program of GitHub\'s phone itself fell over, it ended with {gone()}.']))
