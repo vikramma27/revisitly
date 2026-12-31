@@ -1,12 +1,12 @@
 {
  "since": "2026-12-26",
  "total": {
-  "apk": 3,
+  "apk": 4,
   "android": {
    "new": 1,
    "signin": 1,
-   "day": 2,
-   "week": 1,
+   "day": 3,
+   "week": 2,
    "month": 1
   },
   "web": {
@@ -19,11 +19,11 @@
  },
  "last": {
   "v2.0.0/revisitly.apk": 5,
-  "count/android-day.json": 2,
+  "count/android-day.json": 3,
   "count/android-month.json": 1,
   "count/android-new.json": 1,
   "count/android-signin.json": 1,
-  "count/android-week.json": 1,
+  "count/android-week.json": 2,
   "count/web-day.json": 0,
   "count/web-month.json": 0,
   "count/web-new.json": 0,
@@ -31,7 +31,8 @@
   "count/web-week.json": 0,
   "v2.0.0-beta.1/revisitly.apk": 6,
   "v2.1.0/revisitly.apk": 2,
-  "v2.2.0/revisitly.apk": 1
+  "v2.2.0/revisitly.apk": 1,
+  "v2.3.0/revisitly.apk": 1
  },
  "days": {
   "2026-12-26": {
@@ -137,5 +138,5 @@
    }
   }
  },
- "read": "2026-12-31T05:10:30.771Z"
+ "read": "2026-12-31T13:54:56.123Z"
 }
