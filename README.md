@@ -14,7 +14,7 @@ Links, videos, files and thoughts fold into paper birds. They fly off over the m
 - **Saves everything**: links, videos, photos, recordings, PDF, Excel, Word, PowerPoint, OpenDocument, EPUB, CSV, Markdown, and your own words. From the share menu, by pasting, or by dropping files in.
 - **Brings it back in time**: each thing returns with a question. You say *Forgotten*, *Hazy* or *Clear*, and that decides how far it flies. The rule behind it is [FSRS-5](https://github.com/open-spaced-repetition).
 - **Becomes your own land**: whatever you still know after a week colours one fold of the mountains. Climb above them and you see everybody on the ridge of the day they return, or watch your land grow: every fold in the order in which you learned it, while one day passes.
-- **Keeps itself up to date**: the Android app finds new versions in the [releases](https://github.com/vikramma27/revisitly/releases), checks them, and installs them with one tap or by itself. The library stays.
+- **Keeps itself up to date**: the Android app finds new versions in the [releases](https://github.com/vikramma27/revisitly/releases), checks them, and installs them with one tap or by itself. The library stays. [How it works](docs/updates.md)
 - **Reminds you**: once a day at your hour, on your days, with what came back or, on a quiet day, with one thing you saved. If the phone was off, the reminder comes later that day.
 - **Fits the time you have**: three minutes are three minutes. Nothing piles up, nothing is overdue, there are no streaks.
 - **Finds every word**: also inside files and saved pages, on Android in photos too, and by wishes such as "PDF from May".
