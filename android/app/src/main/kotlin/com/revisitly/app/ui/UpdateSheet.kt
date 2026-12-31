@@ -36,7 +36,7 @@ fun Nav.updates() { if (sheets.any { it.title == "Updates" }) return; val nav = 
     val seen = app.seen; val may = remember(seen) { u.may() }; val r = u.newer; val metered = remember(seen, r) { u.metered }; var self by remember { mutableStateOf(false) }
     // Back from Android's settings, and it was allowed there: what was wanted goes on.
     LaunchedEffect(seen) { if (seen) { u.back(); if (u.wanted()) { u.forgo(); if (u.newer != null && !u.self) u.now() } } }
-    if (r != null) { T("Revisitly ${r.version} is here.", size = 25f, weight = 620, cut = true, height = 1.15f); News(r.news) } else T("You have ${BuildConfig.VERSION_NAME}.", weight = 640)
+    if (r != null) { T("Revisitly ${r.version} is here.", size = 25f, weight = 620, cut = true, height = 1.15f) } else T("You have ${BuildConfig.VERSION_NAME}.", weight = 640)
     if (u.why.isNotEmpty() && !u.busy) T(u.why, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = look.bad)
     when (u.state) {
         State.COMING, State.CHECKING -> { Coming(u); if (u.state == State.COMING) Btn("Stop", kind = Kind.TEXT) { u.stop() } }
@@ -51,6 +51,7 @@ fun Nav.updates() { if (sheets.any { it.title == "Updates" }) return; val nav = 
             Btn("Look now", Modifier.fillMaxWidth(), sign = "sync") { scope.launch { u.look(true) } }
         }
     }
+    if (r != null && r.news.isNotEmpty()) { Section("What is new"); News(r.news) }
     Column(Modifier.wide()) {
         Set("eye", "Look for updates by itself", "Once a day", 0, u.look) { u.lookBySelf(!u.look) }
         Set("down", "Install them by itself", if (Build.VERSION.SDK_INT >= 31) "While you are not using the app" else "It fetches them. Your Android then asks you each time.", 1, u.self) { val on = !u.self; u.installBySelf(on); self = on && !may }

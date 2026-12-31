@@ -590,8 +590,8 @@ def update():
             time.sleep(1)
         return False
     # By hand: it says so, shows what is new, asks for the permission once, fetches with two breaks, and is replaced.
-    fresh(); allow(False); place.breaks = 2; place.slow = .12; start(3); check('it says that there is a new version', wait('is here.', 25) is not None); shot('offer'); tap('Look'); time.sleep(3); shot('sheet'); check('it shows what is new', find('What is new') is not None or find('It tells you') is not None)
-    check('it says that Android has to allow it', down_to('Allow it', 4) is not None); shot('sheet-allow'); tap('Allow it'); time.sleep(4); shot('android-switch'); check('that leads to the switch of the phone', any('settings' in x.get('package', '') for x in tree())); allow(True); time.sleep(2); a = belongings(); sh('input keyevent BACK'); time.sleep(2)
+    fresh(); allow(False); place.breaks = 2; place.slow = .12; start(3); check('it says that there is a new version', wait('is here.', 25) is not None); shot('offer'); tap('Look'); time.sleep(3); shot('sheet'); check('it shows what is new', find('What is new') is not None and find('It tells you') is not None); whole('Allow it', 'the sheet with a new version')
+    check('it says that Android has to allow it', find('Android asks once whether') is not None); tap('Allow it'); time.sleep(4); shot('android-switch'); check('that leads to the switch of the phone', any('settings' in x.get('package', '') for x in tree())); allow(True); time.sleep(2); a = belongings(); sh('input keyevent BACK'); time.sleep(2)
     if 'com.revisitly' not in sh('dumpsys window | grep mCurrentFocus', ok=False): note('the phone ended the app when it was allowed: it is opened again'); start(4)
     check('back from there it begins by itself', wait('On its way', 25) is not None); shot('coming')
     if old: check('the older phone asks', yes())
@@ -610,18 +610,18 @@ def update():
     # What must not be installed: a damaged file, another app, and a version signed by somebody else.
     look = lambda: (start(3), go('update', pause=5))
     fresh(); allow(True); place.body = place.body[:-5000] + bytes(5000); look(); tap('Update now'); check('a damaged file is thrown away', wait('arrived damaged', 60) is not None); shot('damaged'); check('and the old version stays', version_now() == mine)
-    other = os.path.join(os.path.dirname(APK), 'revisitly.apk'); fresh(); place.gives(other); look(); tap('Update now'); check('another app is refused', wait('not a version of Revisitly', 60) is not None); shot('foreign')
+    other = os.path.join(os.path.dirname(APK), 'revisitly.apk'); fresh(); place.gives(other); look(); shot('foreign-before'); tap('Update now'); check('another app is refused', wait('not a version of Revisitly', 60) is not None or keep('foreign.txt', sh('logcat -d -s Updater', ok=False))); shot('foreign')
     bt = sorted(os.listdir(SDK + 'build-tools'))[-1]; d = tempfile.mkdtemp() + '/'; run(f'keytool -genkeypair -keystore {d}k.p12 -storetype PKCS12 -storepass android -alias a -keyalg RSA -keysize 2048 -validity 100 -dname CN=Somebody'); note('signed by somebody else: ' + run(f'cp {next_} {d}n.apk && {SDK}build-tools/{bt}/apksigner sign --ks {d}k.p12 --ks-pass pass:android {d}n.apk && echo yes', 120)[-200:])
     fresh(); place.gives(d + 'n.apk'); look(); tap('Update now'); time.sleep(3)
     if old: yes(20)
-    check('a version signed by somebody else is refused', wait('not a version of Revisitly', 40) is not None or wait('Android', 10) is not None); shot('other-key'); check('and the old version stays with its library', version_now() == mine and len(belongings()['items']) > 20)
+    check('a version signed by somebody else is refused', wait('not a version of Revisitly', 40) is not None or wait('Android says that this version does not fit', 10) is not None or find('Android could not install it') is not None); note('it says: ' + ' | '.join(x['text'] for x in tree() if 'nstall' in x.get('text', '') or 'made by us' in x.get('text', ''))); shot('other-key'); check('and the old version stays with its library', version_now() == mine and len(belongings()['items']) > 20)
     # Without a connection nobody is bothered; who asks is told.
     fresh(); place.up = False; start(8); check('without a connection it says nothing', find('is here.') is None and find('could not be reached') is None); go('update', pause=4); tap('Look now'); check('who asks is told', wait('could not be reached', 40) is not None); shot('no-connection')
     fresh(look=False); start(12); check('switched off it does not look', not place.asked)
     # By itself: never while somebody uses the app, and without a word when nobody does.
     fresh(self=True); allow(True); start(12); job(); time.sleep(25); check('it fetches, but nothing happens while the app is open', version_now() == mine and any(p_.startswith('/download/') for p_, _ in place.asked)); check('and nobody is asked', wait('is here.', 3) is None); a = belongings(); sh('input keyevent HOME'); time.sleep(3); job()
     if old:
-        time.sleep(15); check('the older phone says that it is ready', 'is ready' in said_()); check('and does not begin by itself', version_now() == mine); sh('cmd statusbar expand-notifications'); time.sleep(3); shot('ready'); sh('cmd statusbar collapse'); start(3); check('inside too', wait('ready to install', 20) is not None); shot('ready-inside'); tap('Install'); check('one touch, and Android asks', yes()); check('the new version is in place', becomes(new))
+        time.sleep(15); check('the older phone says that it is ready', 'is ready' in said_()); check('and does not begin by itself', version_now() == mine); sh('cmd statusbar expand-notifications'); time.sleep(3); shot('ready'); sh('cmd statusbar collapse'); go('update', pause=5); check('inside too', find('It is on this phone and checked') is not None); shot('ready-inside'); tap('Install it'); check('one touch, and Android asks', yes()); check('the new version is in place', becomes(new))
     else: check('when it is left, the new version comes by itself', becomes(new)); shot('by-itself'); check('nothing stands on the screen', 'com.revisitly' not in sh('dumpsys window | grep mCurrentFocus', ok=False))
     check('everything is still here', belongings() == a); start(8); shot('by-itself-after'); memory('after the update')
     # The library cannot be read after an update: the copy from before stands in.

@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { app.store.awaitReady(); snapshotFlow { listOf(app.minute, app.store.prefs.started, app.store.prefs.count, app.store.prefs.email.isEmpty()) }.collect { launch { app.count.look { nav.say("Revisitly counts how many devices use it. Not who you are, and nothing you save.", "Leave me out") { app.store.pref { copy(count = false) }; nav.say("This phone is not counted.") } } } } }
         lifecycleScope.launch { snapshotFlow { app.store.ready && app.store.prefs.started && app.seen && nav.free && app.updates.word != null }.collectLatest { if (it) { delay(4_000); nav.aboutUpdate() } } }
         // Some phones end the app while its owner allows it to install; then it goes on from here.
-        if (savedInstanceState == null) lifecycleScope.launch { app.store.awaitReady(); if (app.store.prefs.started && app.updates.wanted()) nav.updates() }
+        lifecycleScope.launch { app.store.awaitReady(); if (app.store.prefs.started && app.updates.wanted()) nav.updates() }
         if (savedInstanceState == null) lifecycleScope.launch { app.store.awaitReady(); if (!app.store.prefs.started) return@launch; delay(9_000); if (app.seen && nav.free) nav.aboutCalls() }
         world.setHour(app.hour, true); world.go("today", true); if (savedInstanceState == null) handle(intent); app.settle()
     }
