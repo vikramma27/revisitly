@@ -314,6 +314,7 @@ def letters():
             for _ in range(4): # empty the sheet, and look whether it is
                 sh('input keycombination 113 29', ok=False); sh('input keyevent 67'); time.sleep(1)
                 if not any('Read' in x for x in fields()): break
+                sh('input keyevent 123; input keyevent ' + ' '.join(['67'] * 90)); time.sleep(1) # sometimes the phone does not take "select all": then letter by letter
             write(a); time.sleep(1.2); one = fields(); write(b); time.sleep(2); two = fields(); now = sh('date +%H:%M:%S')
             if not any(x.lower() == (a + b).lower() for x in two): lost[w].append((now, one[:1], two[:1])); shot(f'letters-{w}-{turn}')
     for w, l in lost.items(): note(f'letters, {w}: lost {len(l)} times of 3 {l}')
