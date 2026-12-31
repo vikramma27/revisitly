@@ -1,5 +1,5 @@
 """Uses the app on GitHub's phone as a person would, photographs every screen and measures what it costs: python3 tools/device/screens.py APK OUT PART
-Parts: minute (the first minute), rooms (every page, by day and by night), things (every kind of file, opened), hands (saving, sharing, revisiting, leaving and coming back), kept (nothing gets lost: what was begun, picked, recorded, brought along; a new day, a full phone), daily (topics, another day, other apps, the call, the home screen, everything out and back), mind and brain (the small and the large model in a file, fetched and asked), wide (all of it on a phone held sideways, on a tablet and on a small phone), land (after a year)."""
+Parts: minute (the first minute), rooms (every page, by day and by night), things (every kind of file, opened), hands (saving, sharing, revisiting, leaving and coming back), kept (nothing gets lost: what was begun, picked, recorded, brought along; a new day, a full phone), daily (topics, another day, other apps, the call, the home screen, everything out and back), mind and brain (the small and the large model in a file, fetched and asked), wide (all of it on a phone held sideways, on a tablet and on a small phone), land (after a year), update and update-old (new versions of the app itself, on a new and on an older Android)."""
 import json, xml.etree.ElementTree as ET, tempfile, zipfile, datetime
 from phone import *
 PART = sys.argv[3]; MAIN = APP + '/com.revisitly.app.MainActivity'; SHARE = APP + '/com.revisitly.app.ShareActivity'; HOME = f'/data/data/{APP}/'; D = 86_400_000; THINGS = os.path.join(os.path.dirname(__file__), '../../tests/things/')
@@ -537,6 +537,97 @@ def calls():
         except Exception: pass
         time.sleep(4)
     check('the phone has really started again', sh('cat /proc/sys/kernel/random/boot_id', ok=False) != before); adb('root', ok=False); time.sleep(4); adb('wait-for-device'); time.sleep(40); sh('settings put global auto_time 0'); check('after a real restart the phone knows the hour without the app being opened', alarm('restarted')); sh('input keyevent WAKEUP'); sh('wm dismiss-keyguard', ok=False); at(29, 8, 11); comes('and it calls the next morning', 'came back', 90); shade('restarted')
+class Place:
+    """Stands in for GitHub: gives the app update.json and the new version, as the test wants it. Seen from the phone this machine is 10.0.2.2."""
+    def __init__(self, apk):
+        import http.server, threading, hashlib
+        self.body = open(apk, 'rb').read(); self.about = json.load(open(os.path.join(os.path.dirname(APK), 'update.json'))); self.asked = []; self.breaks = 0; self.slow = 0; self.up = True; me = self
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def do_GET(self):
+                r = self.headers.get('Range'); me.asked.append((self.path, r))
+                if not me.up: self.close_connection = True; self.connection.close(); return
+                if self.path == '/latest/download/update.json': b = json.dumps(me.about).encode(); self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b); return
+                if self.path != f'/download/{me.about["tag"]}/{me.about["file"]}': self.send_error(404); return
+                at = int(re.findall(r'\d+', r)[0]) if r else 0; b = me.body[at:]; self.send_response(206 if r else 200); self.send_header('Content-Length', str(len(b)))
+                if r: self.send_header('Content-Range', f'bytes {at}-{len(me.body) - 1}/{len(me.body)}')
+                self.end_headers()
+                if me.breaks: me.breaks -= 1; self.wfile.write(b[:len(b) // 3]); self.close_connection = True; return
+                try:
+                    for k in range(0, len(b), 1 << 18): self.wfile.write(b[k:k + (1 << 18)]); time.sleep(me.slow)
+                except OSError: pass
+        s = http.server.ThreadingHTTPServer(('0.0.0.0', 8099), H); s.daemon_threads = True; threading.Thread(target=s.serve_forever, daemon=True).start()
+    def gives(self, apk): import hashlib; self.body = open(apk, 'rb').read(); self.about.update(size=len(self.body), sha256=hashlib.sha256(self.body).hexdigest())
+def version_now(): m = re.search(r'versionCode=(\d+)', sh('dumpsys package ' + APP)); return int(m[1]) if m else 0
+def versions(name, **p):
+    """What the app has written down about new versions, put there from outside."""
+    owner = sh(f'stat -c %U:%G {HOME}'); f = tempfile.mkdtemp() + '/updates.xml'
+    open(f, 'w').write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>" + ''.join(f'<boolean name="{k}" value="{str(v).lower()}"/>' if isinstance(v, bool) else f'<long name="{k}" value="{v}"/>' if isinstance(v, int) else f'<string name="{k}">{v}</string>' for k, v in p.items()) + '</map>')
+    adb('push', f, HOME + 'shared_prefs/updates.xml'); sh(f'chown -R {owner} {HOME}shared_prefs; restorecon -R {HOME}')
+def belongings():
+    """All that is somebody's own: the things in the library, the files byte for byte, the settings."""
+    l = json.loads(sh(f'cat {HOME}files/library.json')); return dict(items=l['items'], topics=l['topics'], files=sorted(sh(f'cd {HOME}files && md5sum things/* pages/* 2>/dev/null', ok=False).splitlines()), settings=sorted(x.strip() for x in sh(f'cat {HOME}shared_prefs/revisitly.xml').splitlines() if '<' in x and 'synced' not in x), places=sh(f'cat {HOME}shared_prefs/places.xml', ok=False))
+def update():
+    """New versions: offered, fetched with a break, put in place with everything kept; damaged and foreign files refused; by itself while nobody looks and never while somebody does; removed and put back."""
+    old = PART == 'update-old'; sh('cmd wifi set-wifi-enabled enabled', ok=False); sh('svc wifi enable', ok=False); mine = version_now(); note(f'this is version {mine}, Android {sh("getprop ro.build.version.release")}')
+    if not APP.endswith('.bench'):
+        # The app as people get it, put over the one they have, by hand as it has to be this once; then it asks the real GitHub.
+        adb('uninstall', APP); adb('install', '-g', os.path.join(os.path.dirname(APK), 'before.apk'), t=300); was = version_now(); seed(files=True, call=480, weekend=600); start(9); go('item', 'i3'); go('library'); sh('input keyevent HOME'); time.sleep(4); a = belongings(); adb('install', '-r', APK, t=300); time.sleep(5); b = belongings(); check(f'from {was} to {version_now()}: everything is still here', a == b and version_now() == mine > was); [note(f'different: {k}') for k in a if a[k] != b[k]]
+        check('the hour of the reminder is still known', alarm('updated')); start(4); check('it says that it is a new version', wait('Revisitly is now', 20) is not None); shot('real-now'); go('you', pause=4); check('there is a line for updates', down_to('Updates', 9) is not None); shot('real-line'); tap('Updates'); time.sleep(4); tap('Look now'); time.sleep(6); shot('real-sheet'); check('the real GitHub says that this is the newest', wait('This is the newest version', 25) is not None); return
+    next_ = os.path.join(os.path.dirname(APK), 'next.apk'); place = Place(next_); base = 'http://10.0.2.2:8099'; new = place.about['code']
+    def fresh(**p): sh('am force-stop ' + APP); r = adb('install', '-r', '-d', '-g', APK, t=300, ok=False); version_now() == mine or (adb('uninstall', APP, ok=False), adb('install', '-g', APK, t=300)); seed(files=True, call=480); versions('updates', **{**dict(base=base, knew=mine), **p}); place.asked.clear(); place.breaks = 0; place.slow = 0; place.up = True; place.about.update(json.load(open(os.path.join(os.path.dirname(APK), 'update.json')))); place.gives(next_)
+    allow = lambda on: sh(f'appops set {APP} REQUEST_INSTALL_PACKAGES {"allow" if on else "deny"}'); job = lambda n=77: note('the daily job: ' + sh(f'cmd jobscheduler run -f {APP} {n}', ok=False)); said_ = lambda: sh(f'dumpsys notification --noredact | grep -A60 "pkg={APP} " | grep -E "android.title="', ok=False)
+    def becomes(v, most=150):
+        end = time.time() + most
+        while time.time() < end and version_now() != v: time.sleep(2)
+        time.sleep(4); return version_now() == v
+    def yes(most=60):
+        """Android's own question, which only older phones ask. Its button is called differently from phone to phone."""
+        end = time.time() + most
+        while time.time() < end and version_now() == mine:
+            e = next((x for x in tree() if x.get('package', '').endswith('packageinstaller') and x.get('text', '').lower() in ('update', 'install')), None)
+            if e: shot('android-asks'); x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); return True
+            time.sleep(1)
+        return False
+    # By hand: it says so, shows what is new, asks for the permission once, fetches with two breaks, and is replaced.
+    fresh(); allow(False); place.breaks = 2; place.slow = .12; start(3); check('it says that there is a new version', wait('is here.', 25) is not None); shot('offer'); tap('Look'); time.sleep(3); shot('sheet'); check('it shows what is new', find('What is new') is not None or find('It tells you') is not None)
+    check('it says that Android has to allow it', down_to('Allow it', 4) is not None); shot('sheet-allow'); tap('Allow it'); time.sleep(4); shot('android-switch'); check('that leads to the switch of the phone', any('settings' in x.get('package', '') for x in tree())); allow(True); time.sleep(2); a = belongings(); sh('input keyevent BACK'); time.sleep(2)
+    if 'com.revisitly' not in sh('dumpsys window | grep mCurrentFocus', ok=False): note('the phone ended the app when it was allowed: it is opened again'); start(4)
+    check('back from there it begins by itself', wait('On its way', 25) is not None); shot('coming')
+    if old: check('the older phone asks', yes())
+    check('the new version is in place', becomes(new)); b = belongings(); check('everything is still here', a == b); [note(f'different: {k}') for k in a if a[k] != b[k]]; ranges = [r for p_, r in place.asked if p_.startswith('/download/') and r]; check(f'after the breaks it went on where it had stopped: {ranges}', len(ranges) >= 2); check('the fetched file is gone again', 'apk' not in sh(f'ls {HOME}no_backup/update', ok=False)); check('the hour of the reminder is still known', alarm('updated')); check('a second copy of the library was made', sh(f'ls {HOME}files/library-before.json', ok=False).endswith('.json'))
+    note('it says outside: ' + said_()); check('it says outside that it is new now', 'Revisitly is now 9.9.9' in said_()); start(3); check('and inside', wait('Revisitly is now 9.9.9', 20) is not None); shot('now'); tap('What is new'); time.sleep(2); shot('news'); sh('input keyevent BACK'); time.sleep(1); go('library'); shot('library-after'); go('you', pause=4); down_to('Updates', 9); shot('line-after')
+    # The same version once more, if something seems broken.
+    when = lambda: re.search(r'lastUpdateTime=(.*)', sh('dumpsys package ' + APP))[1]; t = when(); tap('Updates'); time.sleep(3); shot('sheet-newest'); check('it says that this is the newest', find('This is the newest version') is not None); place.slow = 0; a = belongings(); down_to('Install this version again', 5); tap('Install this version again')
+    if old: end = time.time() + 40; ok = False
+    while old and time.time() < end and not ok:
+        e = next((x for x in tree() if x.get('package', '').endswith('packageinstaller') and x.get('text', '').lower() in ('update', 'install')), None)
+        if e: x, y, X, Y = box(e); sh(f'input tap {(x + X) // 2} {(y + Y) // 2}'); ok = True
+        time.sleep(1)
+    end = time.time() + 90
+    while time.time() < end and when() == t: time.sleep(2)
+    time.sleep(3); check('the same version can be installed again, and everything stays', when() != t and belongings() == a)
+    # What must not be installed: a damaged file, another app, and a version signed by somebody else.
+    look = lambda: (start(3), go('update', pause=5))
+    fresh(); allow(True); place.body = place.body[:-5000] + bytes(5000); look(); tap('Update now'); check('a damaged file is thrown away', wait('arrived damaged', 60) is not None); shot('damaged'); check('and the old version stays', version_now() == mine)
+    other = os.path.join(os.path.dirname(APK), 'revisitly.apk'); fresh(); place.gives(other); look(); tap('Update now'); check('another app is refused', wait('not a version of Revisitly', 60) is not None); shot('foreign')
+    bt = sorted(os.listdir(SDK + 'build-tools'))[-1]; d = tempfile.mkdtemp() + '/'; run(f'keytool -genkeypair -keystore {d}k.p12 -storetype PKCS12 -storepass android -alias a -keyalg RSA -keysize 2048 -validity 100 -dname CN=Somebody'); note('signed by somebody else: ' + run(f'cp {next_} {d}n.apk && {SDK}build-tools/{bt}/apksigner sign --ks {d}k.p12 --ks-pass pass:android {d}n.apk && echo yes', 120)[-200:])
+    fresh(); place.gives(d + 'n.apk'); look(); tap('Update now'); time.sleep(3)
+    if old: yes(20)
+    check('a version signed by somebody else is refused', wait('not a version of Revisitly', 40) is not None or wait('Android', 10) is not None); shot('other-key'); check('and the old version stays with its library', version_now() == mine and len(belongings()['items']) > 20)
+    # Without a connection nobody is bothered; who asks is told.
+    fresh(); place.up = False; start(8); check('without a connection it says nothing', find('is here.') is None and find('could not be reached') is None); go('update', pause=4); tap('Look now'); check('who asks is told', wait('could not be reached', 40) is not None); shot('no-connection')
+    fresh(look=False); start(12); check('switched off it does not look', not place.asked)
+    # By itself: never while somebody uses the app, and without a word when nobody does.
+    fresh(self=True); allow(True); start(12); job(); time.sleep(25); check('it fetches, but nothing happens while the app is open', version_now() == mine and any(p_.startswith('/download/') for p_, _ in place.asked)); check('and nobody is asked', wait('is here.', 3) is None); a = belongings(); sh('input keyevent HOME'); time.sleep(3); job()
+    if old:
+        time.sleep(15); check('the older phone says that it is ready', 'is ready' in said_()); check('and does not begin by itself', version_now() == mine); sh('cmd statusbar expand-notifications'); time.sleep(3); shot('ready'); sh('cmd statusbar collapse'); start(3); check('inside too', wait('ready to install', 20) is not None); shot('ready-inside'); tap('Install'); check('one touch, and Android asks', yes()); check('the new version is in place', becomes(new))
+    else: check('when it is left, the new version comes by itself', becomes(new)); shot('by-itself'); check('nothing stands on the screen', 'com.revisitly' not in sh('dumpsys window | grep mCurrentFocus', ok=False))
+    check('everything is still here', belongings() == a); start(8); shot('by-itself-after'); memory('after the update')
+    # The library cannot be read after an update: the copy from before stands in.
+    sh('am force-stop ' + APP); sh(f"echo broken > {HOME}files/library.json"); start(6); shot('from-the-copy'); go('library'); n = len(lib_now()['items']); check(f'a library that cannot be read comes from the copy: {n} things', n == len(a['items']))
+    # Removed with its data kept, and put back.
+    sh('am force-stop ' + APP); a = belongings(); r = sh(f'pm uninstall -k {APP}', ok=False); adb('install', '-g', next_, t=300); check(f'removed ({r}) and installed again, everything is here', belongings() == a); start(6); shot('put-back'); check('Android is told to offer that', 'HAS_FRAGILE_USER_DATA' in sh('dumpsys package ' + APP).upper() or note('(this Android does not write it down)') is None)
 def aloud():
     """Read aloud, stopped at once, then read to the end. The last chapter is spoken in a few seconds: whoever takes a picture first finds nothing left to stop."""
     voice = sh('cmd package query-services --brief -a android.intent.action.TTS_SERVICE', ok=False); voice = next((l.strip() for l in voice.splitlines() if '/' in l), ''); said = lambda: int(sh('logcat -d | grep -c "Synthesis request"', ok=False) or 0); held = lambda: 'ConnectionRecord' in sh('dumpsys activity services ' + voice.split('/')[0], ok=False) # Android itself holds it for the app, so the app's name stands nowhere
@@ -657,7 +748,7 @@ def wide():
 
 # The clock shows 9:40 on every picture, and never a time that has passed: some places send along a proof with the hour on it, and a phone whose clock is behind that hour does not trust them.
 boot(); adb('root', ok=False); time.sleep(4); adb('wait-for-device'); sh('settings put global auto_time 0'); sh('settings put secure show_ime_with_hard_keyboard 1'); sh((lambda t: t + datetime.timedelta(days=t.timestamp() < time.time()))(datetime.datetime.now(datetime.timezone.utc).replace(hour=9, minute=40, second=0, microsecond=0)).strftime('date %m%d%H%M%Y.%S'), ok=False); adb('install', '-r', '-g' if PART != 'minute' else '-t', APK, t=300)
-try: dict(minute=minute, rooms=rooms, things=things, hands=hands, kept=kept, daily=daily, calls=calls, wide=wide, land=land, mind=mind, probe=probe, brain=lambda: mind(True), call=lambda: call(*PART.split('-')[1:]))[PART.split('-')[0]]()
+try: dict(minute=minute, rooms=rooms, things=things, hands=hands, kept=kept, daily=daily, calls=calls, update=update, wide=wide, land=land, mind=mind, probe=probe, brain=lambda: mind(True), call=lambda: call(*PART.split('-')[1:]))[PART.split('-')[0]]()
 except Exception as e:
     import traceback; traceback.print_exc()
     if gone(5) is not None: host('host-after'); sys.exit('\n'.join(wrong + [f'Not the app: the program of GitHub\'s phone itself fell over, it ended with {gone()}.']))

@@ -22,6 +22,7 @@ import com.revisitly.app.data.Store
 import com.revisitly.app.ui.*
 import com.revisitly.app.world.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
 
 /** Three layers: the world, the paper with its words, and a clear one in front that exists only while something folds. */
 class MainActivity : ComponentActivity() {
@@ -36,6 +37,9 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch { snapshotFlow { app.night }.collect { WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = !it } }
         // Counted when the day, the settings or the sign-in changed, never while nobody looks.
         lifecycleScope.launch { app.store.awaitReady(); snapshotFlow { listOf(app.minute, app.store.prefs.started, app.store.prefs.count, app.store.prefs.email.isEmpty()) }.collect { launch { app.count.look { nav.say("Revisitly counts how many devices use it. Not who you are, and nothing you save.", "Leave me out") { app.store.pref { copy(count = false) }; nav.say("This phone is not counted.") } } } } }
+        lifecycleScope.launch { snapshotFlow { app.store.ready && app.store.prefs.started && app.seen && nav.free && app.updates.word != null }.collectLatest { if (it) { delay(4_000); nav.aboutUpdate() } } }
+        // Some phones end the app while its owner allows it to install; then it goes on from here.
+        if (savedInstanceState == null) lifecycleScope.launch { app.store.awaitReady(); if (app.store.prefs.started && app.updates.wanted()) nav.updates() }
         if (savedInstanceState == null) lifecycleScope.launch { app.store.awaitReady(); if (!app.store.prefs.started) return@launch; delay(9_000); if (app.seen && nav.free) nav.aboutCalls() }
         world.setHour(app.hour, true); world.go("today", true); if (savedInstanceState == null) handle(intent); app.settle()
     }
@@ -45,7 +49,7 @@ class MainActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); window.decorView.post { bars() } }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handle(intent) }
     /** From the reminder, the widget and the shortcuts. */
-    private fun handle(i: Intent) { val to = i.getStringExtra("go") ?: return; i.removeExtra("go"); lifecycleScope.launch { app.store.awaitReady(); if (!app.store.prefs.started) return@launch; when (to) { "visit" -> { nav.go("today"); nav.visit(app.store.lib.today(System.currentTimeMillis(), Store.zone, app.store.prefs.limit).items.map { it.id }) }; "one" -> { nav.go("today"); app.store.item(i.getStringExtra("id").orEmpty())?.let { nav.visit(listOf(it.id), true) } }; "save" -> nav.save(); "item" -> { val id = i.getStringExtra("id").orEmpty(); if (app.store.item(id) != null) nav.go("item", id) }; "read" -> app.store.item(i.getStringExtra("id").orEmpty())?.let { nav.open(it) }; "topic" -> nav.go("topic", i.getStringExtra("id").orEmpty()); in setOf("today", "library", "search", "you") -> nav.go(to) } } }
+    private fun handle(i: Intent) { val to = i.getStringExtra("go") ?: return; i.removeExtra("go"); lifecycleScope.launch { app.store.awaitReady(); if (!app.store.prefs.started) return@launch; when (to) { "visit" -> { nav.go("today"); nav.visit(app.store.lib.today(System.currentTimeMillis(), Store.zone, app.store.prefs.limit).items.map { it.id }) }; "one" -> { nav.go("today"); app.store.item(i.getStringExtra("id").orEmpty())?.let { nav.visit(listOf(it.id), true) } }; "save" -> nav.save(); "update" -> { nav.go("you"); nav.updates() }; "item" -> { val id = i.getStringExtra("id").orEmpty(); if (app.store.item(id) != null) nav.go("item", id) }; "read" -> app.store.item(i.getStringExtra("id").orEmpty())?.let { nav.open(it) }; "topic" -> nav.go("topic", i.getStringExtra("id").orEmpty()); in setOf("today", "library", "search", "you") -> nav.go(to) } } }
     override fun onStart() { super.onStart(); Reminder.answered(this); app.tick(); world.patience = if (app.saving) 2.0 else 14.0; run(); ContextCompat.registerReceiver(this, set, IntentFilter(Intent.ACTION_TIME_CHANGED).apply { addAction(Intent.ACTION_TIMEZONE_CHANGED) }, ContextCompat.RECEIVER_NOT_EXPORTED) }
     private fun run() { clock?.cancel(); clock = lifecycleScope.launch { while (true) { delay(600_000 - System.currentTimeMillis() % 600_000 + 50); app.tick() } } }
     /** Somebody has set the clock, or has travelled. */

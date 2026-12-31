@@ -28,7 +28,7 @@ const parts = x => `${many(x.android, 'phone')}, ${many(x.web, 'browser')}`;
 
 function tiles(f) {
   const t = (name, n, ...more) => el('div', {}, el('dt', {}, name), el('dd', { class: 'big' }, num(n)), ...more.filter(Boolean).map(m => el('dd', { class: 'more' }, m)));
-  return [t('Downloads of the Android app', f.apk, 'Updates included'), t('Devices so far', sum(f.fresh), parts(f.fresh)), t('Signed in with Google', sum(f.signed), parts(f.signed)),
+  return [t('Downloads of the Android app', f.apk, 'Updates from inside the app are not counted here'), t('Devices so far', sum(f.fresh), parts(f.fresh)), t('Signed in with Google', sum(f.signed), parts(f.signed)),
     t('Active today', sum(f.day), parts(f.day), f.yesterday && `Yesterday ${num(sum(f.yesterday))}`), t('Active this week', sum(f.week), parts(f.week), f.lastWeek && `Last week ${num(sum(f.lastWeek))}`), t('Active in ' + month(f.monthAt), sum(f.month), parts(f.month), f.lastMonth && `${month(f.beforeAt)} ${num(sum(f.lastMonth))}`)];
 }
 /** Columns by day, the browsers standing on the phones, with every number in a table below. */

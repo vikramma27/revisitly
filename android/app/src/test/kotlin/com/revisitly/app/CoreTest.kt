@@ -26,6 +26,15 @@ internal val JsonElement.strings get() = jsonArray.map { it.s }
 internal fun near(what: String, want: Double, got: Double, by: Double = 1e-9) = assertTrue("$what: $want, not $got", abs(want - got) <= by * max(1.0, abs(want)))
 
 class CoreTest {
+    /** What a release says about itself, and what is not believed. */
+    @Test fun newVersions() {
+        fun j(vararg other: Pair<String, String>) = (mapOf("version" to "\"2.4.0\"", "code" to "25", "tag" to "\"v2.4.0\"", "file" to "\"update-package.bin\"", "size" to "17000000", "sha256" to "\"${"aB".repeat(32)}\"", "sdk" to "29", "news" to "[\" One \",\"\",\"Two\"]") + other).entries.joinToString(",", "{", "}") { "\"${it.key}\":${it.value}" }
+        val r = Release.read(j())!!; assertEquals(25L, r.code); assertEquals("ab".repeat(32), r.sum); assertEquals(listOf("One", "Two"), r.news); assertEquals("17 MB", r.large)
+        for (bad in listOf("tag" to "\"../x\"", "file" to "\"a/b.apk\"", "file" to "\"a..b\"", "sha256" to "\"12\"", "size" to "0", "size" to "9999999999", "code" to "-1", "code" to "\"x\"", "version" to "\"\"")) assertNull("$bad", Release.read(j(bad)))
+        assertNull(Release.read("")); assertNull(Release.read("<html>")); assertNull(Release.read("[]")); assertNull(Release.read("{}")); assertNotNull("more than is known today does no harm", Release.read(j("later" to "[1]")))
+    }
+    @Test fun lookingAgain() { val h = 3_600_000L; val now = 1_800_000_000_000L; assertTrue(Release.due(0, now)); assertFalse(Release.due(now - 11 * h, now)); assertTrue(Release.due(now - 12 * h, now)); assertTrue("a clock that was set back", Release.due(now + 900 * h, now)) }
+    @Test fun goingOn() { assertEquals(0L, Release.goesOn(200, null, 500)); assertEquals(500L, Release.goesOn(206, "bytes 500-999/1000", 500)); assertNull("another piece than asked for", Release.goesOn(206, "bytes 0-999/1000", 500)); assertNull(Release.goesOn(416, "bytes */400", 500)); assertNull(Release.goesOn(404, null, 0)) }
     /** When it calls. 28 December 2026 is a Monday. */
     @Test fun calls() {
         fun t(s: String) = LocalDateTime.parse(s)

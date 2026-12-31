@@ -49,6 +49,7 @@ class Store(private val c: Context, val scope: CoroutineScope) {
     private val sp = c.getSharedPreferences("revisitly", Context.MODE_PRIVATE); private val main = File(c.filesDir, "library.json"); private val one = Mutex(); private var later: Job? = null; private var again: Job? = null; private var dirty = false
     /** What was changed last could not be written down, most likely because the phone is full. It is tried again until it works. */
     var broken by mutableStateOf(false); private set
+    private val before = File(c.filesDir, "library-before.json")
     private val places = c.getSharedPreferences("places", Context.MODE_PRIVATE)
     /** Told after every change made by the person (not after a sync). */
     var onChange: () -> Unit = {}
@@ -58,9 +59,13 @@ class Store(private val c: Context, val scope: CoroutineScope) {
         scope.launch {
             val got = withContext(Dispatchers.IO) { runCatching { if (!main.exists() && !File(main.path + ".bak").exists()) Library() else readLibrary(Json.parseToJsonElement(AtomicFile(main).readFully().decodeToString())) }.getOrNull() }
             if (got == null) { withContext(Dispatchers.IO) { runCatching { main.copyTo(File(c.filesDir, "library-unreadable-${System.currentTimeMillis()}.json"), true) } }; trouble = "Your library file could not be read. It was put aside, not deleted." }
-            lib = merge(got?.tidy() ?: Library(), lib); ready = true
+            // Better the library as it was before the last update than an empty one.
+            val old = if (got != null) null else withContext(Dispatchers.IO) { runCatching { readLibrary(Json.parseToJsonElement(before.readText())) }.getOrNull() }; if (old != null) { trouble = "Your library file could not be read. It was put aside, and you see the library as it was before the last update."; dirty = true }
+            lib = merge((got ?: old)?.tidy() ?: Library(), lib); ready = true; if (dirty) flush()
         }
     }
+    /** A second copy of the library, made just before a new version takes over. */
+    fun before() { if (main.length() > 0) writeWhole(before) { o -> main.inputStream().use { it.copyTo(o) } } }
     suspend fun awaitReady() { while (!ready) delay(15) }
 
     fun set(l: Library, quietly: Boolean = false) { if (l == lib) return; lib = l; dirty = true; later?.cancel(); later = scope.launch { delay(250); flush() }; if (!quietly) onChange() }

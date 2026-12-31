@@ -2,6 +2,7 @@
 name: Release
 on:
   push: { tags: ["v*.*.*"] }
+  workflow_dispatch: # by tag.yml, with the tag as the place it runs at
 permissions: { contents: read, actions: read }
 
 jobs:
@@ -30,13 +31,15 @@ jobs:
           who=$("$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --print-certs revisitly.apk); echo "$who"
           if echo "$who" | grep -q "Android Debug"; then echo "::error::Signed with the key for trying things out."; exit 1; fi
           sha256sum revisitly.apk > SHA256SUMS; cat SHA256SUMS
+          # The same file once more, under a name for the app alone: so an update is not counted as somebody new who downloads it. update.json says what it is.
+          cp revisitly.apk update-package.bin; cd ..; node tools/update.mjs "$GITHUB_REF_NAME" out/revisitly.apk update-package.bin > out/update.json; cat out/update.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: apps, path: out, retention-days: 14 }
 
   phone:
     needs: app
     uses: ./.github/workflows/phone.yml
-    with: { file: revisitly.apk, id: com.revisitly.app, parts: '["minute", "rooms", "things", "hands", "daily", "calls", "wide", "kept", "land"]' } # not "mind" and "brain": the file for people carries the AI's engine for real phones only, and GitHub's phone has a computer's processor. android.yml tries both with the same code
+    with: { file: revisitly.apk, id: com.revisitly.app, parts: '["minute", "rooms", "things", "hands", "daily", "calls", "wide", "kept", "land", "update"]' } # not "mind" and "brain": the file for people carries the AI's engine for real phones only, and GitHub's phone has a computer's processor. android.yml tries both with the same code
 
   release:
     needs: phone
@@ -53,4 +56,4 @@ jobs:
         run: |
           notes="docs/releases/$TAG.md"; test -f "$notes" || { echo "Revisitly ${TAG#v}" > notes.md; notes=notes.md; }
           pre=; case "$TAG" in *-*) pre=--prerelease;; esac
-          gh release create "$TAG" out/revisitly.apk out/SHA256SUMS --verify-tag --title "Revisitly ${TAG#v}" --notes-file "$notes" $pre
+          gh release create "$TAG" out/revisitly.apk out/update-package.bin out/update.json out/SHA256SUMS --verify-tag --title "Revisitly ${TAG#v}" --notes-file "$notes" $pre

@@ -16,6 +16,7 @@ jobs:
       - run: node tools/stamp.mjs --check
       - run: node tests/mind.mjs
       - run: node tests/numbers.mjs
+      - run: node tests/update.mjs
       - run: node tests/web-app.mjs pictures
         env: { AT_ONCE: 2 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

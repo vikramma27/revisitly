@@ -5,26 +5,32 @@ on:
     inputs:
       file: { description: "The app in the artifact `apps`", type: string, default: bench.apk }
       id: { description: "Its name for Android", type: string, default: com.revisitly.app.bench }
-      parts: { type: string, default: '["world", "minute", "rooms", "things", "hands", "kept", "daily", "calls", "wide", "land", "mind", "brain"]' }
+      parts: { type: string, default: '["world", "minute", "rooms", "things", "hands", "kept", "daily", "calls", "wide", "land", "update", "update-old", "mind", "brain"]' }
   workflow_dispatch:
     inputs:
       run: { description: "Number of the Android run whose app is photographed", required: true }
       parts: { description: "Which parts, as a list: [\"daily\"]; empty: all", required: false }
 permissions: { contents: read, actions: read }
 
-env:
-  IMAGE: "system-images;android-36;google_apis;x86_64"
-  AVD: phone
+env: { AVD: phone }
 
 jobs:
   pictures:
     runs-on: ubuntu-latest
     timeout-minutes: ${{ (matrix.part == 'mind' || matrix.part == 'brain') && 75 || 45 }}
-    strategy: { fail-fast: false, matrix: { part: "${{ fromJSON(inputs.parts || '[\"world\", \"minute\", \"rooms\", \"things\", \"hands\", \"kept\", \"daily\", \"calls\", \"wide\", \"land\", \"mind\", \"brain\"]') }}" } }
+    strategy: { fail-fast: false, matrix: { part: "${{ fromJSON(inputs.parts || '[\"world\", \"minute\", \"rooms\", \"things\", \"hands\", \"kept\", \"daily\", \"calls\", \"wide\", \"land\", \"update\", \"update-old\", \"mind\", \"brain\"]') }}" } }
+    env: { IMAGE: "system-images;${{ matrix.part == 'update-old' && 'android-30' || 'android-36' }};google_apis;x86_64" } # an older phone asks before an update, a newer one does not
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { name: apps, path: apps, run-id: "${{ inputs.run || github.run_id }}", github-token: "${{ github.token }}" }
+      # A release is also put over the version that people have now. Fetched by the name that is not counted; 2.2.0 had none yet.
+      - name: The version before
+        if: matrix.part == 'update' && inputs.file == 'revisitly.apk'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir before; gh release download -R "$GITHUB_REPOSITORY" -p update-package.bin -D before || { gh run download 52133321235 -R "$GITHUB_REPOSITORY" -n apps -D before; mv before/revisitly.apk before/update-package.bin; }
+          mv before/update-package.bin apps/before.apk; ls -l apps
       - name: The phone
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules > /dev/null

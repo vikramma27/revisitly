@@ -3,7 +3,7 @@ plugins { alias(libs.plugins.android.application); alias(libs.plugins.kotlin.com
 android {
     namespace = "com.revisitly.app"
     compileSdk { version = release(37) { minorApiLevel = 1 } }
-    defaultConfig { applicationId = "com.revisitly.app"; minSdk = 29; targetSdk = 36; versionCode = 23; versionName = "2.2.0" }
+    defaultConfig { applicationId = "com.revisitly.app"; minSdk = 29; targetSdk = 36; versionCode = (findProperty("code") as String?)?.toInt() ?: 24; versionName = (findProperty("called") as String?) ?: "2.3.0" }
     // The world is drawn from the very files the browser uses.
     sourceSets["main"].assets.directories += "../../web/world"
     androidResources { localeFilters += "en"; ignoreAssetsPatterns += "!*.js" }

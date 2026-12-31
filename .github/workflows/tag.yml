@@ -1,0 +1,20 @@
+# A new version number on main becomes a release by itself: it gets its tag here, release.yml builds and tests it, and the app on people's phones finds it.
+name: Tag
+on:
+  push: { branches: [main], paths: ["android/app/build.gradle.kts"] }
+  workflow_dispatch:
+permissions: { contents: write, actions: write }
+concurrency: { group: tag, cancel-in-progress: false }
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          v=v$(node -e "import('./tools/update.mjs').then(async m => console.log(m.version(await (await import('node:fs/promises')).readFile('android/app/build.gradle.kts', 'utf8')).version))")
+          if [ -n "$(git ls-remote --tags origin "refs/tags/$v")" ]; then echo "$v has its tag already."; exit 0; fi
+          test -f "docs/releases/$v.md" || { echo "::error::docs/releases/$v.md is missing: the app shows these notes."; exit 1; }
+          git tag "$v"; git push origin "refs/tags/$v"; gh workflow run release.yml --ref "$v" # a tag set by a job does not start the release by itself

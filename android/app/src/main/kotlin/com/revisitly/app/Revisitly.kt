@@ -1,8 +1,10 @@
 package com.revisitly.app
 
+import android.app.Activity
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
+import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.runtime.*
@@ -31,9 +33,13 @@ class Revisitly : Application() {
     val looks by lazy { Looks(this, store, reader) }
     val sync: Sync by lazy { Sync(this, store) }
     val count by lazy { Count(this, store) }
+    val updates by lazy { Updater(this) }
     val files by lazy { loadWorld(this) }
 
-    override fun onCreate() { super.onCreate(); Cover.ready(this) }
+    override fun onCreate() { super.onCreate(); Cover.ready(this)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks { override fun onActivityStarted(a: Activity) { open++ }; override fun onActivityStopped(a: Activity) { open-- }; override fun onActivityCreated(a: Activity, b: Bundle?) {}; override fun onActivityResumed(a: Activity) {}; override fun onActivityPaused(a: Activity) {}; override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}; override fun onActivityDestroyed(a: Activity) {} }) }
+    /** How many windows of the app are open, the one of the share menu too. At none of them nobody is disturbed when a new version takes over. */
+    var open = 0; private set
     override fun onTrimMemory(level: Int) { super.onTrimMemory(level); if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) looks.trim() }
 
     /** Somebody looks at the app right now. */
@@ -66,5 +72,5 @@ class Revisitly : Application() {
     val veil get() = air.veil
 
     /** Once after the start, when the first picture stands: what can wait. */
-    fun settle() { scope.launch { store.awaitReady(); launch(Dispatchers.IO) { sound.load() }; store.sweep(); sync.look(); if (sync.on) sync.soon(); mind.brain.goOn(); Reminder.opened(this@Revisitly); Reminder.wake(this@Revisitly, here = true); store.lib.shown.filter { it.kind == "link" }.take(60).forEach { looks.ask(it.id) } } }
+    fun settle() { scope.launch { store.awaitReady(); launch(Dispatchers.IO) { sound.load() }; store.sweep(); sync.look(); if (sync.on) sync.soon(); mind.brain.goOn(); Reminder.opened(this@Revisitly); Reminder.wake(this@Revisitly, here = true); store.lib.shown.filter { it.kind == "link" }.take(60).forEach { looks.ask(it.id) }; updates.begin() } }
 }

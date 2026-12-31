@@ -14,6 +14,7 @@ Links, videos, files and thoughts fold into paper birds. They fly off over the m
 - **Saves everything**: links, videos, photos, recordings, PDF, Excel, Word, PowerPoint, OpenDocument, EPUB, CSV, Markdown, and your own words. From the share menu, by pasting, or by dropping files in.
 - **Brings it back in time**: each thing returns with a question. You say *Forgotten*, *Hazy* or *Clear*, and that decides how far it flies. The rule behind it is [FSRS-5](https://github.com/open-spaced-repetition).
 - **Becomes your own land**: whatever you still know after a week colours one fold of the mountains. Climb above them and you see everybody on the ridge of the day they return, or watch your land grow: every fold in the order in which you learned it, while one day passes.
+- **Keeps itself up to date**: the Android app finds new versions in the [releases](https://github.com/vikramma27/revisitly/releases), checks them, and installs them with one tap or by itself. The library stays.
 - **Reminds you**: once a day at your hour, on your days, with what came back or, on a quiet day, with one thing you saved. If the phone was off, the reminder comes later that day.
 - **Fits the time you have**: three minutes are three minutes. Nothing piles up, nothing is overdue, there are no streaks.
 - **Finds every word**: also inside files and saved pages, on Android in photos too, and by wishes such as "PDF from May".
@@ -39,6 +40,7 @@ It is free, has no advertising, no tracking and no server of its own. It counts 
 | `tests/` | The rules as recorded answers that both versions must give, and a script that uses the web app as a person would. |
 | `promo/` | The videos for TikTok, Reels and Shorts, written in code like everything else: every picture is drawn and every sound calculated. What to write next to them: [promo/README.md](promo/README.md). |
 | `web/numbers.html` | The page with [the numbers](https://vikramma27.github.io/revisitly/numbers.html). The app fetches tiny files from the release [`count`](https://github.com/vikramma27/revisitly/releases/tag/count), GitHub adds up how often, and a [scheduled job](.github/workflows/numbers.yml) writes the sums down four times a day. |
+| `tools/update.mjs` | Writes `update.json` for each release, by which the app learns of it. A new version number in `android/app/build.gradle.kts` that reaches `main` is [tagged](.github/workflows/tag.yml), built, tested and [released](.github/workflows/release.yml) by itself. |
 | `tools/device/` | Uses the Android app on GitHub's emulator, photographs every screen, and measures memory and work. |
 
 **Light on the phone.** While you read, the world behind the paper is not drawn. When nobody touches the screen, the birds sit down, and after a minute nothing is drawn at all. Every build is measured.

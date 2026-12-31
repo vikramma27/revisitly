@@ -40,7 +40,9 @@ jobs:
         working-directory: android
         run: |
           ./gradlew --console=plain :app:assembleRelease :app:assembleBench
-          mkdir -p ../out; cp app/build/outputs/apk/release/*.apk ../out/revisitly.apk; cp app/build/outputs/apk/bench/*.apk ../out/bench.apk; ls -l ../out
+          mkdir -p ../out; cp app/build/outputs/apk/release/*.apk ../out/revisitly.apk; cp app/build/outputs/apk/bench/*.apk ../out/bench.apk
+          # The next version, as it were: the app is to put it in place of itself.
+          ./gradlew --console=plain :app:assembleBench -Pcode=999 -Pcalled=9.9.9; cp app/build/outputs/apk/bench/*.apk ../out/next.apk; cd ..; node tools/update.mjs v9.9.9 out/next.apk update-package.bin 9.9.9 999 > out/update.json; cat out/update.json; ls -l out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: apps, path: out, retention-days: 14 }
 
